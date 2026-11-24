@@ -1,5 +1,6 @@
 <script setup>
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
+import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 import TreinamentoStatusBadge from '@/Components/Molecules/Treinamento/TreinamentoStatusBadge.vue';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
@@ -80,6 +81,7 @@ const vagasText = computed(() => {
         <Badge v-if="treinamento.categoria_label" color="gray">
           {{ treinamento.categoria_label }}
         </Badge>
+        <SeloAcessoCurso :modo="treinamento.modo_acesso" />
         <Text size="sm" color="muted">
           {{ treinamento.carga_horaria || 0 }}h
         </Text>
