@@ -264,7 +264,7 @@ class IndicadoresService
             'treinamentos' => $treinamentos,
             'tipos' => array_map(
                 fn (TipoTreinamento $t) => ['value' => $t->value, 'label' => $t->getLabel()],
-                TipoTreinamento::cases()
+                TipoTreinamento::escolhiveis()
             ),
             'situacoes' => SituacaoParticipacao::toSelectArray(),
         ];

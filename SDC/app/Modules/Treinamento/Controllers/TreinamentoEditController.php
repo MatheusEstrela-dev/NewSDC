@@ -33,7 +33,7 @@ class TreinamentoEditController extends Controller
         return Inertia::render('Treinamento/TreinamentoEdit', [
             'treinamento' => (new TreinamentoResource($treinamento))->resolve(),
             'filterOptions' => [
-                'tipos' => TipoTreinamento::toSelectArray(),
+                'tipos' => TipoTreinamento::toSelectArrayEscolhiveis($treinamento->tipo),
                 'categorias' => CategoriaTreinamento::toSelectArray(),
             ],
             'publicos' => PublicoAlvo::toSelectArray(),

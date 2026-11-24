@@ -224,7 +224,7 @@ function cancelar() {
           <span>
             Permitir que o próprio inscrito confirme a presença dele
             <span class="block text-xs text-slate-500 dark:text-slate-400">
-              Sem isso, treinamentos presenciais só têm presença confirmada pelo staff (QR Code ou manual). Cursos online sempre permitem autoconfirmação.
+              Sem isso, treinamentos presenciais só têm presença confirmada pelo staff (QR Code ou manual). Cursos EAD acompanham a presença pela trilha.
             </span>
           </span>
         </label>

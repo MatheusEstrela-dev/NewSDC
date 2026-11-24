@@ -12,7 +12,6 @@ use App\Modules\Treinamento\Services\ProfessorService;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 
 class UpdateTreinamentoRequest extends FormRequest
 {
@@ -47,9 +46,9 @@ class UpdateTreinamentoRequest extends FormRequest
             'descricao' => ['nullable', 'string'],
             'carga_horaria' => ['sometimes', 'required', 'integer', 'min:1'],
             'categoria' => ['sometimes', 'required', 'string', 'in:EVENTO,CURSO'],
-            // Enum da modalidade, nao lista literal: SEMI_PRESENCIAL (bloco 1)
-            // ficava de fora da validacao mesmo o banco ja aceitando.
-            'tipo' => ['sometimes', 'required', 'string', new Enum(TipoTreinamento::class)],
+            // Modalidade: so as escolhiveis, mas curso antigo ONLINE pode manter
+            // ONLINE (so nao pode mudar para ele).
+            'tipo' => ['sometimes', 'required', 'string', Rule::enum(TipoTreinamento::class)->only($this->tiposAceitos())],
             'publico_alvo' => ['sometimes', 'required', 'string', 'in:SERVIDORES,CIDADAOS'],
             'inscricao_aprovacao_automatica' => ['boolean'],
             'instrutor' => ['nullable', 'string', 'max:255'],
@@ -67,6 +66,15 @@ class UpdateTreinamentoRequest extends FormRequest
             'curso_id' => $this->regraDoCurso(),
             'municipio_id' => ['nullable', 'integer', Rule::exists('municipios', 'id')->where('uf', 'MG')],
         ];
+    }
+
+    /** @return list<TipoTreinamento> */
+    private function tiposAceitos(): array
+    {
+        $tipos = TipoTreinamento::escolhiveis();
+        $atual = Treinamento::query()->find((int) $this->route('id'))?->tipo;
+
+        return $atual === TipoTreinamento::ONLINE ? [...$tipos, TipoTreinamento::ONLINE] : $tipos;
     }
 
     /**
