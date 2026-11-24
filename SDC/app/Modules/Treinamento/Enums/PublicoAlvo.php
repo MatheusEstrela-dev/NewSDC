@@ -31,11 +31,6 @@ enum PublicoAlvo: string
         return self::CIDADAOS;
     }
 
-    public function aceita(Model $inscrito): bool
-    {
-        return ($inscrito instanceof User || $inscrito instanceof Cidadao) && self::de($inscrito) === $this;
-    }
-
     public static function toSelectArray(): array
     {
         return array_map(

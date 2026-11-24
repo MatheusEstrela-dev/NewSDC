@@ -27,7 +27,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
  * (datas, horario, vagas, local, municipio e instrutor) tambem ficam de fora: so vao o
  * conteudo pedagogico e os dados estruturais do curso. Os professores vao junto: quem
  * conduz o conteudo e o mesmo. O acesso (modo, REDECs e lista VIP) tambem vai junto, em
- * lote (INSERT ... SELECT), nunca uma consulta por linha. Se ja existe rascunho, ele e retomado (nunca duplicado).
+ * lote (INSERT ... SELECT), nunca uma consulta por linha. Se ja existe rascunho,
+ * ele e retomado (nunca duplicado).
  */
 class NovaVersaoDoCursoService
 {

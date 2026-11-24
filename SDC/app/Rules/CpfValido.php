@@ -17,7 +17,7 @@ class CpfValido implements ValidationRule
     /** CPF valido pelos digitos verificadores (aceita mascara; recusa sequencia repetida). */
     public static function valido(string $valor): bool
     {
-        $cpf = preg_replace('/\D/', '', $valor);
+        $cpf = preg_replace('/\D/', '', $valor) ?? '';
 
         if (strlen($cpf) !== 11 || preg_match('/^(\d)\1{10}$/', $cpf)) {
             return false;

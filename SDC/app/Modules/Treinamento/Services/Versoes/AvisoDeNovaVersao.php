@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\Mail;
  * cadastrado. Cidadao fica de fora: a atualizacao so existe em Meus cursos.
  *
  * Quem nao ve a versao nova nao recebe o aviso (VisibilidadeDoCurso::podeVer, com
- * publico nulo). Versao ABERTA nao consulta nada por pessoa; so a versao restrita
- * faz 1 a 2 consultas por pessoa (REDEC), e nunca uma por pessoa nas demais.
+ * publico nulo). Versao ABERTA nao consulta nada por pessoa; so a versao restrita (REDEC ou lista)
+ * faz 1 a 2 consultas por pessoa, e nunca uma por pessoa nas demais.
  * Papeis, permissoes e orgao dos inscritos sao carregados em lote antes do laco.
  */
 class AvisoDeNovaVersao

@@ -43,7 +43,7 @@ use Illuminate\Support\Facades\DB;
  * users vive no sdc (outro banco). treinamentos.created_by,
  * treinamentos.presenca_liberada_por, inscricoes.aprovado_por_id,
  * frequencias.registrado_por_id, certificados.criado_por,
- * certificados.cancelado_por e prova_liberacoes.liberado_por e lista_vip.adicionado_por ficam como bigint
+ * certificados.cancelado_por, prova_liberacoes.liberado_por e lista_vip.adicionado_por ficam como bigint
  * indexado; o nome do usuario e buscado numa segunda consulta. Pela mesma razao
  * inscricoes.inscrito_id e polimorfico (User no sdc ou Cidadao aqui) e nunca
  * teve FK. As FKs internas ao banco seguem como no sdc.

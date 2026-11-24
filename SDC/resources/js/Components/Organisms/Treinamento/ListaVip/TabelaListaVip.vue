@@ -38,6 +38,9 @@ const linhas = computed(() => (props.pessoas?.data ?? []).map((p) => ({
 const paginacao = computed(() => props.pessoas?.meta ?? null);
 const temPaginas = computed(() => (paginacao.value?.last_page ?? 1) > 1);
 
+// Vazio de verdade so quando a lista toda esta vazia (meta.total), nao quando a pagina atual ficou sem linhas.
+const listaVazia = computed(() => (paginacao.value ? paginacao.value.total === 0 : linhas.value.length === 0));
+
 const corDoTipo = (tipo) => {
   if (tipo === 'SERVIDOR') return 'blue';
   if (tipo === 'CIDADAO') return 'purple';
@@ -53,10 +56,19 @@ function irParaPagina(page) {
   });
 }
 
+// Removeu a ultima linha de uma pagina que nao e a primeira: volta para a pagina anterior.
+function voltarSeAPaginaEsvaziou() {
+  const meta = paginacao.value;
+
+  if (linhas.value.length === 0 && meta && meta.total > 0 && meta.current_page > 1) {
+    irParaPagina(Math.min(meta.current_page - 1, meta.last_page));
+  }
+}
+
 function remover(linha) {
   pedirConfirmacao({
     title: 'Remover da lista VIP',
-    message: `Remover ${linha.nome ?? 'este CPF'} da lista?`,
+    message: `Remover ${linha.nome ?? `o CPF ${linha.cpf_mascarado}`} da lista?`,
     description: linha.inscrito
       ? 'Esta pessoa já está inscrita no curso e continua inscrita.'
       : 'Ela deixa de ver o curso enquanto o curso estiver no modo Privativo.',
@@ -64,7 +76,7 @@ function remover(linha) {
     confirmText: 'Remover',
   }, () => router.delete(
     route('treinamentos.gestor.lista-vip.pessoas.destroy', { treinamento: props.cursoId, entrada: linha.id }),
-    { preserveScroll: true },
+    { preserveScroll: true, onSuccess: voltarSeAPaginaEsvaziou },
   ));
 }
 </script>
@@ -72,7 +84,7 @@ function remover(linha) {
 <template>
   <div class="min-w-0">
     <ListEmptyState
-      v-if="linhas.length === 0"
+      v-if="listaVazia"
       :icon="StarIcon"
       title="Ninguém na lista ainda"
       helper="Adicione pessoas pela busca ou colando CPFs."

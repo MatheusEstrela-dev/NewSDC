@@ -31,7 +31,7 @@ trait ValidaAcessoDoCurso
             'redecs' => $modo === ModoAcesso::REDECS
                 ? ['required', 'array', 'min:1']
                 : ['nullable', 'array'],
-            'redecs.*' => ['integer', Rule::in(RedecService::ids())],
+            'redecs.*' => ['exclude_unless:modo_acesso,'.ModoAcesso::REDECS->value, 'integer', Rule::in(RedecService::ids())],
             'cpfs_lista_vip' => array_filter([
                 'nullable',
                 'string',

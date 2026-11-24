@@ -24,6 +24,11 @@ class ListaVip extends Model
 
     protected $fillable = ['treinamento_id', 'cpf', 'adicionado_por'];
 
+    protected $casts = [
+        'treinamento_id' => 'integer',
+        'adicionado_por' => 'integer',
+    ];
+
     public function treinamento(): BelongsTo
     {
         return $this->belongsTo(Treinamento::class, 'treinamento_id');
