@@ -9,10 +9,6 @@
       :espaco-inferior="false"
     >
       <template #actions>
-        <span class="inline-flex items-center gap-1.5 text-xs text-white/80" role="status" :title="aoVivo ? 'Atualiza sozinho quando os dados mudam' : 'Atualiza sozinho a cada 30 segundos'">
-          <span class="h-2 w-2 rounded-full" :class="aoVivo ? 'bg-emerald-400' : 'bg-white/50'" aria-hidden="true" />
-          {{ aoVivo ? 'Ao vivo' : 'Atualização automática' }} · {{ horaAtualizacao }}
-        </span>
         <GerarRelatorioMenu :carregando="gerandoRelatorio" @gerar="gerarRelatorio" />
       </template>
     </PageHeader>
@@ -21,7 +17,7 @@
 
     <div :class="{ 'opacity-70 transition-opacity': carregando }" :aria-busy="carregando" class="min-w-0 space-y-6">
       <!-- 1. Visao geral (filtros de curso, turma e situacao + totais) e perfil do publico -->
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <DestaqueVisaoGeralPainel class="min-w-0" :kpis="kpis" :filtros="filtros" :opcoes="opcoes" @alterar="alterarFiltros" />
         <PerfilPublicoPainel class="min-w-0 xl:col-span-2" :por-sexo="porSexo" :por-faixa-etaria="porFaixaEtaria" />
       </div>
@@ -71,12 +67,12 @@
         @limpar="limparFiltros"
       />
 
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <PessoasPorCursoPainel class="min-w-0" :linhas="pessoasPorCurso" />
         <PessoasPorMunicipioPainel class="min-w-0" :linhas="pessoasPorMunicipio" />
       </div>
 
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <RankingPainel
           class="min-w-0"
           rotulo="Ranking"
@@ -208,11 +204,12 @@ const PROPS_DE_DADOS = [
 // mudanca de inscricao, conclusao, avaliacao, certificado ou curso. Rebusca so
 // as props de dados, na URL atual (filtros e pagina da tabela preservados), com
 // a aba visivel. Sem websocket, rebusca a cada 30 s. O detalhe do mes aberto
-// entra no conjunto para nao ficar com o numero anterior.
+// entra no conjunto para nao ficar com o numero anterior. Roda nos bastidores,
+// sem indicador na tela.
 const EVENTO_AO_VIVO = '.RecursoAtualizado';
 const CANAL_AO_VIVO = 'listagem.treinamento-indicadores';
 
-const { aoVivo, atualizadoEm } = useAtualizacaoAoVivo({
+useAtualizacaoAoVivo({
   canal: CANAL_AO_VIVO,
   evento: EVENTO_AO_VIVO,
   props: () => [
@@ -224,9 +221,6 @@ const { aoVivo, atualizadoEm } = useAtualizacaoAoVivo({
   adiarSe: () => carregando.value || gerandoRelatorio.value,
   intervaloSemTempoRealMs: 30000,
 });
-
-const abertoEm = new Date();
-const horaAtualizacao = computed(() => (atualizadoEm.value ?? abertoEm).toLocaleTimeString('pt-BR'));
 
 const carregando = ref(false);
 const gerandoRelatorio = ref(false);
