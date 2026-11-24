@@ -26,7 +26,7 @@ class TreinamentoCreateController extends Controller
     {
         return Inertia::render('Treinamento/TreinamentoCreate', [
             'filterOptions' => [
-                'tipos' => TipoTreinamento::toSelectArray(),
+                'tipos' => TipoTreinamento::toSelectArrayEscolhiveis(),
                 'categorias' => CategoriaTreinamento::toSelectArray(),
             ],
             'publicos' => PublicoAlvo::toSelectArray(),

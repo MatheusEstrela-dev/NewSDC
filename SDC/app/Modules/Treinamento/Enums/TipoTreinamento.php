@@ -11,7 +11,9 @@ namespace App\Modules\Treinamento\Enums;
  * SEMI_PRESENCIAL  parte presencial e parte a distancia: exige local (ha
  *                  encontro presencial) e nao abre sala de aula EAD - o
  *                  conteudo a distancia fica no cronograma do curso.
- * ONLINE           encontro remoto ao vivo (presenca autoconfirmavel).
+ * ONLINE           LEGADO: igual ao EAD para o usuario, nao e mais oferecido
+ *                  no cadastro. O case fica para ler registros antigos e as
+ *                  regras que o citam (presenca autoconfirmavel).
  * EAD              curso com trilha e sala de aula, continuo.
  */
 enum TipoTreinamento: string
@@ -64,16 +66,49 @@ enum TipoTreinamento: string
         return $this === self::EAD;
     }
 
+    /**
+     * Tipos que o usuario pode escolher ao cadastrar ou editar. ONLINE ficou
+     * de fora: e o mesmo que EAD para a operacao.
+     *
+     * @return list<self>
+     */
+    public static function escolhiveis(): array
+    {
+        return [self::PRESENCIAL, self::SEMI_PRESENCIAL, self::EAD];
+    }
+
+    /**
+     * Opcoes do select de cadastro/edicao e do filtro dos indicadores. Na edicao
+     * de um curso legado ONLINE, `$atual` mantem essa opcao para o select nao
+     * ficar em branco.
+     */
+    public static function toSelectArrayEscolhiveis(?self $atual = null): array
+    {
+        $tipos = self::escolhiveis();
+
+        if ($atual !== null && ! in_array($atual, $tipos, true)) {
+            $tipos[] = $atual;
+        }
+
+        return self::paraSelect($tipos);
+    }
+
     public static function toSelectArray(): array
     {
+        return self::paraSelect(self::cases());
+    }
+
+    /** @param list<self> $tipos */
+    private static function paraSelect(array $tipos): array
+    {
         return array_map(
-            fn(self $tipo) => [
+            fn (self $tipo) => [
                 'value' => $tipo->value,
                 'label' => $tipo->getLabel(),
                 'color' => $tipo->getBadgeColor(),
                 'icon' => $tipo->getIcon(),
             ],
-            self::cases()
+            $tipos
         );
     }
 }

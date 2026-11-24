@@ -6,19 +6,23 @@
       title="Sem participantes no recorte"
       helper="Ajuste os filtros para ver o perfil do público."
     />
-    <div v-else class="grid grid-cols-1 divide-y divide-slate-200 md:grid-cols-2 md:divide-x md:divide-y-0 dark:divide-slate-700/40">
-      <section class="min-w-0 px-5 pt-4">
+    <!--
+      h-full + graficos flex-1: no xl o painel estica ate a altura da Visao geral
+      ao lado (grid sem items-start) e os graficos ocupam a sobra, sem vao no fim.
+    -->
+    <div v-else class="grid h-full grid-cols-1 divide-y divide-slate-200 md:grid-cols-2 md:divide-x md:divide-y-0 dark:divide-slate-700/40">
+      <section class="flex min-w-0 flex-col px-5 pt-4">
         <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sexo</p>
         <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ formatarNumero(totalSexo) }} participantes</p>
-        <div class="h-64 min-w-0 py-2">
+        <div class="min-h-[16rem] min-w-0 flex-1 py-2">
           <LazyChart type="bar" height="100%" :options="opcoesSexo" :series="seriesSexo" />
         </div>
       </section>
 
-      <section class="min-w-0 px-5 pt-4">
+      <section class="flex min-w-0 flex-col px-5 pt-4">
         <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Faixa etária</p>
         <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Idade na data da inscrição</p>
-        <div class="h-64 min-w-0 py-2">
+        <div class="min-h-[16rem] min-w-0 flex-1 py-2">
           <LazyChart type="bar" height="100%" :options="opcoesFaixa" :series="seriesFaixa" />
         </div>
       </section>
@@ -28,7 +32,7 @@
 
 <script setup>
 /**
- * Perfil do publico em barras, lado a lado: sexo (props.porSexo, cinco
+ * Perfil do publico em barras, lado a lado: sexo (props.porSexo, quatro
  * categorias, barras horizontais) e faixa etaria (props.porFaixaEtaria, ja na
  * ordem das faixas, "Nao informado" por ultimo). Rotulo de cada barra traz
  * quantidade e percentual; os dois graficos seguem os filtros do painel.
@@ -43,7 +47,7 @@ import {
 } from '@/Composables/treinamento/useTemaGrafico';
 
 const props = defineProps({
-  porSexo: { type: Object, default: () => ({ feminino: 0, masculino: 0, nao_binario: 0, outro: 0, nao_informado: 0 }) },
+  porSexo: { type: Object, default: () => ({ feminino: 0, masculino: 0, outro: 0, nao_informado: 0 }) },
   porFaixaEtaria: { type: Array, default: () => [] },
 });
 

@@ -1,0 +1,540 @@
+/*
+ * Relatorio do painel de Capacitacoes, salvo em PDF pela impressao do navegador.
+ *
+ * Este arquivo vai como texto num <style> dentro do proprio documento (import
+ * ?raw no PrintIndicadoresModal): a janela de impressao do BasePrintModal
+ * copia so o HTML do conteudo e nao carrega o CSS da aplicacao nem o
+ * Tailwind. Por isso tudo vive sob .rc-doc (nada vaza na pagina enquanto a
+ * previa esta aberta) e as regras de tabela tem peso para passar o reset de
+ * impressao do BasePrintModal (td com borda preta, ul com marcador, cantos
+ * zerados com !important).
+ *
+ * Sempre claro: nada aqui depende de html.dark. Medidas em mm e pt, as do papel.
+ */
+
+@page {
+  size: A4;
+  margin: 10mm 10mm 14mm;
+
+  @bottom-left {
+    content: "Painel de Capacitações · Defesa Civil de Minas Gerais";
+    font: 7pt Arial, Helvetica, sans-serif;
+    color: #64748b;
+  }
+
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font: 7pt Arial, Helvetica, sans-serif;
+    color: #64748b;
+  }
+}
+
+.rc-doc {
+  max-width: 190mm;
+  margin: 0 auto;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Na previa do modal o papel ganha respiro; impresso, quem da a margem e o @page. */
+@media screen {
+  .rc-doc {
+    max-width: 202mm;
+    padding: 8mm 6mm;
+  }
+}
+
+.rc-doc *,
+.rc-doc *::before,
+.rc-doc *::after {
+  box-sizing: border-box;
+}
+
+.rc-doc h1,
+.rc-doc h2,
+.rc-doc h3,
+.rc-doc p,
+.rc-doc ul,
+.rc-doc ol,
+.rc-doc li,
+.rc-doc figure {
+  margin: 0;
+  padding: 0;
+}
+
+.rc-doc ul,
+.rc-doc ol {
+  list-style: none;
+}
+
+.rc-doc img,
+.rc-doc svg {
+  display: block;
+}
+
+.rc-doc strong {
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ cabecalho */
+
+.rc-cab {
+  display: flex;
+  align-items: center;
+  gap: 5mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.7mm solid #ea580c;
+}
+
+.rc-cab-logo {
+  flex: none;
+  width: auto;
+  height: 10mm;
+}
+
+.rc-cab-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rc-cab-org {
+  font-size: 6.8pt;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.rc-cab-titulo {
+  margin-top: 1.2mm;
+  font-size: 16pt;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.rc-cab-gerado {
+  flex: none;
+  text-align: right;
+  font-size: 7.5pt;
+  color: #475569;
+}
+
+.rc-cab-gerado strong {
+  display: block;
+  font-size: 9pt;
+  color: #0f172a;
+}
+
+.rc-filtros {
+  margin-top: 3mm;
+  padding: 2mm 3mm;
+  border-left: 0.7mm solid #cbd5e1;
+  background: #f8fafc;
+  font-size: 8pt;
+  color: #334155;
+}
+
+/* ------------------------------------------------------------ secoes */
+
+/* Bloco curto nao quebra entre paginas; o longo (tabela) quebra entre linhas. */
+.rc-secao {
+  margin-top: 6mm;
+  break-inside: avoid;
+}
+
+.rc-secao--longa {
+  break-inside: auto;
+}
+
+/* Titulo nunca fica sozinho no pe da pagina. */
+.rc-secao-cab {
+  margin-bottom: 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 0.25mm solid #e2e8f0;
+  break-inside: avoid;
+  break-after: avoid;
+}
+
+.rc-secao-rotulo {
+  font-size: 6.5pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c2410c;
+}
+
+.rc-secao-titulo {
+  margin-top: 0.6mm;
+  font-size: 11.5pt;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rc-secao-sub {
+  margin-top: 0.5mm;
+  font-size: 7.5pt;
+  color: #64748b;
+}
+
+.rc-bloco {
+  break-inside: avoid;
+}
+
+.rc-bloco + .rc-bloco,
+.rc-bloco + .rc-bloco-tabela,
+.rc-bloco-tabela + .rc-bloco,
+.rc-bloco-tabela + .rc-bloco-tabela {
+  margin-top: 5mm;
+}
+
+.rc-subtitulo {
+  margin-bottom: 1.5mm;
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+  break-after: avoid;
+}
+
+.rc-nota {
+  font-size: 7pt;
+  color: #64748b;
+}
+
+.rc-vazio {
+  padding: 2mm 0;
+  font-size: 8pt;
+  color: #64748b;
+}
+
+.rc-colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8mm;
+}
+
+/* ------------------------------------------------------------ numeros */
+
+/* Fio de 0,25 mm entre os cartoes: o fundo do grid aparece no vao. */
+.rc-kpis {
+  display: grid;
+  grid-template-columns: 46mm repeat(3, minmax(0, 1fr));
+  gap: 0.25mm;
+  border: 0.25mm solid #e2e8f0;
+  background: #e2e8f0;
+}
+
+.rc-kpi {
+  padding: 2.6mm 3mm;
+  background: #ffffff;
+}
+
+.rc-kpi--destaque {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #fff7ed;
+}
+
+.rc-kpi-rotulo {
+  display: flex;
+  align-items: center;
+  gap: 1.3mm;
+  font-size: 7pt;
+  color: #475569;
+}
+
+.rc-kpi-valor {
+  margin-top: 0.6mm;
+  font-size: 15pt;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.rc-kpi--destaque .rc-kpi-valor {
+  font-size: 26pt;
+}
+
+.rc-kpi-detalhe {
+  margin-top: 0.4mm;
+  font-size: 7pt;
+  color: #64748b;
+}
+
+.rc-media {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5mm;
+  margin-bottom: 2mm;
+  font-size: 7.5pt;
+  color: #475569;
+}
+
+.rc-media-valor {
+  font-size: 18pt;
+  font-weight: 700;
+  line-height: 1;
+  color: #0f172a;
+}
+
+/* ------------------------------------------------------------ tabelas */
+
+.rc-doc table.rc-tab {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 7.5pt;
+}
+
+.rc-doc table.rc-tab thead {
+  display: table-header-group;
+}
+
+.rc-doc table.rc-tab tr {
+  break-inside: avoid;
+}
+
+.rc-doc table.rc-tab th,
+.rc-doc table.rc-tab td {
+  padding: 1.1mm 1.2mm;
+  border: 0;
+  border-bottom: 0.2mm solid #e2e8f0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: 1.3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.rc-doc table.rc-tab thead th {
+  padding-top: 0.8mm;
+  padding-bottom: 0.8mm;
+  border-bottom: 0.3mm solid #94a3b8;
+  font-size: 6.2pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #64748b;
+  vertical-align: bottom;
+}
+
+.rc-doc table.rc-tab .rc-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Titulo de coluna estreita quebra em duas linhas em vez de invadir a vizinha. */
+.rc-doc table.rc-tab thead th.rc-num {
+  white-space: normal;
+}
+
+.rc-doc table.rc-tab .rc-pos {
+  padding-right: 1.6mm;
+  text-align: right;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-doc table.rc-tab tr.rc-total td {
+  border-top: 0.3mm solid #94a3b8;
+  font-weight: 700;
+}
+
+.rc-detalhe {
+  display: block;
+  margin-top: 0.3mm;
+  font-size: 6.6pt;
+  color: #64748b;
+}
+
+/* Detalhe na mesma linha do nome: lista longa ocupa metade da altura. */
+.rc-detalhe--linha {
+  display: inline;
+  margin-top: 0;
+  margin-left: 1.5mm;
+}
+
+.rc-selo {
+  display: inline-block;
+  margin-left: 1mm;
+  padding: 0 0.9mm;
+  border: 0.2mm solid #cbd5e1;
+  font-size: 6pt;
+  font-weight: 700;
+  color: #475569;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ barras */
+
+.rc-trilho {
+  display: block;
+  height: 2.4mm;
+  background: #f1f5f9;
+}
+
+/* Ponta arredondada so no fim do dado; a base fica reta. */
+.rc-doc .rc-barra {
+  display: block;
+  height: 100%;
+  border-radius: 0 0.6mm 0.6mm 0 !important;
+}
+
+/* Barra fina de partes de um todo: vao branco entre as partes, pontas redondas. */
+.rc-segmentos {
+  display: flex;
+  gap: 0.5mm;
+  height: 2mm;
+}
+
+.rc-doc .rc-segmento {
+  display: block;
+  height: 100%;
+}
+
+.rc-doc .rc-segmento:first-child {
+  border-top-left-radius: 0.6mm !important;
+  border-bottom-left-radius: 0.6mm !important;
+}
+
+.rc-doc .rc-segmento:last-child {
+  border-top-right-radius: 0.6mm !important;
+  border-bottom-right-radius: 0.6mm !important;
+}
+
+/* ------------------------------------------------------------ legendas */
+
+.rc-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm 4.5mm;
+  font-size: 7pt;
+  color: #334155;
+}
+
+.rc-legenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.3mm;
+}
+
+.rc-doc .rc-amostra {
+  display: inline-block;
+  flex: none;
+  width: 2.4mm;
+  height: 2.4mm;
+  border-radius: 0.5mm !important;
+}
+
+.rc-doc .rc-amostra--traco {
+  width: 4.5mm;
+  height: 0;
+  border-top: 0.45mm dashed #334155;
+  border-radius: 0 !important;
+}
+
+.rc-doc .rc-amostra--linha {
+  width: 4.5mm;
+  height: 0.6mm;
+  border-radius: 0 !important;
+}
+
+/* ------------------------------------------------------------ graficos */
+
+.rc-grafico {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.rc-grafico text {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.rc-doc table.rc-tab-meses th,
+.rc-doc table.rc-tab-meses td {
+  padding: 0.7mm 0.3mm;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-doc table.rc-tab-meses th:first-child,
+.rc-doc table.rc-tab-meses td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.rc-serie {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2mm;
+  white-space: nowrap;
+}
+
+/* Vaga fixa da amostra: quadrado e traco alinham os nomes da tabela. */
+.rc-serie-marca {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 4.5mm;
+}
+
+/* ------------------------------------------------------------ mapa */
+
+.rc-mapa {
+  display: grid;
+  grid-template-columns: 120mm minmax(0, 1fr);
+  gap: 6mm;
+  align-items: start;
+}
+
+.rc-mapa-legenda li {
+  display: flex;
+  align-items: center;
+  gap: 1.6mm;
+  padding: 0.5mm 0;
+  font-size: 7.5pt;
+  color: #334155;
+}
+
+.rc-mapa-legenda .rc-amostra {
+  width: 3.2mm;
+  height: 3.2mm;
+}
+
+.rc-fora {
+  margin-top: 4mm;
+  padding-top: 2.5mm;
+  border-top: 0.25mm solid #e2e8f0;
+  font-size: 7.5pt;
+  color: #334155;
+}
+
+/* ------------------------------------------------------------ comentarios */
+
+.rc-comentarios li {
+  padding: 2mm 0;
+  border-bottom: 0.2mm solid #e2e8f0;
+  break-inside: avoid;
+}
+
+.rc-comentario-texto {
+  font-size: 8pt;
+  color: #1e293b;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.rc-comentario-meta {
+  margin-top: 0.8mm;
+  font-size: 6.8pt;
+  color: #64748b;
+}

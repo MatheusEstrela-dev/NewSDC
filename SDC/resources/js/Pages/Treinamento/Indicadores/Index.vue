@@ -9,10 +9,6 @@
       :espaco-inferior="false"
     >
       <template #actions>
-        <span class="inline-flex items-center gap-1.5 text-xs text-white/80" role="status" :title="aoVivo ? 'Atualiza sozinho quando os dados mudam' : 'Atualiza sozinho a cada 30 segundos'">
-          <span class="h-2 w-2 rounded-full" :class="aoVivo ? 'bg-emerald-400' : 'bg-white/50'" aria-hidden="true" />
-          {{ aoVivo ? 'Ao vivo' : 'Atualização automática' }} · {{ horaAtualizacao }}
-        </span>
         <GerarRelatorioMenu :carregando="gerandoRelatorio" @gerar="gerarRelatorio" />
       </template>
     </PageHeader>
@@ -21,24 +17,26 @@
 
     <div :class="{ 'opacity-70 transition-opacity': carregando }" :aria-busy="carregando" class="min-w-0 space-y-6">
       <!-- 1. Visao geral (filtros de curso, turma e situacao + totais) e perfil do publico -->
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <DestaqueVisaoGeralPainel class="min-w-0" :kpis="kpis" :filtros="filtros" :opcoes="opcoes" @alterar="alterarFiltros" />
         <PerfilPublicoPainel class="min-w-0 xl:col-span-2" :por-sexo="porSexo" :por-faixa-etaria="porFaixaEtaria" />
       </div>
 
-      <!-- 2. Cards por curso e serie mensal com detalhe do mes clicado -->
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-        <CursosCardsPainel class="min-w-0" :por-curso="porCurso" :filtros="filtros" @selecionar="alterarFiltros" />
-        <CapacitadosPorMesPainel
-          class="min-w-0 xl:col-span-2"
-          :por-mes="porMes"
-          :filtros="filtros"
-          :opcoes="opcoes"
-          :mes-selecionado="mesSelecionado"
-          :detalhe-mes="detalheMesCarregado === mesSelecionado ? detalheMes : null"
-          @alterar="alterarFiltro"
-          @selecionar-mes="selecionarMes"
-        />
+      <!-- 2. Cards por curso (altura da coluna das series) e, ao lado, serie mensal com detalhe do mes e serie anual -->
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <CursosCardsPainel class="min-w-0 xl:h-full" :por-curso="porCurso" :filtros="filtros" @selecionar="alterarFiltros" />
+        <div class="min-w-0 space-y-4 xl:col-span-2">
+          <CapacitadosPorMesPainel
+            :por-mes="porMes"
+            :filtros="filtros"
+            :opcoes="opcoes"
+            :mes-selecionado="mesSelecionado"
+            :detalhe-mes="detalheMesCarregado === mesSelecionado ? detalheMes : null"
+            @alterar="alterarFiltro"
+            @selecionar-mes="selecionarMes"
+          />
+          <CapacitacoesPorAnoPainel :por-ano="porAno" />
+        </div>
       </div>
 
       <!-- 3. Satisfacao -->
@@ -69,14 +67,12 @@
         @limpar="limparFiltros"
       />
 
-      <IndicadoresEstrategicosPainel :kpis="kpis" />
-
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <PessoasPorCursoPainel class="min-w-0" :linhas="pessoasPorCurso" />
         <PessoasPorMunicipioPainel class="min-w-0" :linhas="pessoasPorMunicipio" />
       </div>
 
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <RankingPainel
           class="min-w-0"
           rotulo="Ranking"
@@ -88,18 +84,16 @@
           vazio-titulo="Nenhum município no recorte"
           vazio-ajuda="Não há participantes com município de referência para os filtros escolhidos."
         />
-        <div class="min-w-0 space-y-4">
-          <RankingPainel
-            rotulo="Ranking"
-            titulo="REDECs com mais capacitados"
-            subtitulo="Participantes e turmas por região"
-            :icone="BuildingIcon"
-            :linhas="linhasRedecs"
-            vazio-titulo="Nenhuma REDEC no recorte"
-            vazio-ajuda="Os participantes do recorte não estão ligados a uma REDEC."
-          />
-          <CapacitacoesPorAnoPainel :por-ano="porAno" />
-        </div>
+        <RankingPainel
+          class="min-w-0"
+          rotulo="Ranking"
+          titulo="REDECs com mais capacitados"
+          subtitulo="Participantes e turmas por região"
+          :icone="BuildingIcon"
+          :linhas="linhasRedecs"
+          vazio-titulo="Nenhuma REDEC no recorte"
+          vazio-ajuda="Os participantes do recorte não estão ligados a uma REDEC."
+        />
       </div>
     </div>
 
@@ -131,7 +125,6 @@ import SatisfacaoPainel from '@/Components/Organisms/Treinamento/Indicadores/Sat
 import CoberturaTerritorialPainel from '@/Components/Organisms/Treinamento/Indicadores/CoberturaTerritorialPainel.vue';
 import MapaTerritorialPainel from '@/Components/Organisms/Treinamento/Indicadores/MapaTerritorialPainel.vue';
 import TabelaDetalhadaPainel from '@/Components/Organisms/Treinamento/Indicadores/TabelaDetalhadaPainel.vue';
-import IndicadoresEstrategicosPainel from '@/Components/Organisms/Treinamento/Indicadores/IndicadoresEstrategicosPainel.vue';
 import RankingPainel from '@/Components/Organisms/Treinamento/Indicadores/RankingPainel.vue';
 import PessoasPorCursoPainel from '@/Components/Organisms/Treinamento/Indicadores/PessoasPorCursoPainel.vue';
 import PessoasPorMunicipioPainel from '@/Components/Organisms/Treinamento/Indicadores/PessoasPorMunicipioPainel.vue';
@@ -142,6 +135,7 @@ import { moduleIcon } from '@/Support/moduleIcons';
 import { useAtualizacaoAoVivo } from '@/Composables/useAtualizacaoAoVivo';
 import { useFiltrosAtivos } from '@/Composables/treinamento/useFiltrosAtivos';
 import { baixarIndicadoresCsv } from '@/Composables/treinamento/exportarIndicadoresCsv';
+import { rankingDeRedecs } from '@/Composables/treinamento/derivadosIndicadores';
 import { rotuloContagem, situacoesFiltradas } from '@/Composables/treinamento/useTemaGrafico';
 
 defineOptions({ layout: AuthenticatedLayout });
@@ -176,8 +170,6 @@ const props = defineProps({
       participacao_feminina_pct: 0,
       participacao_masculina_pct: 0,
       sexo_nao_informado: 0,
-      capacitados_por_100k: null,
-      media_participantes_por_capacitacao: 0,
     }),
   },
   mapa: { type: Array, default: () => [] },
@@ -185,7 +177,7 @@ const props = defineProps({
   porRedec: { type: Array, default: () => [] },
   porMes: { type: Array, default: () => [] },
   porAno: { type: Array, default: () => [] },
-  porSexo: { type: Object, default: () => ({ feminino: 0, masculino: 0, nao_binario: 0, outro: 0, nao_informado: 0 }) },
+  porSexo: { type: Object, default: () => ({ feminino: 0, masculino: 0, outro: 0, nao_informado: 0 }) },
   porFaixaEtaria: { type: Array, default: () => [] },
   porCurso: { type: Array, default: () => [] },
   satisfacao: { type: Object, default: () => ({ n: 0, media: null, distribuicao: [], n_relevancia: 0, media_relevancia: null, distribuicao_relevancia: [], comentarios_total: 0, sugestoes: [], por_curso: [], por_turma: [] }) },
@@ -213,11 +205,12 @@ const PROPS_DE_DADOS = [
 // mudanca de inscricao, conclusao, avaliacao, certificado ou curso. Rebusca so
 // as props de dados, na URL atual (filtros e pagina da tabela preservados), com
 // a aba visivel. Sem websocket, rebusca a cada 30 s. O detalhe do mes aberto
-// entra no conjunto para nao ficar com o numero anterior.
+// entra no conjunto para nao ficar com o numero anterior. Roda nos bastidores,
+// sem indicador na tela.
 const EVENTO_AO_VIVO = '.RecursoAtualizado';
 const CANAL_AO_VIVO = 'listagem.treinamento-indicadores';
 
-const { aoVivo, atualizadoEm } = useAtualizacaoAoVivo({
+useAtualizacaoAoVivo({
   canal: CANAL_AO_VIVO,
   evento: EVENTO_AO_VIVO,
   props: () => [
@@ -229,9 +222,6 @@ const { aoVivo, atualizadoEm } = useAtualizacaoAoVivo({
   adiarSe: () => carregando.value || gerandoRelatorio.value,
   intervaloSemTempoRealMs: 30000,
 });
-
-const abertoEm = new Date();
-const horaAtualizacao = computed(() => (atualizadoEm.value ?? abertoEm).toLocaleTimeString('pt-BR'));
 
 const carregando = ref(false);
 const gerandoRelatorio = ref(false);
@@ -372,11 +362,8 @@ const linhasMunicipios = computed(() => props.rankingMunicipios.map((m) => ({
   participantes: m.participantes,
 })));
 
-// porRedec traz todas as REDECs (inclusive zeradas, para a cobertura); o
-// ranking so mostra quem teve participante, do maior para o menor.
-const linhasRedecs = computed(() => props.porRedec
-  .filter((r) => Number(r.participantes) > 0)
-  .sort((a, b) => Number(b.participantes) - Number(a.participantes))
+// Mesmo ranking do relatorio em PDF (rankingDeRedecs): so quem teve participante.
+const linhasRedecs = computed(() => rankingDeRedecs(props.porRedec)
   .map((r) => ({
     chave: r.redec_id,
     nome: r.nome,

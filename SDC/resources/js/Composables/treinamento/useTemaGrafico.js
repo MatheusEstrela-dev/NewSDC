@@ -40,7 +40,6 @@ export const encurtar = (texto, limite = 26) => {
 /** Mesmas cores do sexo em todo o painel (rosca, relatorio). */
 export const COR_FEMININO = '#8b5cf6';
 export const COR_MASCULINO = '#3b82f6';
-export const COR_NAO_BINARIO = '#f59e0b';
 export const COR_OUTRO = '#14b8a6';
 export const COR_NAO_INFORMADO = '#94a3b8';
 
@@ -48,7 +47,6 @@ export const COR_NAO_INFORMADO = '#94a3b8';
 export const SEXOS = [
   { chave: 'feminino', nome: 'Feminino', cor: COR_FEMININO },
   { chave: 'masculino', nome: 'Masculino', cor: COR_MASCULINO },
-  { chave: 'nao_binario', nome: 'Não-binário', cor: COR_NAO_BINARIO },
   { chave: 'outro', nome: 'Outro', cor: COR_OUTRO },
   { chave: 'nao_informado', nome: 'Não informado', cor: COR_NAO_INFORMADO },
 ];

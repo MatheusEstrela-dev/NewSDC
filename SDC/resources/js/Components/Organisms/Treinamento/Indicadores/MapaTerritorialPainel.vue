@@ -11,7 +11,11 @@
       helper="Não há capacitados com município de realização para os filtros escolhidos."
     />
 
-    <div v-else class="relative h-[360px] w-full min-w-0 sm:h-[460px]">
+    <div
+      v-else
+      class="mapa-territorial relative h-[360px] w-full min-w-0 sm:h-[460px]"
+      :class="{ 'mapa-fundo-cinza': camada === 'redecs' }"
+    >
       <MapaLeaflet
         class="h-full w-full"
         :poligonos="poligonos"
@@ -32,15 +36,18 @@
               </li>
             </ul>
 
-            <!-- Bolhas: circulos de referencia no mesmo raio do mapa. -->
-            <ul v-else-if="camada === 'volume'" class="flex items-end gap-3">
-              <li v-for="item in legenda.itens" :key="item.rotulo" class="flex flex-col items-center gap-1">
-                <span
-                  class="inline-block shrink-0 rounded-full border border-white/70"
-                  :style="{ width: `${item.diametro}px`, height: `${item.diametro}px`, backgroundColor: item.cor, opacity: 0.8 }"
-                ></span>
+            <!-- Bolhas: uma linha por faixa, com o circulo na cor e no raio do maior valor dela. -->
+            <ul v-else-if="camada === 'volume'" class="space-y-0.5">
+              <li v-for="item in legenda.itens" :key="item.rotulo" class="flex items-center gap-2">
+                <span class="flex shrink-0 justify-center" :style="{ width: `${legenda.larguraBolha}px` }">
+                  <span
+                    class="block rounded-full border border-slate-900"
+                    :style="{ width: `${item.diametro}px`, height: `${item.diametro}px`, backgroundColor: item.cor, opacity: OPACIDADE_BOLHA }"
+                  ></span>
+                </span>
                 <span class="tabular-nums">{{ item.rotulo }}</span>
               </li>
+              <li v-if="legenda.itens.length === 0">nenhuma no recorte</li>
             </ul>
 
             <ul v-else class="max-h-36 space-y-0.5 overflow-y-auto pr-1">
@@ -132,15 +139,22 @@
  * Mapa de MG "3 em 1": um unico MapaLeaflet com paginacao entre camadas (RN12):
  *  1. cobertura: municipio pintado (azul monocromatico = teve concluidos,
  *     laranja = so em andamento);
- *  2. volume: bolhas de pessoas que concluiram, por municipio, sobre a malha neutra;
+ *  2. volume: bolhas de pessoas que concluiram, por municipio, sobre a malha
+ *     neutra; tamanho e cor seguem a mesma faixa;
  *  3. redecs: municipios coloridos pela REDEC com a borda na mesma cor, para a
  *     regiao aparecer demarcada; atingidos fortes, demais esmaecidos.
+ *
+ * Na camada de REDECs o fundo (tiles do OpenStreetMap) fica em escala de cinza,
+ * para so as cores das regioes aparecerem (ver o <style>); cobertura e volume
+ * mantem o fundo original, que facilita a leitura. No tema claro Minas e a
+ * figura nas tres camadas: o fundo desbota, os municipios sao opacos e o
+ * contorno do estado (tirado da propria malha) fecha a forma.
  *
  * A malha vem de /geo/mg-municipios.geojson (nao pelo Inertia) e e cruzada por
  * IBGE com `mapa` (dado) e `territorio` (catalogo). O estilo de cada camada
  * mora em camadasMapaIndicadores.js; aqui so se monta a prop do MapaLeaflet.
  */
-import { computed, ref } from 'vue';
+import { computed, markRaw, ref } from 'vue';
 import ListEmptyState from '@/Components/Molecules/ListEmptyState.vue';
 import TdapPainel from '@/Components/Molecules/Tdap/TdapPainel.vue';
 import MapaLeaflet from '@/Components/Mapa/MapaLeaflet.vue';
@@ -151,12 +165,15 @@ import { formatarNumero } from '@/Composables/treinamento/useTemaGrafico';
 import { useMalhaMunicipal } from '@/Composables/treinamento/useMalhaMunicipal';
 import {
   CAMADAS,
-  COR_CONCLUIDO,
   COR_EM_ANDAMENTO,
+  amostraSemDado,
+  contornoDaMalha,
+  corNaFaixa,
   corRedec,
+  estiloContorno,
   estiloMunicipio,
   faixasConcluidos,
-  neutro,
+  faixasPessoas,
 } from '@/Composables/treinamento/camadasMapaIndicadores';
 
 const props = defineProps({
@@ -171,6 +188,12 @@ const emit = defineEmits(['selecionar-redec']);
 
 const RAIO_MIN = 4;
 const RAIO_MAX = 20;
+
+// Mesma transparencia na bolha do mapa e no circulo da legenda. Quase opaca:
+// com mais transparencia a divisa municipal riscava a bolha e as cores das
+// faixas vizinhas se aproximavam.
+const OPACIDADE_BOLHA = 0.9;
+const OPACIDADE_BOLHA_FORA_DO_DESTAQUE = 0.2;
 
 const { isDarkMode } = useTheme();
 const { features, status: statusMalha } = useMalhaMunicipal();
@@ -209,49 +232,70 @@ function montarPopup(ibge, linha) {
     return { titulo: nome, linhas: [...linhas, { rotulo: 'Participações', valor: 'nenhuma no recorte' }] };
   }
 
+  // Participacao e inscricao (uma pessoa pode ter varias); as duas ultimas
+  // linhas contam pessoas distintas. "Pessoas que concluiram" e o numero da
+  // bolha e o titulo da legenda dela.
   return {
     titulo: nome,
     linhas: [
       ...linhas,
-      { rotulo: 'Concluídos', valor: formatarNumero(linha.concluidos) },
-      { rotulo: 'Em andamento', valor: formatarNumero(linha.em_andamento) },
-      { rotulo: 'Desistentes', valor: formatarNumero(linha.desistentes) },
-      { rotulo: 'Pessoas concluídas', valor: formatarNumero(linha.pessoas_concluidas) },
-      { rotulo: 'Pessoas em andamento', valor: formatarNumero(linha.pessoas_em_andamento) },
+      { rotulo: 'Participações concluídas', valor: formatarNumero(linha.concluidos) },
+      { rotulo: 'Participações em andamento', valor: formatarNumero(linha.em_andamento) },
+      { rotulo: 'Participações com desistência', valor: formatarNumero(linha.desistentes) },
+      { rotulo: 'Pessoas que concluíram', valor: formatarNumero(linha.pessoas_concluidas) },
+      { rotulo: 'Pessoas cursando', valor: formatarNumero(linha.pessoas_em_andamento) },
     ],
   };
 }
 
-const poligonos = computed(() => features.value
-  .filter((feature) => feature.properties?.codarea)
-  .map((feature) => {
-    const ibge = String(feature.properties.codarea);
-    const linha = linhaPorIbge.value.get(ibge);
+// Calculado uma vez por malha e marcado raw: o watch profundo do MapaLeaflet
+// nao percorre as coordenadas, e o mesmo objeto deixa o desenho so restilizar.
+const contornoMg = computed(() => {
+  const contorno = contornoDaMalha(features.value);
 
-    return {
-      id: ibge,
-      geojson: feature,
-      estilo: estiloMunicipio({
-        camada: camada.value,
-        linha,
-        redecId: redecDoMunicipio(ibge),
-        destacada: props.redecDestacada,
-        escuro: isDarkMode.value,
-        maximoConcluidos: maximoConcluidos.value,
-      }),
-      popup: montarPopup(ibge, linha),
-    };
-  }));
+  return contorno ? markRaw(contorno) : null;
+});
+
+const poligonos = computed(() => {
+  const municipios = features.value
+    .filter((feature) => feature.properties?.codarea)
+    .map((feature) => {
+      const ibge = String(feature.properties.codarea);
+      const linha = linhaPorIbge.value.get(ibge);
+
+      return {
+        id: ibge,
+        geojson: feature,
+        estilo: estiloMunicipio({
+          camada: camada.value,
+          linha,
+          redecId: redecDoMunicipio(ibge),
+          destacada: props.redecDestacada,
+          escuro: isDarkMode.value,
+          maximoConcluidos: maximoConcluidos.value,
+        }),
+        popup: montarPopup(ibge, linha),
+      };
+    });
+
+  // Por ultimo, para o traco do estado ficar por cima das divisas municipais.
+  return contornoMg.value
+    ? [...municipios, { id: 'contorno-mg', geojson: contornoMg.value, estilo: estiloContorno(isDarkMode.value) }]
+    : municipios;
+});
 
 // Bolhas so na camada de volume: uma por municipio, pessoas que concluiram.
 // lat/lng podem vir null (contrato): Number(null) e 0 e passaria no isFinite.
 const temCoordenada = (m) => m.lat !== null && m.lat !== undefined && m.lng !== null && m.lng !== undefined
   && Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lng));
 const comCoordenada = computed(() => props.mapa.filter(temCoordenada));
-const maximoPessoas = computed(() => Math.max(1, ...comCoordenada.value.map((m) => Number(m.pessoas_concluidas) || 0)));
+const maximoPessoas = computed(() => Math.max(0, ...comCoordenada.value.map((m) => Number(m.pessoas_concluidas) || 0)));
 
 // Raiz: a area do circulo cresce com o numero, nao o diametro.
-const raioDe = (pessoas) => RAIO_MIN + (RAIO_MAX - RAIO_MIN) * Math.sqrt(pessoas / maximoPessoas.value);
+const raioDe = (pessoas) => RAIO_MIN + (RAIO_MAX - RAIO_MIN) * Math.sqrt(pessoas / Math.max(1, maximoPessoas.value));
+
+// Uma fonte so para a cor da bolha e para a legenda: as faixas pela raiz.
+const faixasBolhas = computed(() => faixasPessoas(maximoPessoas.value, isDarkMode.value));
 
 const pontos = computed(() => {
   if (camada.value !== 'volume') {
@@ -267,8 +311,10 @@ const pontos = computed(() => {
       latitude: m.lat,
       longitude: m.lng,
       raio: raioDe(Number(m.pessoas_concluidas)),
-      cor: COR_CONCLUIDO,
-      opacidade: destacada === null || redecDoMunicipio(String(m.ibge)) === destacada ? 0.8 : 0.2,
+      cor: corNaFaixa(m.pessoas_concluidas, faixasBolhas.value),
+      opacidade: destacada === null || redecDoMunicipio(String(m.ibge)) === destacada
+        ? OPACIDADE_BOLHA
+        : OPACIDADE_BOLHA_FORA_DO_DESTAQUE,
       popup: montarPopup(String(m.ibge), m),
     }))
     // A maior entra primeiro para a menor (vizinha) nao ficar escondida.
@@ -289,32 +335,36 @@ const idsEnquadrados = computed(() => {
   return ids.length > 0 ? ids : null;
 });
 
+const rotuloFaixa = (faixa) => (faixa.de === faixa.ate
+  ? formatarNumero(faixa.de)
+  : `${formatarNumero(faixa.de)} a ${formatarNumero(faixa.ate)}`);
+
 const legenda = computed(() => {
   const escuro = isDarkMode.value;
 
   if (camada.value === 'cobertura') {
     return {
-      titulo: 'Concluídos',
+      titulo: 'Participações concluídas',
       itens: [
-        ...faixasConcluidos(maximoConcluidos.value).map((faixa) => ({
-          cor: faixa.cor,
-          rotulo: faixa.de === faixa.ate ? String(faixa.de) : `${faixa.de} a ${faixa.ate}`,
-        })),
+        ...faixasConcluidos(maximoConcluidos.value, escuro).map((faixa) => ({ cor: faixa.cor, rotulo: rotuloFaixa(faixa) })),
         { cor: COR_EM_ANDAMENTO, rotulo: 'Só em andamento' },
-        { cor: neutro(escuro), rotulo: 'Sem participantes' },
+        { cor: amostraSemDado(escuro), rotulo: 'Sem participantes' },
       ],
     };
   }
 
   if (camada.value === 'volume') {
-    // Tres tamanhos de referencia (maximo, metade, um quarto), sem repetir valor.
-    const valores = [...new Set([maximoPessoas.value, Math.round(maximoPessoas.value / 2), Math.round(maximoPessoas.value / 4)])]
-      .filter((v) => v > 0)
-      .sort((a, b) => a - b);
+    // Raio do maior valor da faixa: o ultimo circulo e a maior bolha do mapa.
+    const itens = faixasBolhas.value.map((faixa) => ({
+      cor: faixa.cor,
+      rotulo: rotuloFaixa(faixa),
+      diametro: Math.round(raioDe(faixa.ate) * 2),
+    }));
 
     return {
       titulo: 'Pessoas que concluíram',
-      itens: valores.map((v) => ({ cor: COR_CONCLUIDO, rotulo: formatarNumero(v), diametro: Math.round(raioDe(v) * 2) })),
+      itens,
+      larguraBolha: Math.max(0, ...itens.map((item) => item.diametro)),
     };
   }
 
@@ -343,3 +393,41 @@ function aoClicarMunicipio(ibge) {
   }
 }
 </script>
+
+<style scoped>
+/*
+ * Fundo em escala de cinza SO na camada de REDECs (classe ligada por camada no
+ * template): o colorido do OpenStreetMap (verde de mata, azul de agua,
+ * rodovias) disputava com as cores das regioes. Cobertura e volume ficam com o
+ * fundo original, mais facil de ler. Os filtros vao so no painel de tiles;
+ * poligonos ficam no painel de overlay e mantem a cor.
+ *
+ * Claro, nas tres camadas: o tile desbota sobre branco e o entorno recua, para
+ * Minas (municipios opacos e contorno do estado) ser a figura. O fundo do
+ * container e o branco por baixo do tile desbotado, sem piscar ao carregar.
+ *
+ * Escuro: cobertura e volume com o tile original, como ja funcionava; nas
+ * REDECs o tile vira quase preto. `html.dark` e `html:not(.dark)` entram como
+ * ancestrais simples: com :global() o compilador do Vue descarta o resto do
+ * seletor e a regra cairia no <html> inteiro.
+ */
+html:not(.dark) .mapa-territorial :deep(.leaflet-container) {
+  background: #ffffff;
+}
+
+html:not(.dark) .mapa-territorial :deep(.leaflet-tile-pane) {
+  opacity: 0.45;
+}
+
+.mapa-fundo-cinza :deep(.leaflet-tile-pane) {
+  filter: grayscale(1);
+}
+
+html.dark .mapa-fundo-cinza :deep(.leaflet-container) {
+  background: #262626;
+}
+
+html.dark .mapa-fundo-cinza :deep(.leaflet-tile-pane) {
+  filter: grayscale(1) brightness(0.16);
+}
+</style>

@@ -10,7 +10,6 @@ use App\Modules\Treinamento\Rules\CursoSemOutroEad;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 
 class StoreTreinamentoRequest extends FormRequest
 {
@@ -39,9 +38,8 @@ class StoreTreinamentoRequest extends FormRequest
             'descricao' => ['nullable', 'string'],
             'carga_horaria' => ['required', 'integer', 'min:1'],
             'categoria' => ['required', 'string', 'in:EVENTO,CURSO'],
-            // Enum da modalidade, nao lista literal: SEMI_PRESENCIAL (bloco 1)
-            // ficava de fora da validacao mesmo o banco ja aceitando.
-            'tipo' => ['required', 'string', new Enum(TipoTreinamento::class)],
+            // Modalidade: so as escolhiveis (ONLINE e legado, igual ao EAD).
+            'tipo' => ['required', 'string', Rule::enum(TipoTreinamento::class)->only(TipoTreinamento::escolhiveis())],
             'publico_alvo' => ['required', 'string', 'in:SERVIDORES,CIDADAOS'],
             'inscricao_aprovacao_automatica' => ['boolean'],
             'instrutor' => ['nullable', 'string', 'max:255'],

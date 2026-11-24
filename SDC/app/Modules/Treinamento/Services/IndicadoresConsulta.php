@@ -42,6 +42,9 @@ final class IndicadoresConsulta
     /** Comentarios por pagina em "Ver todos os comentarios". */
     private const COMENTARIOS_POR_PAGINA = 20;
 
+    /** Comentarios mais recentes no relatorio; a lista completa fica no painel. */
+    private const COMENTARIOS_NO_RELATORIO = 10;
+
     /** Tabela compacta: o painel e de leitura rapida; o relatorio traz tudo. */
     private const POR_PAGINA = 6;
 
@@ -51,7 +54,6 @@ final class IndicadoresConsulta
     private const SEXOS = [
         'feminino' => Sexo::FEMININO->value,
         'masculino' => Sexo::MASCULINO->value,
-        'nao_binario' => Sexo::NAO_BINARIO->value,
         'outro' => Sexo::OUTRO->value,
     ];
 
@@ -96,7 +98,6 @@ final class IndicadoresConsulta
             ->unique()
             ->count();
         $redecsTotal = count(RedecService::all());
-        $populacao = $this->populacaoDoRecorte($catalogo);
 
         return [
             'total_participantes' => $participantes,
@@ -115,9 +116,6 @@ final class IndicadoresConsulta
             'participacao_feminina_pct' => $this->percentual($sexo['feminino'], $participantes),
             'participacao_masculina_pct' => $this->percentual($sexo['masculino'], $participantes),
             'sexo_nao_informado' => $sexo['nao_informado'],
-            // Capacitado = concluiu no prazo; a populacao e a do recorte territorial.
-            'capacitados_por_100k' => $populacao > 0 ? round($contagens['concluidos'] / $populacao * 100000, 1) : null,
-            'media_participantes_por_capacitacao' => $capacitacoes > 0 ? round($participantes / $capacitacoes, 1) : 0.0,
         ];
     }
 
@@ -286,12 +284,14 @@ final class IndicadoresConsulta
         return $this->service->porAno($this->filtro);
     }
 
-    /** @return array{feminino: int, masculino: int, nao_binario: int, outro: int, nao_informado: int} */
+    /** @return array{feminino: int, masculino: int, outro: int, nao_informado: int} */
     public function porSexo(): array
     {
         $fatos = $this->fatos();
 
         $porSexo = array_map(fn (string $letra) => (int) $fatos->where('sexo', $letra)->sum('total'), self::SEXOS);
+        // Legado 'N' (nao-binario) nao e mais categoria: soma em Outro.
+        $porSexo['outro'] += (int) $fatos->where('sexo', Sexo::NAO_BINARIO->value)->sum('total');
         $porSexo['nao_informado'] = (int) $fatos->whereNull('sexo')->sum('total');
 
         return $porSexo;
@@ -510,8 +510,11 @@ final class IndicadoresConsulta
     }
 
     /**
-     * Tudo o que o relatorio (PDF e planilha) imprime, no mesmo recorte da tela.
-     * A tabela vem inteira, sem paginar: o relatorio e o documento completo.
+     * Tudo o que o relatorio (PDF e planilha) imprime, no mesmo recorte da tela
+     * e na ordem dos blocos do painel. Cada bloco sai do mesmo metodo que
+     * alimenta a tela, entao papel e tela nao divergem. A tabela vem inteira,
+     * sem paginar: o relatorio e o documento completo. Dos comentarios vao so
+     * os mais recentes; a lista completa e paginada no painel.
      *
      * @return array<string, mixed>
      */
@@ -520,15 +523,20 @@ final class IndicadoresConsulta
         return [
             'gerado_em' => CarbonImmutable::now()->toIso8601String(),
             'kpis' => $this->kpis(),
-            'porRedec' => $this->porRedec(),
-            'porAno' => $this->porAno(),
-            'porMes' => $this->porMes(),
             'porSexo' => $this->porSexo(),
             'porFaixaEtaria' => $this->porFaixaEtaria(),
+            'porCurso' => $this->porCurso(),
+            'porMes' => $this->porMes(),
+            'porAno' => $this->porAno(),
             'satisfacao' => $this->satisfacao(),
-            'rankingMunicipios' => $this->rankingMunicipios(),
+            'comentariosRecentes' => $this->service->sugestoes($this->filtro, self::COMENTARIOS_NO_RELATORIO),
+            'porRedec' => $this->porRedec(),
+            'mapa' => $this->mapa(),
             'semMunicipio' => $this->semMunicipio(),
             'linhas' => $this->linhasDaTabela()->all(),
+            'pessoasPorCurso' => $this->pessoasPorCurso(),
+            'pessoasPorMunicipio' => $this->pessoasPorMunicipio(),
+            'rankingMunicipios' => $this->rankingMunicipios(),
         ];
     }
 
@@ -768,20 +776,6 @@ final class IndicadoresConsulta
             ])
             ->sortBy([['participantes', 'desc'], ['municipio_id', 'asc']])
             ->values();
-    }
-
-    /**
-     * Populacao do recorte: o municipio ou a REDEC filtrados, ou o estado todo.
-     * O indicador por 100 mil so faz sentido contra a populacao de onde se mede.
-     *
-     * @param  array<int, array<string, mixed>>  $catalogo
-     */
-    private function populacaoDoRecorte(array $catalogo): float
-    {
-        return (float) collect($catalogo)
-            ->filter(fn ($m, $id) => ($this->filtro->municipioId === null || $id === $this->filtro->municipioId)
-                && ($this->filtro->redecId === null || $m['redec_id'] === $this->filtro->redecId))
-            ->sum('populacao');
     }
 
     private function percentual(int $parte, int $total): float

@@ -264,7 +264,7 @@ class IndicadoresService
             'treinamentos' => $treinamentos,
             'tipos' => array_map(
                 fn (TipoTreinamento $t) => ['value' => $t->value, 'label' => $t->getLabel()],
-                TipoTreinamento::cases()
+                TipoTreinamento::escolhiveis()
             ),
             'situacoes' => SituacaoParticipacao::toSelectArray(),
         ];
@@ -312,10 +312,10 @@ class IndicadoresService
 
     /**
      * Catalogo de municipios de MG com codigo IBGE, REDEC, mesorregiao,
-     * populacao e coordenadas, indexado por municipios.id. Cacheado: muda
+     * e coordenadas, indexado por municipios.id. Cacheado: muda
      * raramente e todo bloco do painel precisa dele.
      *
-     * @return array<int, array{nome: string, ibge: string, mesorregiao: ?string, lat: ?float, lng: ?float, redec_id: ?int, populacao: float}>
+     * @return array<int, array{nome: string, ibge: string, mesorregiao: ?string, lat: ?float, lng: ?float, redec_id: ?int}>
      */
     public function catalogoMunicipios(): array
     {
@@ -326,7 +326,7 @@ class IndicadoresService
                 ->select([
                     'municipios.id', 'municipios.nome', 'municipios.codigo_ibge', 'municipios.mesorregiao',
                     'municipios.latitude', 'municipios.longitude',
-                    'cedec_municipio.redec_id', 'cedec_municipio.populacao',
+                    'cedec_municipio.redec_id',
                 ])
                 ->get();
 
@@ -340,7 +340,6 @@ class IndicadoresService
                     'lat' => $l->latitude !== null ? (float) $l->latitude : null,
                     'lng' => $l->longitude !== null ? (float) $l->longitude : null,
                     'redec_id' => $l->redec_id !== null ? (int) $l->redec_id : null,
-                    'populacao' => (float) ($l->populacao ?? 0),
                 ];
             }
 
