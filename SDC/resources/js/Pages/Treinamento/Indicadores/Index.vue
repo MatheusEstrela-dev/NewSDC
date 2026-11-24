@@ -26,19 +26,21 @@
         <PerfilPublicoPainel class="min-w-0 xl:col-span-2" :por-sexo="porSexo" :por-faixa-etaria="porFaixaEtaria" />
       </div>
 
-      <!-- 2. Cards por curso e serie mensal com detalhe do mes clicado -->
-      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-        <CursosCardsPainel class="min-w-0" :por-curso="porCurso" :filtros="filtros" @selecionar="alterarFiltros" />
-        <CapacitadosPorMesPainel
-          class="min-w-0 xl:col-span-2"
-          :por-mes="porMes"
-          :filtros="filtros"
-          :opcoes="opcoes"
-          :mes-selecionado="mesSelecionado"
-          :detalhe-mes="detalheMesCarregado === mesSelecionado ? detalheMes : null"
-          @alterar="alterarFiltro"
-          @selecionar-mes="selecionarMes"
-        />
+      <!-- 2. Cards por curso (altura da coluna das series) e, ao lado, serie mensal com detalhe do mes e serie anual -->
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <CursosCardsPainel class="min-w-0 xl:h-full" :por-curso="porCurso" :filtros="filtros" @selecionar="alterarFiltros" />
+        <div class="min-w-0 space-y-4 xl:col-span-2">
+          <CapacitadosPorMesPainel
+            :por-mes="porMes"
+            :filtros="filtros"
+            :opcoes="opcoes"
+            :mes-selecionado="mesSelecionado"
+            :detalhe-mes="detalheMesCarregado === mesSelecionado ? detalheMes : null"
+            @alterar="alterarFiltro"
+            @selecionar-mes="selecionarMes"
+          />
+          <CapacitacoesPorAnoPainel :por-ano="porAno" />
+        </div>
       </div>
 
       <!-- 3. Satisfacao -->
@@ -86,18 +88,16 @@
           vazio-titulo="Nenhum município no recorte"
           vazio-ajuda="Não há participantes com município de referência para os filtros escolhidos."
         />
-        <div class="min-w-0 space-y-4">
-          <RankingPainel
-            rotulo="Ranking"
-            titulo="REDECs com mais capacitados"
-            subtitulo="Participantes e turmas por região"
-            :icone="BuildingIcon"
-            :linhas="linhasRedecs"
-            vazio-titulo="Nenhuma REDEC no recorte"
-            vazio-ajuda="Os participantes do recorte não estão ligados a uma REDEC."
-          />
-          <CapacitacoesPorAnoPainel :por-ano="porAno" />
-        </div>
+        <RankingPainel
+          class="min-w-0"
+          rotulo="Ranking"
+          titulo="REDECs com mais capacitados"
+          subtitulo="Participantes e turmas por região"
+          :icone="BuildingIcon"
+          :linhas="linhasRedecs"
+          vazio-titulo="Nenhuma REDEC no recorte"
+          vazio-ajuda="Os participantes do recorte não estão ligados a uma REDEC."
+        />
       </div>
     </div>
 
