@@ -72,6 +72,11 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  // Publico do usuario logado (SERVIDORES ou CIDADAOS; cargo citizen = CIDADAOS).
+  publico_do_usuario: {
+    type: String,
+    default: null,
+  },
   // So para quem baixa certificados: { pode_emitir, nome_sugerido, emitidos[] }.
   certificados_instrutor: {
     type: Object,
@@ -92,9 +97,10 @@ const tabConfig = computed(() => [
   { id: 'inscricao', label: 'Inscrições', icon: UsersIcon },
 ]);
 
-// Servidor so se inscreve em curso para servidores; EAD ainda nao publicado nao aceita inscricao.
-const destinadoAoServidor = computed(() => props.treinamento.publico_alvo === 'SERVIDORES');
-const podeInscreverServidor = computed(() => destinadoAoServidor.value
+// Quem ve o curso se inscreve se o publico bate ou se e lista VIP; EAD ainda nao publicado nao aceita inscricao.
+const destinadoAoUsuario = computed(() => props.treinamento.publico_alvo === props.publico_do_usuario
+  || props.treinamento.modo_acesso === 'LISTA_VIP');
+const podeInscreverServidor = computed(() => destinadoAoUsuario.value
   && props.treinamento.pode_receber_inscricao
   && (props.treinamento.tipo !== 'EAD' || props.treinamento.esta_publicado));
 
@@ -423,7 +429,7 @@ function copiarLinkPublico() {
             <Button v-else-if="podeInscreverServidor" variant="primary" @click="modalInscricao = true">
               Inscrever-se
             </Button>
-            <Text v-else-if="!destinadoAoServidor" size="sm" color="muted">Este treinamento é destinado ao público do Portal do Cidadão.</Text>
+            <Text v-else-if="!destinadoAoUsuario" size="sm" color="muted">Este treinamento é destinado a outro público.</Text>
             <Text v-else size="sm" color="muted">Este treinamento não está recebendo inscrições no momento.</Text>
           </SectionCard>
 
@@ -538,7 +544,7 @@ function copiarLinkPublico() {
                   Inscrever-se
                 </Button>
                 <Text v-else size="sm" color="muted">
-                  {{ destinadoAoServidor ? 'Este treinamento não está recebendo inscrições no momento.' : 'Destinado ao público do Portal do Cidadão.' }}
+                  {{ destinadoAoUsuario ? 'Este treinamento não está recebendo inscrições no momento.' : 'Destinado a outro público.' }}
                 </Text>
               </template>
             </CursoResumoTurma>

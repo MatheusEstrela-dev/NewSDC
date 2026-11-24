@@ -24,8 +24,8 @@ class TreinamentoIndexController extends Controller
     public function __invoke(Request $request): Response
     {
         $filters = $request->only(['search', 'status', 'tipo', 'categoria']);
-        $treinamentos = $this->treinamentoService->list($filters, 15);
-        $statistics = $this->treinamentoService->getStatistics();
+        $treinamentos = $this->treinamentoService->list($filters, 15, $request->user());
+        $statistics = $this->treinamentoService->getStatistics($request->user());
 
         return Inertia::render('Treinamento/TreinamentoIndex', [
             'treinamentos' => TreinamentoListResource::collection($treinamentos->withPath($request->url())),

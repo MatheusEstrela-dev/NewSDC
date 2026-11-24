@@ -12,17 +12,20 @@ use App\Modules\Treinamento\Jobs\EmitirCertificadosTreinamentoJob;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Shared\BaseService;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class TreinamentoService extends BaseService
 {
-    public function list(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function list(array $filters = [], int $perPage = 15, ?Model $usuario = null): LengthAwarePaginator
     {
         // withCount: vagas_disponiveis/total_inscricoes/podeReceberInscricao da linha
         // leem o count da consulta em vez de um count por curso.
         $query = Treinamento::query()
             ->with(['modulos'])
-            ->withCount(['inscricoes', 'inscricoesAprovadas']);
+            ->withCount(['inscricoes', 'inscricoesAprovadas'])
+            // Listagem interna: restringe por modo de acesso, sem filtro de publico.
+            ->visivelPara($usuario);
 
         if (!empty($filters['search'])) {
             $query->buscarTexto((string) $filters['search'], ['titulo', 'descricao']);
@@ -126,19 +129,21 @@ class TreinamentoService extends BaseService
         return $treinamento->delete();
     }
 
-    public function getStatistics(): array
+    public function getStatistics(?Model $usuario = null): array
     {
+        $visiveis = fn () => Treinamento::query()->visivelPara($usuario);
+
         return [
-            'total' => Treinamento::count(),
-            'planejados' => Treinamento::where('status', StatusTreinamento::PLANEJADO->value)->count(),
-            'em_andamento' => Treinamento::where('status', StatusTreinamento::EM_ANDAMENTO->value)->count(),
-            'concluidos' => Treinamento::where('status', StatusTreinamento::CONCLUIDO->value)->count(),
+            'total' => $visiveis()->count(),
+            'planejados' => $visiveis()->where('status', StatusTreinamento::PLANEJADO->value)->count(),
+            'em_andamento' => $visiveis()->where('status', StatusTreinamento::EM_ANDAMENTO->value)->count(),
+            'concluidos' => $visiveis()->where('status', StatusTreinamento::CONCLUIDO->value)->count(),
         ];
     }
 
-    public function export(array $filters = []): array
+    public function export(array $filters = [], ?Model $usuario = null): array
     {
-        $query = Treinamento::query();
+        $query = Treinamento::query()->visivelPara($usuario);
 
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
