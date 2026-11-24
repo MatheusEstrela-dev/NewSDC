@@ -45,7 +45,8 @@ class MeusCursosController extends Controller
 
     public function __invoke(Request $request): Response
     {
-        $userId = (int) $request->user()->getKey();
+        $usuario = $request->user();
+        $userId = (int) $usuario->getKey();
 
         $inscricoes = $this->doServidor($userId)
             ->with(['treinamento', 'avaliacao'])
@@ -55,12 +56,12 @@ class MeusCursosController extends Controller
 
         // Na raiz so as pastas (contagens); dentro de uma pasta so os cursos dela.
         $categoria = CategoriaOferta::daRequisicao($request->query('categoria'));
-        $disponiveis = $this->disponiveis($userId, $inscricoes);
+        $disponiveis = $this->disponiveis($usuario, $inscricoes);
         $daCategoria = fn (Treinamento $t) => $categoria !== null && $t->categoriaOferta() === $categoria;
 
         return Inertia::render('Treinamento/Aluno/MeusCursos', [
-            'continuar' => $categoria === null ? $this->continuar($inscricoes) : [],
-            'meus_cursos' => $this->cursos($inscricoes->filter(fn (Inscricao $i) => $daCategoria($i->treinamento))->values()),
+            'continuar' => $categoria === null ? $this->continuar($inscricoes, $usuario) : [],
+            'meus_cursos' => $this->cursos($inscricoes->filter(fn (Inscricao $i) => $daCategoria($i->treinamento))->values(), $usuario),
             'avaliacoes_pendentes' => $this->avaliacoesPendentes($userId),
             'notas_avaliacao' => NotaAvaliacaoCurso::toSelectArray(),
             'notas_relevancia' => NotaRelevanciaCurso::toSelectArray(),
@@ -85,7 +86,7 @@ class MeusCursosController extends Controller
      * @param  Collection<int, Inscricao>  $inscricoes
      * @return list<array<string, mixed>>
      */
-    private function continuar(Collection $inscricoes): array
+    private function continuar(Collection $inscricoes, User $usuario): array
     {
         $abertas = $inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA
             && ! $i->estaConcluida()
@@ -106,7 +107,7 @@ class MeusCursosController extends Controller
             ->take(3)
             ->values();
 
-        return $this->cursos($recentes)
+        return $this->cursos($recentes, $usuario)
             ->map(fn (array $c) => ['id' => $c['id'], 'titulo' => $c['titulo'], 'percentual' => $c['percentual'], 'sala_url' => $c['sala_url']])
             ->all();
     }
@@ -177,10 +178,10 @@ class MeusCursosController extends Controller
      * @param  Collection<int, Inscricao>  $inscricoes
      * @return Collection<int, array<string, mixed>>
      */
-    private function cursos(Collection $inscricoes): Collection
+    private function cursos(Collection $inscricoes, User $usuario): Collection
     {
         $rotulos = VersoesDoCurso::rotulos($inscricoes->pluck('treinamento'));
-        $novas = NovasVersoesDoAluno::para($inscricoes);
+        $novas = NovasVersoesDoAluno::para($inscricoes, $usuario);
         // Trilha de todas as inscricoes aprovadas em lote (sem N+1 por curso).
         $estados = $this->trilha->estadosDeInscricoes($inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA));
 
@@ -268,6 +269,7 @@ class MeusCursosController extends Controller
             'situacao' => $situacao->value,
             'situacao_label' => $situacao->getLabel(),
             'situacao_variant' => $situacao->getVariant(),
+            'modo_acesso' => $inscricao->treinamento->modo_acesso->value,
         ];
     }
 
@@ -279,7 +281,7 @@ class MeusCursosController extends Controller
      * @param  Collection<int, Inscricao>  $inscricoes  inscricoes EAD do usuario, com `treinamento`
      * @return Collection<int, Treinamento>
      */
-    private function disponiveis(int $userId, Collection $inscricoes): Collection
+    private function disponiveis(User $usuario, Collection $inscricoes): Collection
     {
         $inscritos = $inscricoes->pluck('treinamento_id')->all();
         $formadoEm = $inscricoes
@@ -287,11 +289,11 @@ class MeusCursosController extends Controller
             ->map(fn (Inscricao $i) => $i->treinamento->curso_id)
             ->unique()
             ->all();
-        $leciona = TreinamentoProfessor::query()->where('user_id', $userId)->pluck('treinamento_id')->all();
+        $leciona = TreinamentoProfessor::query()->where('user_id', $usuario->getKey())->pluck('treinamento_id')->all();
 
         return Treinamento::query()
             ->where('tipo', TipoTreinamento::EAD->value)
-            ->paraPublico(PublicoAlvo::SERVIDORES)
+            ->visivelPara($usuario, PublicoAlvo::de($usuario))
             ->noCatalogo()
             ->withCount('inscricoesAprovadas')
             ->whereNotIn('id', array_merge($inscritos, $leciona))
@@ -319,6 +321,7 @@ class MeusCursosController extends Controller
             'situacao_label' => $t->situacaoEfetiva()->getLabel(),
             'situacao_variant' => $t->situacaoEfetiva()->getVariant(),
             'pausado' => ! $t->situacaoEfetiva()->recebeInscricao(),
+            'modo_acesso' => $t->modo_acesso->value,
         ];
     }
 }
