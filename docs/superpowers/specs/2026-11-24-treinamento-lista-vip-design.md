@@ -147,3 +147,32 @@ Nenhuma decisao nova. So ajustes conferidos no codigo:
 - Versao do framework: Laravel 12 (`SDC/composer.json`, `laravel/framework ^12.0`), nao 11.
 - Contadores da listagem interna: `TreinamentoService::getStatistics()` conta nas linhas :132-135 (o total esta na :132), nao :133-135.
 - Codigo de referencia: o desenho citava a worktree `escopo-f1`; as demais referencias arquivo:linha foram conferidas na worktree `lista-vip` e batem.
+
+## Ampliação aprovada pelo usuário (2026-11-24, depois do desenho inicial)
+
+Prevalece sobre as seções anteriores no que conflitar.
+
+### Modo de acesso do curso (substitui a chave liga/desliga da lista)
+- Cada turma (`treinamentos`) tem um **modo de acesso** exclusivo, um por vez:
+  - `ABERTO` (padrão): a regra de público de hoje.
+  - `REDECS`: só as REDECs escolhidas, respeitando o público do curso (ex.: "Servidores + 3ª REDEC" = servidores lotados na 3ª).
+  - `LISTA_VIP` (privativo): só os CPFs da lista; o público deixa de importar.
+- Escolhido no formulário de **criar e editar** o curso, seção "Acesso ao curso", para **qualquer tipo** de curso (presencial, semipresencial, EAD, eventos). No modo `REDECS`, seleção múltipla de REDECs (ao menos uma). No modo `LISTA_VIP`, campo opcional "Colar CPFs" (mesmas regras da colagem da tela da lista), ao criar e ao editar.
+- A tela "Lista VIP" (gestão completa: buscar, adicionar, colar, remover, ver inscrição) abre para **qualquer tipo** de curso, com rotas fora da área do professor (que é só EAD), protegidas por `treinamento.gestor.acessar`. No EAD aparece também no menu do curso (Gestão da turma); no presencial e nos eventos, na página de gestão do curso. Isso remove a limitação "só EAD" do plano.
+
+### Servidor de verdade
+- Público `SERVIDORES` = conta do SDC (User) **sem** o cargo `citizen`. Quem tem o cargo `citizen` é tratado como público `CIDADAOS`: no "Meus cursos" do SDC vê os cursos de público Cidadãos e não os de Servidores; a inscrição segue o mesmo critério.
+
+### Restrição por REDEC
+- REDEC da pessoa:
+  - servidor: pela lotação (resolvedor oficial `App\Support\Perfil\OrgaoDeLotacao`, município do órgão → `cedec_municipio.redec_id`);
+  - cidadão: pelo município do cadastro → REDEC.
+  - Sem JOIN entre `sdc` e `sdc_treinamento`: resolver ids antes, como o painel faz.
+- Servidor da **CEDEC central** (lotação estadual, sem REDEC) **vê todos** os cursos restritos por REDEC.
+- Cidadão **sem município** (contas antigas) **não vê** cursos restritos por REDEC.
+- Valem também aqui: quem já tem inscrição ativa continua vendo; quem gerencia vê tudo; fora da regra a resposta é 404.
+
+### Dados
+- `treinamentos.modo_acesso varchar(12) NOT NULL DEFAULT 'ABERTO'`, CHECK (`'ABERTO'`, `'REDECS'`, `'LISTA_VIP'`), no lugar de `acesso_lista_vip`.
+- `treinamento.treinamento_redecs`: `treinamento_id` (FK para treinamentos, ON DELETE CASCADE) e `redec_id` (número da REDEC, `dec_redecs.id` no banco sdc, sem FK), chave primária composta.
+- Nova versão do curso copia o modo, as REDECs e a lista.
