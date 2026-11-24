@@ -13,7 +13,7 @@
 
     <div
       v-else
-      class="relative h-[360px] w-full min-w-0 sm:h-[460px]"
+      class="mapa-territorial relative h-[360px] w-full min-w-0 sm:h-[460px]"
       :class="{ 'mapa-fundo-cinza': camada === 'redecs' }"
     >
       <MapaLeaflet
@@ -146,13 +146,15 @@
  *
  * Na camada de REDECs o fundo (tiles do OpenStreetMap) fica em escala de cinza,
  * para so as cores das regioes aparecerem (ver o <style>); cobertura e volume
- * mantem o fundo original, que facilita a leitura.
+ * mantem o fundo original, que facilita a leitura. No tema claro Minas e a
+ * figura nas tres camadas: o fundo desbota, os municipios sao opacos e o
+ * contorno do estado (tirado da propria malha) fecha a forma.
  *
  * A malha vem de /geo/mg-municipios.geojson (nao pelo Inertia) e e cruzada por
  * IBGE com `mapa` (dado) e `territorio` (catalogo). O estilo de cada camada
  * mora em camadasMapaIndicadores.js; aqui so se monta a prop do MapaLeaflet.
  */
-import { computed, ref } from 'vue';
+import { computed, markRaw, ref } from 'vue';
 import ListEmptyState from '@/Components/Molecules/ListEmptyState.vue';
 import TdapPainel from '@/Components/Molecules/Tdap/TdapPainel.vue';
 import MapaLeaflet from '@/Components/Mapa/MapaLeaflet.vue';
@@ -164,12 +166,14 @@ import { useMalhaMunicipal } from '@/Composables/treinamento/useMalhaMunicipal';
 import {
   CAMADAS,
   COR_EM_ANDAMENTO,
+  amostraSemDado,
+  contornoDaMalha,
   corNaFaixa,
   corRedec,
+  estiloContorno,
   estiloMunicipio,
   faixasConcluidos,
   faixasPessoas,
-  neutro,
 } from '@/Composables/treinamento/camadasMapaIndicadores';
 
 const props = defineProps({
@@ -244,26 +248,41 @@ function montarPopup(ibge, linha) {
   };
 }
 
-const poligonos = computed(() => features.value
-  .filter((feature) => feature.properties?.codarea)
-  .map((feature) => {
-    const ibge = String(feature.properties.codarea);
-    const linha = linhaPorIbge.value.get(ibge);
+// Calculado uma vez por malha e marcado raw: o watch profundo do MapaLeaflet
+// nao percorre as coordenadas, e o mesmo objeto deixa o desenho so restilizar.
+const contornoMg = computed(() => {
+  const contorno = contornoDaMalha(features.value);
 
-    return {
-      id: ibge,
-      geojson: feature,
-      estilo: estiloMunicipio({
-        camada: camada.value,
-        linha,
-        redecId: redecDoMunicipio(ibge),
-        destacada: props.redecDestacada,
-        escuro: isDarkMode.value,
-        maximoConcluidos: maximoConcluidos.value,
-      }),
-      popup: montarPopup(ibge, linha),
-    };
-  }));
+  return contorno ? markRaw(contorno) : null;
+});
+
+const poligonos = computed(() => {
+  const municipios = features.value
+    .filter((feature) => feature.properties?.codarea)
+    .map((feature) => {
+      const ibge = String(feature.properties.codarea);
+      const linha = linhaPorIbge.value.get(ibge);
+
+      return {
+        id: ibge,
+        geojson: feature,
+        estilo: estiloMunicipio({
+          camada: camada.value,
+          linha,
+          redecId: redecDoMunicipio(ibge),
+          destacada: props.redecDestacada,
+          escuro: isDarkMode.value,
+          maximoConcluidos: maximoConcluidos.value,
+        }),
+        popup: montarPopup(ibge, linha),
+      };
+    });
+
+  // Por ultimo, para o traco do estado ficar por cima das divisas municipais.
+  return contornoMg.value
+    ? [...municipios, { id: 'contorno-mg', geojson: contornoMg.value, estilo: estiloContorno(isDarkMode.value) }]
+    : municipios;
+});
 
 // Bolhas so na camada de volume: uma por municipio, pessoas que concluiram.
 // lat/lng podem vir null (contrato): Number(null) e 0 e passaria no isFinite.
@@ -329,7 +348,7 @@ const legenda = computed(() => {
       itens: [
         ...faixasConcluidos(maximoConcluidos.value, escuro).map((faixa) => ({ cor: faixa.cor, rotulo: rotuloFaixa(faixa) })),
         { cor: COR_EM_ANDAMENTO, rotulo: 'Só em andamento' },
-        { cor: neutro(escuro), rotulo: 'Sem participantes' },
+        { cor: amostraSemDado(escuro), rotulo: 'Sem participantes' },
       ],
     };
   }
@@ -380,20 +399,28 @@ function aoClicarMunicipio(ibge) {
  * Fundo em escala de cinza SO na camada de REDECs (classe ligada por camada no
  * template): o colorido do OpenStreetMap (verde de mata, azul de agua,
  * rodovias) disputava com as cores das regioes. Cobertura e volume ficam com o
- * fundo original, mais facil de ler. O filtro vai so no painel de tiles;
- * poligonos ficam no painel de overlay e mantem a cor. O fundo do container e o
- * tom do tile ja filtrado, para nao piscar outra cor enquanto os tiles carregam.
+ * fundo original, mais facil de ler. Os filtros vao so no painel de tiles;
+ * poligonos ficam no painel de overlay e mantem a cor.
  *
- * No escuro o tile vira quase preto, em vez de um bloco claro na pagina.
- * `html.dark` entra como ancestral simples: com :global() o compilador do Vue
- * descarta o resto do seletor e a regra cairia no <html> inteiro.
+ * Claro, nas tres camadas: o tile desbota sobre branco e o entorno recua, para
+ * Minas (municipios opacos e contorno do estado) ser a figura. O fundo do
+ * container e o branco por baixo do tile desbotado, sem piscar ao carregar.
+ *
+ * Escuro: cobertura e volume com o tile original, como ja funcionava; nas
+ * REDECs o tile vira quase preto. `html.dark` e `html:not(.dark)` entram como
+ * ancestrais simples: com :global() o compilador do Vue descarta o resto do
+ * seletor e a regra cairia no <html> inteiro.
  */
-.mapa-fundo-cinza :deep(.leaflet-container) {
-  background: #d3d3d3;
+html:not(.dark) .mapa-territorial :deep(.leaflet-container) {
+  background: #ffffff;
+}
+
+html:not(.dark) .mapa-territorial :deep(.leaflet-tile-pane) {
+  opacity: 0.45;
 }
 
 .mapa-fundo-cinza :deep(.leaflet-tile-pane) {
-  filter: grayscale(1) contrast(0.85) brightness(0.95);
+  filter: grayscale(1);
 }
 
 html.dark .mapa-fundo-cinza :deep(.leaflet-container) {
