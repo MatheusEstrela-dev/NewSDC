@@ -4,6 +4,7 @@
  * Funcoes puras (sem Vue, sem Leaflet): o painel so decide qual camada esta
  * ativa e entrega o tema; daqui sai o estilo de cada municipio.
  */
+import { COR_CONCLUIDO, COR_EM_ANDAMENTO } from '@/Composables/treinamento/useTemaGrafico';
 
 /** Ordem da paginacao do mapa "3 em 1", com o titulo e o subtitulo de cada pagina. */
 export const CAMADAS = [
@@ -17,7 +18,7 @@ export const CAMADAS = [
     valor: 'volume',
     rotulo: 'Pessoas por município',
     titulo: 'Pessoas capacitadas por município',
-    subtitulo: 'O tamanho da bolha segue o número de pessoas que concluíram capacitação no município',
+    subtitulo: 'O tamanho e a cor da bolha seguem o número de pessoas que concluíram capacitação no município',
   },
   {
     valor: 'redecs',
@@ -27,13 +28,38 @@ export const CAMADAS = [
   },
 ];
 
-// Mesmas cores de situacao dos graficos: uma fonte so (useTemaGrafico).
-export { COR_CONCLUIDO, COR_EM_ANDAMENTO } from '@/Composables/treinamento/useTemaGrafico';
-
-// Azul monocromatico, do claro ao escuro: quanto mais concluidos, mais escuro.
-const AZUIS = ['#bfdbfe', '#93c5fd', '#60a5fa', '#2563eb', '#1e3a8a'];
+// Mesmas cores de situacao dos graficos: uma fonte so (useTemaGrafico). O
+// import la em cima e obrigatorio: `export { } from` nao cria binding local,
+// e o laranja usado abaixo virava ReferenceError (inclusive no build).
+export { COR_CONCLUIDO, COR_EM_ANDAMENTO };
 
 const PAR = (claro, escuro) => ({ claro, escuro });
+
+/*
+ * Escalas por tema, do menor para o maior valor, conferidas com o validador
+ * de paleta (luminosidade monotona, salto >= 0.06 entre degraus e a ponta
+ * mais proxima do fundo com contraste >= 2:1).
+ *
+ * AZUIS: amostras da escala blue do Tailwind em 5 degraus de luminosidade
+ * iguais (OKLab); mais escuro = mais concluidos nos dois temas. No claro vai
+ * do blue-500 ao blue-950 (azul-marinho). No escuro a rampa sobe (L de 0.77 a
+ * 0.52, entre o blue-300 e o blue-700): o degrau mais forte precisa de 2:1
+ * sobre o municipio sem participantes, senao o municipio com mais concluidos
+ * sumiria no fundo escuro.
+ *
+ * BOLHAS: uma cor por faixa, do verde ao roxo (laranja e vermelho ficam de
+ * fora: sao cores de situacao), escurecendo conforme a faixa cresce; o
+ * tamanho da bolha repete a faixa.
+ */
+const AZUIS = PAR(
+  ['#3b82f6', '#2460e8', '#1e46c1', '#1d3783', '#172554'],
+  ['#7eb8fc', '#5da2fa', '#438af7', '#2e71f0', '#2159e1'],
+);
+const BOLHAS = PAR(
+  ['#1ca44f', '#158186', '#0d5d9e', '#3b22ab', '#470666'],
+  ['#5efb8d', '#2bd8e0', '#5eadfb', '#7e7ffa', '#9e4dd0'],
+);
+
 const SEM_DADO = PAR('#e2e8f0', '#334155');
 const BORDA = PAR('#ffffff', '#0f172a');
 const BORDA_DESTAQUE = PAR('#0f172a', '#f8fafc');
@@ -57,29 +83,48 @@ export function corRedec(redecId, escuro) {
 }
 
 /**
- * Faixas da escala azul para o maior valor do recorte. A raiz torna as faixas
- * mais finas na parte baixa, onde esta a maioria dos municipios.
+ * Faixas inteiras de 1 ao maior valor do recorte, uma por cor da escala: a
+ * faixa i guarda os valores com raiz(valor / maximo) em (i/n, (i+1)/n], entao
+ * o maximo cai sempre na ultima (a mais escura). A raiz deixa as faixas mais
+ * finas na parte baixa, onde esta a maioria dos municipios, e casa com o raio
+ * da bolha, que tambem cresce com a raiz. A conta e inteira para o limite nao
+ * escorregar por arredondamento. Faixa vazia (maximo pequeno) sai; sem
+ * maximo, nao ha faixa.
  */
-export function faixasConcluidos(maximo) {
-  const teto = Math.max(1, maximo);
-  const total = AZUIS.length;
+export function faixasPorRaiz(maximo, cores) {
+  const teto = Math.floor(Number(maximo) || 0);
 
-  return AZUIS
-    .map((cor, indice) => ({
-      cor,
-      indice,
-      de: indice === 0 ? 1 : Math.ceil(teto * (indice / total) ** 2),
-      ate: indice === total - 1 ? teto : Math.ceil(teto * ((indice + 1) / total) ** 2) - 1,
-    }))
+  if (teto < 1) {
+    return [];
+  }
+
+  const total = cores.length;
+  // Maior valor com raiz(valor / teto) <= indice / total.
+  const limite = (indice) => Math.floor((teto * indice * indice) / (total * total));
+
+  return cores
+    .map((cor, indice) => ({ cor, indice, de: limite(indice) + 1, ate: limite(indice + 1) }))
     .filter((faixa) => faixa.de <= faixa.ate);
 }
 
-export function corPorConcluidos(concluidos, maximo) {
-  const teto = Math.max(1, maximo);
-  const indice = Math.min(AZUIS.length - 1, Math.floor(Math.sqrt(concluidos / teto) * AZUIS.length));
+/** Cor da faixa que contem o valor; null abaixo de 1 (nao ha o que pintar). */
+export function corNaFaixa(valor, faixas) {
+  const numero = Number(valor) || 0;
 
-  return AZUIS[indice];
+  if (numero < 1 || faixas.length === 0) {
+    return null;
+  }
+
+  return (faixas.find((faixa) => numero <= faixa.ate) ?? faixas[faixas.length - 1]).cor;
 }
+
+/** Escala da camada de cobertura: participacoes concluidas por municipio. */
+export const faixasConcluidos = (maximo, escuro) => faixasPorRaiz(maximo, tom(AZUIS, escuro));
+
+export const corPorConcluidos = (concluidos, maximo, escuro) => corNaFaixa(concluidos, faixasConcluidos(maximo, escuro));
+
+/** Escala das bolhas da camada de volume: pessoas que concluiram por municipio. */
+export const faixasPessoas = (maximo, escuro) => faixasPorRaiz(maximo, tom(BOLHAS, escuro));
 
 export function neutro(escuro) {
   return tom(SEM_DADO, escuro);
@@ -89,12 +134,14 @@ function preenchimento(camada, linha, redecId, contexto) {
   const { escuro, maximoConcluidos } = contexto;
 
   if (camada === 'cobertura') {
+    // Dado opaco: o municipio fica com a cor exata da legenda, sem o fundo
+    // turvar os degraus (no escuro, 10% de tile ja aproximava dois deles).
     if (linha?.concluidos > 0) {
-      return { fillColor: corPorConcluidos(linha.concluidos, maximoConcluidos), fillOpacity: 0.9 };
+      return { fillColor: corPorConcluidos(linha.concluidos, maximoConcluidos, escuro), fillOpacity: 1 };
     }
 
     if (linha?.em_andamento > 0) {
-      return { fillColor: COR_EM_ANDAMENTO, fillOpacity: 0.9 };
+      return { fillColor: COR_EM_ANDAMENTO, fillOpacity: 1 };
     }
 
     return { fillColor: neutro(escuro), fillOpacity: 0.55 };
