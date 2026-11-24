@@ -230,10 +230,10 @@ class AutorizacaoVideoService
     /** @param  Collection<int, ModuloItem>  $itens */
     private function alunoComItemLiberado(Model $inscrito, Collection $itens): bool
     {
-        $elegiveis = $itens->filter(function (ModuloItem $item) use ($inscrito) {
+        $elegiveis = $itens->filter(function (ModuloItem $item) {
             $curso = $item->modulo->treinamento;
 
-            return $curso->alunoAcessaAgora() && $curso->publico_alvo->aceita($inscrito);
+            return $curso->alunoAcessaAgora();
         });
         if ($elegiveis->isEmpty()) {
             return false;
