@@ -10,8 +10,10 @@ use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Models\Curso;
+use App\Modules\Treinamento\Models\ListaVip;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
+use App\Modules\Treinamento\Models\TreinamentoRedec;
 use App\Modules\Treinamento\Services\CatalogoService;
 use App\Modules\Treinamento\Services\HistoricoDoCursoService;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
@@ -24,7 +26,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
  * e historico NAO sao copiados: pertencem a versao em que aconteceram. Dados da turma
  * (datas, horario, vagas, local, municipio e instrutor) tambem ficam de fora: so vao o
  * conteudo pedagogico e os dados estruturais do curso. Os professores vao junto: quem
- * conduz o conteudo e o mesmo. Se ja existe rascunho, ele e retomado (nunca duplicado).
+ * conduz o conteudo e o mesmo. O acesso (modo, REDECs e lista VIP) tambem vai junto, em
+ * lote (INSERT ... SELECT), nunca uma consulta por linha. Se ja existe rascunho, ele e retomado (nunca duplicado).
  */
 class NovaVersaoDoCursoService
 {
@@ -84,6 +87,7 @@ class NovaVersaoDoCursoService
             $rascunho = $this->criarRascunho($vigente, $curso, $autor);
             $this->copia->copiar($vigente, $rascunho);
             $this->copiarProfessores($vigente, $rascunho);
+            $this->copiarAcesso($vigente, $rascunho);
 
             $this->historico->registrar(
                 $rascunho->id,
@@ -133,6 +137,7 @@ class NovaVersaoDoCursoService
             'curso_id' => $curso->id,
             'versao' => $proxima,
             'versao_origem_id' => $vigente->id,
+            'modo_acesso' => $vigente->modo_acesso->value,
             'publicado_em' => null,
             'link_publico_slug' => null,
             'situacao' => SituacaoCurso::ATIVO->value,
@@ -158,5 +163,26 @@ class NovaVersaoDoCursoService
                 'treinamento_id' => $destino->id,
                 'user_id' => $userId,
             ]));
+    }
+
+    /** REDECs e lista VIP da origem para o destino, em dois INSERT ... SELECT (sem consulta por linha). */
+    private function copiarAcesso(Treinamento $origem, Treinamento $destino): void
+    {
+        $destinoId = (int) $destino->id;
+        $agora = now()->toDateTimeString();
+
+        ListaVip::query()->insertUsing(
+            ['treinamento_id', 'cpf', 'adicionado_por', 'created_at', 'updated_at'],
+            ListaVip::query()
+                ->where('treinamento_id', $origem->id)
+                ->selectRaw("{$destinoId}, cpf, adicionado_por, CAST(? AS timestamp), CAST(? AS timestamp)", [$agora, $agora]),
+        );
+
+        TreinamentoRedec::query()->insertUsing(
+            ['treinamento_id', 'redec_id'],
+            TreinamentoRedec::query()
+                ->where('treinamento_id', $origem->id)
+                ->selectRaw("{$destinoId}, redec_id"),
+        );
     }
 }

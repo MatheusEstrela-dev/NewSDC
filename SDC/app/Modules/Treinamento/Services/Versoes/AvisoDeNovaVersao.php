@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Services\Versoes;
 
 use App\Models\User;
+use App\Modules\Treinamento\Enums\ModoAcesso;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Mail\NovaVersaoDisponivelMail;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Mail;
 
@@ -16,6 +18,11 @@ use Illuminate\Support\Facades\Mail;
  * Enfileira o aviso "versao nova disponivel" para o servidor que se formou
  * (inscricao concluida) numa versao anterior do mesmo curso e tem e-mail
  * cadastrado. Cidadao fica de fora: a atualizacao so existe em Meus cursos.
+ *
+ * Quem nao ve a versao nova nao recebe o aviso (VisibilidadeDoCurso::podeVer, com
+ * publico nulo). Versao ABERTA nao consulta nada por pessoa; so a versao restrita
+ * faz 1 a 2 consultas por pessoa (REDEC), e nunca uma por pessoa nas demais.
+ * Papeis, permissoes e orgao dos inscritos sao carregados em lote antes do laco.
  */
 class AvisoDeNovaVersao
 {
@@ -30,12 +37,16 @@ class AvisoDeNovaVersao
         $rotulo = $nova->rotuloDeVersao();
         $urlMeusCursos = route('treinamentos.aluno.index');
         $enviados = [];
+        $restrita = $nova->modo_acesso !== ModoAcesso::ABERTO;
 
         foreach ($this->formadosEmVersaoAnterior($nova) as $inscricao) {
             $inscrito = $inscricao->inscrito;
             $email = $inscrito === null ? '' : trim((string) $inscrito->email);
             $chave = mb_strtolower($email);
             if ($email === '' || isset($enviados[$chave])) {
+                continue;
+            }
+            if ($restrita && ! VisibilidadeDoCurso::podeVer($nova, $inscrito)) {
                 continue;
             }
 
@@ -64,7 +75,7 @@ class AvisoDeNovaVersao
             ->whereIn('treinamento_id', $anteriores)
             ->whereNotNull('concluido_em')
             ->where('inscrito_type', (new User)->getMorphClass())
-            ->with('inscrito')
+            ->with(['inscrito' => fn ($q) => $q->with(['roles', 'permissions', 'orgaoPrincipal'])])
             ->get();
     }
 }
