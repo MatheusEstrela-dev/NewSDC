@@ -9,6 +9,7 @@ use App\Modules\Notificacoes\Contracts\Rastreavel;
 use App\Modules\Notificacoes\Support\TrilhaDeAcoes;
 use App\Modules\Treinamento\Enums\CategoriaOferta;
 use App\Modules\Treinamento\Enums\CategoriaTreinamento;
+use App\Modules\Treinamento\Enums\ModoAcesso;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Enums\SituacaoCurso;
 use App\Modules\Treinamento\Enums\StatusExibicaoCurso;
@@ -86,6 +87,7 @@ class Treinamento extends Model implements Rastreavel
         'presenca_liberada_em' => 'datetime',
         'finalizado_em' => 'datetime',
         'com_tutoria' => 'boolean',
+        'modo_acesso' => ModoAcesso::class,
     ];
 
     // vagas_disponiveis e total_inscricoes sao accessors sob demanda (os Resources os
@@ -151,6 +153,18 @@ class Treinamento extends Model implements Rastreavel
     public function eventos(): HasMany
     {
         return $this->hasMany(CursoEvento::class)->orderByDesc('id');
+    }
+
+    /** CPFs liberados no modo LISTA_VIP. */
+    public function listaVip(): HasMany
+    {
+        return $this->hasMany(ListaVip::class);
+    }
+
+    /** REDECs liberadas no modo REDECS. */
+    public function redecsDeAcesso(): HasMany
+    {
+        return $this->hasMany(TreinamentoRedec::class);
     }
 
     public function createdBy(): BelongsTo

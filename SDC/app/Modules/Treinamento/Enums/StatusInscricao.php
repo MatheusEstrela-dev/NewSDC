@@ -43,6 +43,16 @@ enum StatusInscricao: string
         return $this === self::APROVADA;
     }
 
+    /**
+     * Inscricao ativa: ainda vale para o aluno ver e seguir o curso.
+     *
+     * @return list<string>
+     */
+    public static function valoresAtivos(): array
+    {
+        return [self::PENDENTE->value, self::APROVADA->value];
+    }
+
     public static function toSelectArray(): array
     {
         return array_map(
