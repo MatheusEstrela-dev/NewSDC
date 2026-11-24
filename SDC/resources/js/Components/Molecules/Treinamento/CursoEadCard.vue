@@ -101,7 +101,7 @@ const selo = computed(() => {
           <span>SDC MG · CEDEC</span>
         </div>
       </div>
-      <div class="absolute left-3 top-3 flex items-center gap-1.5">
+      <div class="absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
         <span :class="['rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide shadow', selo.classe]">
           {{ selo.texto }}
         </span>
