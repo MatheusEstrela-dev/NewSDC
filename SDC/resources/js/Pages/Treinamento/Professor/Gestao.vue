@@ -13,6 +13,7 @@ defineProps({
   tipoEventoCronogramaOptions: { type: Array, default: () => [] },
   inscricoes_url: { type: String, default: null },
   pendentes: { type: Number, default: 0 },
+  lista_vip: { type: Object, default: null },
 });
 </script>
 
@@ -26,7 +27,7 @@ defineProps({
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-      <MenuCurso :curso="curso" ativo="gestao" :pendentes="pendentes" />
+      <MenuCurso :curso="curso" ativo="gestao" :pendentes="pendentes" :lista-vip="lista_vip" />
 
       <GestaoCursoPainel
         :curso="curso"

@@ -25,9 +25,17 @@ defineProps({
     type: Array,
     default: () => [],
   },
+  modoOptions: {
+    type: Array,
+    default: () => [],
+  },
+  redecOptions: {
+    type: Array,
+    default: () => [],
+  },
 });
 </script>
 
 <template>
-  <TreinamentoCreateTemplate :cursos="cursos" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :padroes="padroes" />
+  <TreinamentoCreateTemplate :cursos="cursos" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :modo-options="modoOptions" :redec-options="redecOptions" :padroes="padroes" />
 </template>

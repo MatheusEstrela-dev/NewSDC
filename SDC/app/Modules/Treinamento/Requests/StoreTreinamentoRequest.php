@@ -6,6 +6,7 @@ namespace App\Modules\Treinamento\Requests;
 
 use App\Modules\Treinamento\Enums\CategoriaTreinamento;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Requests\Concerns\ValidaAcessoDoCurso;
 use App\Modules\Treinamento\Rules\CursoSemOutroEad;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,9 +14,16 @@ use Illuminate\Validation\Rule;
 
 class StoreTreinamentoRequest extends FormRequest
 {
+    use ValidaAcessoDoCurso;
+
     public function authorize(): bool
     {
         return $this->user()?->can('treinamento.cursos.create') ?? false;
+    }
+
+    public function messages(): array
+    {
+        return $this->mensagensDeAcesso();
     }
 
     /** "Com tutoria" so vale para EAD/online: nos demais e gravado como false. */
@@ -34,6 +42,7 @@ class StoreTreinamentoRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...$this->regrasDeAcesso(),
             'titulo' => ['required', 'string', 'max:255'],
             'descricao' => ['nullable', 'string'],
             'carga_horaria' => ['required', 'integer', 'min:1'],

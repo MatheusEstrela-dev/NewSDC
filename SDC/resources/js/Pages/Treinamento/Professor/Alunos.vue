@@ -20,6 +20,7 @@ const props = defineProps({
   alunos: { type: Array, default: () => [] },
   travados: { type: Boolean, default: false },
   pendentes: { type: Number, default: 0 },
+  lista_vip: { type: Object, default: null },
 });
 
 const { show: toast } = useToast();
@@ -51,7 +52,7 @@ const temProvaTravada = (aluno) => (aluno.notas ?? []).some((n) => n.travada);
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-      <MenuCurso :curso="curso" ativo="alunos" :pendentes="pendentes" />
+      <MenuCurso :curso="curso" ativo="alunos" :pendentes="pendentes" :lista-vip="lista_vip" />
 
       <div class="min-w-0 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">

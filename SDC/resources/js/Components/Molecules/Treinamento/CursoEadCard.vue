@@ -5,6 +5,7 @@ import {
   ClockIcon, ExclamationTriangleIcon, UserGroupIcon,
 } from '@heroicons/vue/24/outline';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 
 /*
  * Card de curso EAD no estilo catalogo: capa, selo de situacao, categoria,
@@ -100,10 +101,11 @@ const selo = computed(() => {
           <span>SDC MG · CEDEC</span>
         </div>
       </div>
-      <div class="absolute left-3 top-3 flex items-center gap-1.5">
+      <div class="absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
         <span :class="['rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide shadow', selo.classe]">
           {{ selo.texto }}
         </span>
+        <SeloAcessoCurso :modo="curso.modo_acesso" />
         <span v-if="curso.versao_rotulo" class="rounded bg-slate-900/70 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow">
           {{ curso.versao_rotulo }}
         </span>

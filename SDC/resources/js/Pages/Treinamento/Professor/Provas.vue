@@ -17,6 +17,7 @@ const props = defineProps({
   curso: { type: Object, required: true },
   provas: { type: Array, default: () => [] },
   pendentes: { type: Number, default: 0 },
+  lista_vip: { type: Object, default: null },
 });
 
 // `?item=` (vindo do Conteudo) escolhe a prova pelo item da pasta.
@@ -43,7 +44,7 @@ function atualizarResumos() {
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-      <MenuCurso :curso="curso" ativo="provas" :pendentes="pendentes" />
+      <MenuCurso :curso="curso" ativo="provas" :pendentes="pendentes" :lista-vip="lista_vip" />
 
       <div class="min-w-0">
         <CardBase v-if="provas.length === 0">

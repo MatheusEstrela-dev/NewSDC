@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
@@ -14,6 +15,7 @@ use App\Modules\Treinamento\Services\ProfessorService;
 use App\Modules\Treinamento\Services\TreinamentoService;
 use App\Modules\Treinamento\Support\AtalhoDeNovaVersao;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,6 +40,8 @@ class TreinamentoShowController extends Controller
         }
 
         $user = $request->user();
+        VisibilidadeDoCurso::exigir($treinamento, $user);
+
         // So a inscricao de quem esta logado: a lista de inscritos (nome/e-mail/CPF)
         // nao vai para esta tela, que basta cursos.view.
         $minhaInscricao = $treinamento->inscricoes()
@@ -50,6 +54,7 @@ class TreinamentoShowController extends Controller
 
         return Inertia::render('Treinamento/TreinamentoShow', [
             'treinamento' => (new TreinamentoResource($treinamento))->resolve(),
+            'publico_do_usuario' => PublicoAlvo::de($user)->value,
             'sexoPadrao' => $this->inscricaoService->sexoDaUltimaInscricao($user)?->value,
             'dataNascimentoPadrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($user),
             'professores' => $treinamento->isEad() ? $this->professorService->listar($treinamento) : [],

@@ -8,6 +8,7 @@ use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Modulo;
 use App\Modules\Treinamento\Models\Treinamento;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
@@ -20,10 +21,12 @@ use Illuminate\Support\Collection;
 class NovasVersoesDoAluno
 {
     /**
+     * Versao vigente que a pessoa nao ve (modo de acesso) nao vira card.
+     *
      * @param  Collection<int, Inscricao>  $inscricoes  inscricoes EAD da pessoa, com `treinamento`
      * @return array<int, array{id: int, rotulo: string, notas: ?string, itens_novos: int}> inscricao_id => nova versao
      */
-    public static function para(Collection $inscricoes): array
+    public static function para(Collection $inscricoes, Model $pessoa): array
     {
         $cursoIds = $inscricoes
             ->filter(fn (Inscricao $i) => $i->concluido_em !== null && $i->treinamento->curso_id !== null)
@@ -35,7 +38,7 @@ class NovasVersoesDoAluno
             return [];
         }
 
-        $vigentes = self::vigentes($cursoIds);
+        $vigentes = self::vigentes($cursoIds, $pessoa);
         $novasPorVersao = self::pastasNovas($vigentes->pluck('id')->all());
 
         $resultado = [];
@@ -61,13 +64,14 @@ class NovasVersoesDoAluno
      * @param  list<int>  $cursoIds
      * @return Collection<int, Treinamento> curso_id => versao vigente publicada
      */
-    private static function vigentes(array $cursoIds): Collection
+    private static function vigentes(array $cursoIds, Model $pessoa): Collection
     {
         return Treinamento::query()
             ->whereIn('curso_id', $cursoIds)
             ->where('tipo', TipoTreinamento::EAD->value)
             ->publicado()
             ->vigente()
+            ->visivelPara($pessoa)
             ->get()
             ->sortByDesc('versao')
             ->keyBy('curso_id');

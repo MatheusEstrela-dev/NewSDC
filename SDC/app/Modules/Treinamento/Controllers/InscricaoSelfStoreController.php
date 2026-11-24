@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\InscricaoService;
 use App\Modules\Treinamento\Requests\InscreverRequest;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 
 /**
  * Auto-inscricao do servidor interno logado (nao e uma acao de admin - so
@@ -22,6 +23,8 @@ class InscricaoSelfStoreController extends Controller
 
     public function __invoke(InscreverRequest $request, Treinamento $treinamento)
     {
+        VisibilidadeDoCurso::exigir($treinamento, $request->user());
+
         try {
             $inscricao = $this->inscricaoService->inscrever($treinamento, $request->user(), $request->sexo(), $request->dataNascimento());
         } catch (\DomainException $e) {

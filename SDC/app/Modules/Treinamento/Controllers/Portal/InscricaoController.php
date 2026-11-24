@@ -21,6 +21,7 @@ class InscricaoController extends Controller
     {
         $treinamento = Treinamento::query()
             ->publicado()
+            ->visivelPara(Auth::guard('cidadao')->user())
             ->where('link_publico_slug', $slug)
             ->firstOrFail();
 

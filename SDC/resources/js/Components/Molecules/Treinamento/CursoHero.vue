@@ -7,6 +7,7 @@
 import { computed } from 'vue';
 import { AcademicCapIcon, CalendarIcon, MapPinIcon } from '@heroicons/vue/24/outline';
 import TreinamentoStatusBadge from '@/Components/Molecules/Treinamento/TreinamentoStatusBadge.vue';
+import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 import CapaCursoUpload from '@/Components/Molecules/Treinamento/CapaCursoUpload.vue';
 
 const props = defineProps({
@@ -63,6 +64,7 @@ const lugar = computed(() => props.treinamento.municipio_nome
             {{ selo }}
           </span>
           <TreinamentoStatusBadge :status="treinamento.status" :label="treinamento.status_label" size="sm" />
+          <SeloAcessoCurso :modo="treinamento.modo_acesso" />
         </div>
 
         <h1 class="mt-3 break-words text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl lg:text-4xl">

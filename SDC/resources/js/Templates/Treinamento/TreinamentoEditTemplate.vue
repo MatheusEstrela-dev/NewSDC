@@ -11,6 +11,7 @@ import CursoBuscaSelect from '@/Components/Molecules/Treinamento/CursoBuscaSelec
 import CursoFormModal from '@/Components/Organisms/Treinamento/Catalogo/CursoFormModal.vue';
 import ComTutoriaField from '@/Components/Molecules/Treinamento/ComTutoriaField.vue';
 import AprovacaoAutomaticaField from '@/Components/Molecules/Treinamento/AprovacaoAutomaticaField.vue';
+import AcessoAoCursoField from '@/Components/Molecules/Treinamento/AcessoAoCursoField.vue';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { useToast } from '@/Composables/useToast';
 
@@ -35,6 +36,18 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  modoOptions: {
+    type: Array,
+    default: () => [],
+  },
+  redecOptions: {
+    type: Array,
+    default: () => [],
+  },
+  lista_vip_total: {
+    type: Number,
+    default: 0,
+  },
 });
 
 const { show: toast } = useToast();
@@ -57,6 +70,9 @@ const form = useForm({
   numero_vagas: props.treinamento.numero_vagas ?? '',
   percentual_frequencia_minimo: props.treinamento.percentual_frequencia_minimo ?? 75,
   presenca_autoconfirmavel: props.treinamento.presenca_autoconfirmavel ?? false,
+  modo_acesso: props.treinamento.modo_acesso ?? 'ABERTO',
+  redecs: [...(props.treinamento.redec_ids ?? [])],
+  cpfs_lista_vip: '',
   com_tutoria: props.treinamento.com_tutoria ?? false,
 });
 
@@ -146,6 +162,9 @@ function cancelar() {
               :options="publicos.map(p => ({ value: p.value, label: p.label }))"
               placeholder="Selecione"
             />
+            <p v-if="form.modo_acesso === 'LISTA_VIP'" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Com a Lista VIP ligada, quem decide é a lista
+            </p>
             <p v-if="form.errors.publico_alvo" class="field-error">{{ form.errors.publico_alvo }}</p>
           </div>
           <div>
@@ -154,6 +173,16 @@ function cancelar() {
             <p v-if="form.errors.carga_horaria" class="field-error">{{ form.errors.carga_horaria }}</p>
           </div>
         </div>
+
+        <AcessoAoCursoField
+          :model-value="{ modo_acesso: form.modo_acesso, redecs: form.redecs, cpfs_lista_vip: form.cpfs_lista_vip }"
+          :modo-options="modoOptions"
+          :redec-options="redecOptions"
+          :errors="form.errors"
+          :lista-vip-url="route('treinamentos.gestor.lista-vip', treinamento.id)"
+          :lista-vip-total="lista_vip_total"
+          @update:model-value="(v) => { form.modo_acesso = v.modo_acesso; form.redecs = v.redecs; form.cpfs_lista_vip = v.cpfs_lista_vip; }"
+        />
 
         <ComTutoriaField
           v-model="form.com_tutoria"

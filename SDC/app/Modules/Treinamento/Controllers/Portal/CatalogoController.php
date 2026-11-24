@@ -33,7 +33,10 @@ class CatalogoController extends Controller
             'categoria' => $categoria?->value,
         ], fn ($valor) => $valor !== null && $valor !== '');
 
-        $query = Treinamento::query()->noCatalogo()->paraPublico(PublicoAlvo::CIDADAOS);
+        $cidadao = Auth::guard('cidadao')->user();
+
+        // Visibilidade antes das pastas: a contagem nao entrega curso escondido.
+        $query = Treinamento::query()->noCatalogo()->visivelPara($cidadao, PublicoAlvo::CIDADAOS);
 
         if (!empty($filters['search'])) {
             $query->buscarTexto((string) $filters['search'], ['titulo']);
@@ -65,14 +68,14 @@ class CatalogoController extends Controller
 
     public function show(string $slug): Response
     {
+        $cidadao = Auth::guard('cidadao')->user();
+
         $treinamento = Treinamento::query()
             ->noCatalogo()
-            ->paraPublico(PublicoAlvo::CIDADAOS)
+            ->visivelPara($cidadao, PublicoAlvo::CIDADAOS)
             ->where('link_publico_slug', $slug)
             ->with('modulos')
             ->firstOrFail();
-
-        $cidadao = Auth::guard('cidadao')->user();
 
         $minhaInscricao = $cidadao
             ? $treinamento->inscricoes()

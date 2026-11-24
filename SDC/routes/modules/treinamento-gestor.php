@@ -5,6 +5,11 @@ use App\Modules\Treinamento\Controllers\Gestao\CronogramaDestroyController;
 use App\Modules\Treinamento\Controllers\Gestao\CronogramaIndexController;
 use App\Modules\Treinamento\Controllers\Gestao\CronogramaStoreController;
 use App\Modules\Treinamento\Controllers\Gestao\CronogramaUpdateController;
+use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipBuscaController;
+use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipColarController;
+use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipController;
+use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipPessoaDestroyController;
+use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipPessoaStoreController;
 use App\Modules\Treinamento\Controllers\Gestao\PeriodoUpdateController;
 use App\Modules\Treinamento\Controllers\Gestao\ShowController;
 use App\Modules\Treinamento\Controllers\Gestao\VagasUpdateController;
@@ -51,6 +56,16 @@ Route::prefix('treinamentos-gestor')
             Route::post('/{treinamento}/cronograma', CronogramaStoreController::class)->whereNumber('treinamento')->name('cronograma.store');
             Route::put('/{treinamento}/cronograma/{item}', CronogramaUpdateController::class)->whereNumber(['treinamento', 'item'])->name('cronograma.update');
             Route::delete('/{treinamento}/cronograma/{item}', CronogramaDestroyController::class)->whereNumber(['treinamento', 'item'])->name('cronograma.destroy');
+        });
+
+        // Lista VIP do curso: cuida dela quem abre a Gestao (o grupo ja exige
+        // treinamento.gestor.acessar); fora da Area do professor, sem leciona.curso.
+        Route::prefix('/{treinamento}/lista-vip')->whereNumber('treinamento')->name('lista-vip')->group(function () {
+            Route::get('/', ListaVipController::class);
+            Route::get('/pessoas', ListaVipBuscaController::class)->name('.busca');
+            Route::post('/pessoas', ListaVipPessoaStoreController::class)->name('.pessoas.store');
+            Route::delete('/pessoas/{entrada}', ListaVipPessoaDestroyController::class)->whereNumber('entrada')->name('.pessoas.destroy');
+            Route::post('/colar', ListaVipColarController::class)->name('.colar');
         });
 
         Route::post('/{treinamento}/cancelar', CancelarController::class)

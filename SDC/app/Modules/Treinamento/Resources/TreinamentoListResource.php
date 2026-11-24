@@ -23,6 +23,8 @@ class TreinamentoListResource extends JsonResource
             'publico_alvo' => $this->publico_alvo?->value,
             'publico_alvo_label' => $this->publico_alvo?->getLabel(),
             'inscricao_aprovacao_automatica' => (bool) $this->inscricao_aprovacao_automatica,
+            'modo_acesso' => $this->modo_acesso->value,
+            'modo_acesso_label' => $this->modo_acesso->getLabel(),
             'status' => $this->status->value,
             'status_label' => $this->status->getLabel(),
             'status_color' => $this->status->getBadgeColor(),

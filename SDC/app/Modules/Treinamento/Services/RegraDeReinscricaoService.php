@@ -9,6 +9,7 @@ use App\Modules\Treinamento\DTOs\SituacaoDeReinscricao;
 use App\Modules\Treinamento\Models\Cidadao;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\LiberacaoInscricao;
+use App\Modules\Treinamento\Support\PessoaPorCpf;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -26,7 +27,7 @@ class RegraDeReinscricaoService
     /** @param  Model|string  $pessoa  User, Cidadao ou CPF (com ou sem mascara) */
     public function situacao(int $cursoId, Model|string $pessoa): SituacaoDeReinscricao
     {
-        $cpf = $this->cpfDe($pessoa);
+        $cpf = PessoaPorCpf::cpfDe($pessoa);
 
         if ($cpf === '') {
             return new SituacaoDeReinscricao(0, self::LIMITE, false, null, []);
@@ -64,7 +65,7 @@ class RegraDeReinscricaoService
     public function liberar(string $cpf, int $cursoId, User $gestor, string $motivo): LiberacaoInscricao
     {
         return LiberacaoInscricao::create([
-            'cpf' => $this->somenteDigitos($cpf),
+            'cpf' => PessoaPorCpf::somenteDigitos($cpf),
             'curso_id' => $cursoId,
             'liberado_por' => $gestor->getKey(),
             'motivo' => $motivo,
@@ -76,7 +77,7 @@ class RegraDeReinscricaoService
      */
     private function inscricoesQueContam(int $cursoId, string $cpf): array
     {
-        $identidades = $this->identidadesDoCpf($cpf);
+        $identidades = PessoaPorCpf::identidades($cpf);
 
         if ($identidades[User::class] === [] && $identidades[Cidadao::class] === []) {
             return [];
@@ -120,29 +121,5 @@ class RegraDeReinscricaoService
                 'data' => Carbon::parse($linha->data_efetiva)->toDateTimeString(),
             ])
             ->all();
-    }
-
-    /**
-     * Todas as identidades do CPF: servidor (banco sdc) e cidadao (treinamento),
-     * em duas consultas, sem JOIN entre bancos.
-     *
-     * @return array<class-string, list<int>>
-     */
-    private function identidadesDoCpf(string $cpf): array
-    {
-        return [
-            User::class => User::query()->where('cpf', $cpf)->pluck('id')->map(fn ($id) => (int) $id)->all(),
-            Cidadao::class => Cidadao::withTrashed()->where('cpf', $cpf)->pluck('id')->map(fn ($id) => (int) $id)->all(),
-        ];
-    }
-
-    private function cpfDe(Model|string $pessoa): string
-    {
-        return $this->somenteDigitos(is_string($pessoa) ? $pessoa : (string) ($pessoa->cpf ?? ''));
-    }
-
-    private function somenteDigitos(string $valor): string
-    {
-        return preg_replace('/\D/', '', $valor) ?? '';
     }
 }

@@ -9,12 +9,14 @@ use App\Modules\Notificacoes\Contracts\Rastreavel;
 use App\Modules\Notificacoes\Support\TrilhaDeAcoes;
 use App\Modules\Treinamento\Enums\CategoriaOferta;
 use App\Modules\Treinamento\Enums\CategoriaTreinamento;
+use App\Modules\Treinamento\Enums\ModoAcesso;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Enums\SituacaoCurso;
 use App\Modules\Treinamento\Enums\StatusExibicaoCurso;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use App\Support\Database\UsaConexaoDeTreinamento;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -86,6 +88,7 @@ class Treinamento extends Model implements Rastreavel
         'presenca_liberada_em' => 'datetime',
         'finalizado_em' => 'datetime',
         'com_tutoria' => 'boolean',
+        'modo_acesso' => ModoAcesso::class,
     ];
 
     // vagas_disponiveis e total_inscricoes sao accessors sob demanda (os Resources os
@@ -153,6 +156,18 @@ class Treinamento extends Model implements Rastreavel
         return $this->hasMany(CursoEvento::class)->orderByDesc('id');
     }
 
+    /** CPFs liberados no modo LISTA_VIP. */
+    public function listaVip(): HasMany
+    {
+        return $this->hasMany(ListaVip::class);
+    }
+
+    /** REDECs liberadas no modo REDECS. */
+    public function redecsDeAcesso(): HasMany
+    {
+        return $this->hasMany(TreinamentoRedec::class);
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -212,10 +227,13 @@ class Treinamento extends Model implements Rastreavel
     /**
      * Capacitacao livre e "direto": a inscricao e aprovada na hora, qualquer que
      * seja a opcao gravada. Em tutoria, presencial e eventos vale a opcao do curso.
+     * Na lista VIP estar na lista ja e o aval do gestor: aprova na hora. Reinscricao,
+     * vagas, periodo e situacao continuam sendo checados no InscricaoService.
      */
     public function aprovaInscricaoNaHora(): bool
     {
         return $this->categoriaOferta() === CategoriaOferta::LIVRE
+            || $this->modo_acesso === ModoAcesso::LISTA_VIP
             || (bool) $this->inscricao_aprovacao_automatica;
     }
 
@@ -401,6 +419,12 @@ class Treinamento extends Model implements Rastreavel
     public function scopeParaPublico($query, PublicoAlvo $publico)
     {
         return $query->where('publico_alvo', $publico->value);
+    }
+
+    /** Regra unica de visibilidade (modo de acesso, REDEC e lista VIP); ver VisibilidadeDoCurso. */
+    public function scopeVisivelPara($query, ?Model $pessoa, ?PublicoAlvo $publico = null)
+    {
+        return VisibilidadeDoCurso::restringir($query, $pessoa, $publico);
     }
 
     /** Espelho em SQL de categoriaOferta(). */

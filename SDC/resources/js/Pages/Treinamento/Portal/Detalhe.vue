@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
+import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
@@ -82,7 +83,10 @@ function confirmarPresenca() {
     <CardBase class="p-6">
       <div class="flex items-start justify-between mb-3 gap-3">
         <Heading :level="1" class="text-2xl font-bold text-slate-800 dark:text-slate-100">{{ treinamento.titulo }}</Heading>
-        <Badge :color="treinamento.tipo_color" class="shrink-0">{{ treinamento.tipo_label }}</Badge>
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <Badge :color="treinamento.tipo_color">{{ treinamento.tipo_label }}</Badge>
+          <SeloAcessoCurso :modo="treinamento.modo_acesso" />
+        </div>
       </div>
 
       <Text v-if="treinamento.descricao" size="base" class="text-slate-700 dark:text-slate-300 mb-6">

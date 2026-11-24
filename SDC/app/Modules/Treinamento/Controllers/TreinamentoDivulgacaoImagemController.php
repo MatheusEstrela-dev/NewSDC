@@ -7,6 +7,7 @@ namespace App\Modules\Treinamento\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\GeradorImagemDivulgacaoService;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 
@@ -20,7 +21,8 @@ class TreinamentoDivulgacaoImagemController extends Controller
 {
     public function __invoke(GeradorImagemDivulgacaoService $service, Treinamento $treinamento): Response
     {
-        abort_unless($treinamento->estaPublicado(), 404);
+        // Rota publica: curso restrito (lista/REDEC) responde 404 para todo mundo.
+        abort_unless($treinamento->estaPublicado() && VisibilidadeDoCurso::podeVer($treinamento, null), 404);
 
         $png = $this->png($service, $treinamento);
 

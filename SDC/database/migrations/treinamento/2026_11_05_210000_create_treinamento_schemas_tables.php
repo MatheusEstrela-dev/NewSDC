@@ -35,13 +35,15 @@ use Illuminate\Support\Facades\DB;
  *   do EAD: modulo_itens, treinamento_professores, progresso_itens,
  *   progresso_pastas, projeto_entregas, videos, video_uploads, provas,
  *   prova_questoes, prova_alternativas, prova_tentativas, prova_respostas,
- *   prova_liberacoes.
+ *   prova_liberacoes; do acesso ao curso: lista_vip (CPFs do modo LISTA_VIP) e
+ *   treinamento_redecs (REDECs do modo REDECS), com treinamentos.modo_acesso
+ *   escolhendo o modo (ABERTO, REDECS ou LISTA_VIP).
  *
  * POR QUE NAO HA FK PARA users
  * users vive no sdc (outro banco). treinamentos.created_by,
  * treinamentos.presenca_liberada_por, inscricoes.aprovado_por_id,
  * frequencias.registrado_por_id, certificados.criado_por,
- * certificados.cancelado_por e prova_liberacoes.liberado_por ficam como bigint
+ * certificados.cancelado_por, prova_liberacoes.liberado_por e lista_vip.adicionado_por ficam como bigint
  * indexado; o nome do usuario e buscado numa segunda consulta. Pela mesma razao
  * inscricoes.inscrito_id e polimorfico (User no sdc ou Cidadao aqui) e nunca
  * teve FK. As FKs internas ao banco seguem como no sdc.
@@ -83,6 +85,7 @@ return new class extends Migration
         $this->criarVersoes();
         $this->criarCertificadoInstrutor();
         $this->criarAvaliacaoDoCurso();
+        $this->criarAcessoDoCurso();
     }
 
     public function down(): void
@@ -1037,6 +1040,52 @@ return new class extends Migration
 
         $this->exec('ALTER TABLE treinamento.certificados ADD COLUMN IF NOT EXISTS exige_avaliacao boolean NOT NULL DEFAULT false');
         $this->exec("COMMENT ON COLUMN treinamento.certificados.exige_avaliacao IS 'true = so liberado ao aluno depois da avaliacao do curso; false = legado (emitido antes do feedback)'");
+    }
+
+    /**
+     * Acesso ao curso: modo exclusivo por turma (treinamentos.modo_acesso).
+     * - lista_vip: CPFs liberados no modo LISTA_VIP (unico por turma, so digitos).
+     *   adicionado_por e bigint indexado, sem FK (users vive no sdc).
+     * - treinamento_redecs: REDECs liberadas no modo REDECS; redec_id e o numero
+     *   da REDEC (dec_redecs.id no sdc), sem FK.
+     */
+    private function criarAcessoDoCurso(): void
+    {
+        $this->exec("ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS modo_acesso varchar(12) NOT NULL DEFAULT 'ABERTO'");
+        $this->exec('ALTER TABLE treinamento.treinamentos DROP CONSTRAINT IF EXISTS treinamentos_modo_acesso_check');
+        $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_modo_acesso_check CHECK (modo_acesso IN ('ABERTO', 'REDECS', 'LISTA_VIP'))");
+
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.lista_vip (
+                id bigserial PRIMARY KEY,
+                treinamento_id bigint NOT NULL,
+                cpf varchar(11) NOT NULL,
+                adicionado_por bigint,
+                created_at timestamp(0),
+                updated_at timestamp(0),
+                CONSTRAINT lista_vip_treinamento_cpf_unique UNIQUE (treinamento_id, cpf),
+                CONSTRAINT lista_vip_cpf_check CHECK (cpf ~ '^[0-9]{11}$'),
+                CONSTRAINT lista_vip_treinamento_id_foreign
+                    FOREIGN KEY (treinamento_id) REFERENCES treinamento.treinamentos (id) ON DELETE CASCADE
+            )
+            SQL);
+        $this->indices('treinamento.lista_vip', [
+            'lista_vip_cpf_index' => 'cpf',
+            'lista_vip_adicionado_por_fkidx' => 'adicionado_por',
+        ]);
+
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.treinamento_redecs (
+                treinamento_id bigint NOT NULL,
+                redec_id integer NOT NULL,
+                CONSTRAINT treinamento_redecs_pkey PRIMARY KEY (treinamento_id, redec_id),
+                CONSTRAINT treinamento_redecs_treinamento_id_foreign
+                    FOREIGN KEY (treinamento_id) REFERENCES treinamento.treinamentos (id) ON DELETE CASCADE
+            )
+            SQL);
+        $this->indices('treinamento.treinamento_redecs', [
+            'treinamento_redecs_redec_id_index' => 'redec_id',
+        ]);
     }
 
     /** Cria a FK so se ela ainda nao existe: reaplicar nao revalida nem trava as tabelas. */

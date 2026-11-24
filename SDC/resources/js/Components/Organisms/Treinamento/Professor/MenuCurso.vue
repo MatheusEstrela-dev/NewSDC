@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import {
-  AdjustmentsHorizontalIcon, ClipboardDocumentListIcon, DocumentCheckIcon, EyeIcon, FolderIcon, UserGroupIcon,
+  AdjustmentsHorizontalIcon, ClipboardDocumentListIcon, DocumentCheckIcon, EyeIcon, FolderIcon, StarIcon, UserGroupIcon,
 } from '@heroicons/vue/24/outline';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
@@ -28,11 +28,14 @@ import { pendenciasDe } from '@/Composables/treinamento/useProvaApi';
 // em Aberto 3 de issue_regras.md).
 const ROTULO_GRUPO_ESTRUTURA = 'Estrutura da turma';
 const ROTULO_GRUPO_GESTAO = 'Gestão da turma';
+const ROTULOS_REDEC_VISIVEIS = 3;
 
 const props = defineProps({
   curso: { type: Object, required: true },
   ativo: { type: String, required: true },
   pendentes: { type: Number, default: 0 },
+  // Resumo do acesso do curso ({ modo, modo_label, total, redecs }); null quando a pagina nao o manda.
+  listaVip: { type: Object, default: null },
 });
 
 const { can } = usePermissions();
@@ -54,11 +57,42 @@ const grupos = computed(() => [
     entradas: [
       { chave: 'alunos', rotulo: 'Inscritos', icone: UserGroupIcon, dica: 'Andamento dos alunos aprovados no curso', href: route('treinamentos.professor.alunos', props.curso.id) },
       ...(can('treinamento.gestor.acessar')
-        ? [{ chave: 'gestao', rotulo: 'Gestão', icone: AdjustmentsHorizontalIcon, dica: 'Vagas, período, cronograma e histórico do curso', href: route('treinamentos.professor.gestao', props.curso.id) }]
+        ? [
+          { chave: 'gestao', rotulo: 'Gestão', icone: AdjustmentsHorizontalIcon, dica: 'Vagas, período, cronograma e histórico do curso', href: route('treinamentos.professor.gestao', props.curso.id) },
+          {
+            chave: 'lista-vip',
+            rotulo: 'Lista VIP',
+            icone: StarIcon,
+            dica: 'Quem pode ver e se inscrever neste curso',
+            href: route('treinamentos.gestor.lista-vip', props.curso.id),
+            contador: props.listaVip?.modo === 'LISTA_VIP' ? props.listaVip.total : 0,
+            varianteContador: 'default',
+          },
+        ]
         : []),
     ],
   },
 ]);
+
+// Linha de acesso da "Situacao do curso": so aparece quando o curso nao e aberto a todos.
+const textoAcesso = computed(() => {
+  const lista = props.listaVip;
+  if (!lista) return null;
+
+  if (lista.modo === 'LISTA_VIP') {
+    return `Acesso: só a lista VIP (${lista.total} ${lista.total === 1 ? 'pessoa' : 'pessoas'})`;
+  }
+
+  if (lista.modo === 'REDECS') {
+    const rotulos = (lista.redecs ?? []).map((r) => r.label ?? `REDEC ${r.id}`);
+    const resto = rotulos.length - ROTULOS_REDEC_VISIVEIS;
+    const visiveis = rotulos.slice(0, ROTULOS_REDEC_VISIVEIS).join(', ');
+
+    return `Acesso: só as REDECs: ${visiveis}${resto > 0 ? ` e mais ${resto}` : ''}`;
+  }
+
+  return null;
+});
 
 const tituloGrupoClasses = 'px-3 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 
@@ -138,7 +172,7 @@ function publicar() {
               >
                 <component :is="entrada.icone" class="h-4 w-4 flex-shrink-0" />
                 {{ entrada.rotulo }}
-                <Badge v-if="entrada.contador > 0" variant="warning" size="sm">{{ entrada.contador }}</Badge>
+                <Badge v-if="entrada.contador > 0" :variant="entrada.varianteContador ?? 'warning'" size="sm">{{ entrada.contador }}</Badge>
               </Link>
             </li>
           </template>
@@ -162,7 +196,7 @@ function publicar() {
               >
                 <component :is="entrada.icone" class="h-4 w-4 flex-shrink-0" />
                 <span class="min-w-0 flex-1 truncate">{{ entrada.rotulo }}</span>
-                <Badge v-if="entrada.contador > 0" variant="warning" size="sm">{{ entrada.contador }}</Badge>
+                <Badge v-if="entrada.contador > 0" :variant="entrada.varianteContador ?? 'warning'" size="sm">{{ entrada.contador }}</Badge>
               </Link>
             </li>
           </ul>
@@ -177,6 +211,7 @@ function publicar() {
           <p v-if="!curso.publicado" class="text-xs leading-snug text-slate-500 dark:text-slate-400">
             Os alunos só veem esta versão depois de publicada.
           </p>
+          <p v-if="textoAcesso" class="text-xs leading-snug text-slate-500 dark:text-slate-400">{{ textoAcesso }}</p>
         </div>
         <div v-if="mostrarPublicar" :class="isMobile ? '' : 'mt-3'">
           <Button size="sm" variant="success" :full-width="!isMobile" @click="publicar">Publicar curso</Button>
