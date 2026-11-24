@@ -25,9 +25,21 @@ defineProps({
     type: Array,
     default: () => [],
   },
+  modoOptions: {
+    type: Array,
+    default: () => [],
+  },
+  redecOptions: {
+    type: Array,
+    default: () => [],
+  },
+  lista_vip_total: {
+    type: Number,
+    default: 0,
+  },
 });
 </script>
 
 <template>
-  <TreinamentoEditTemplate :cursos="cursos" :treinamento="treinamento" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" />
+  <TreinamentoEditTemplate :cursos="cursos" :treinamento="treinamento" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :modo-options="modoOptions" :redec-options="redecOptions" :lista_vip_total="lista_vip_total" />
 </template>

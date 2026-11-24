@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Decretacoes\Services\RedecService;
 use App\Modules\Treinamento\Enums\CategoriaTreinamento;
+use App\Modules\Treinamento\Enums\ModoAcesso;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
@@ -37,8 +39,11 @@ class TreinamentoEditController extends Controller
                 'categorias' => CategoriaTreinamento::toSelectArray(),
             ],
             'publicos' => PublicoAlvo::toSelectArray(),
+            'modoOptions' => ModoAcesso::toSelectArray(),
+            'redecOptions' => RedecService::toSelectOptions(),
             'municipios' => $this->treinamentoService->municipiosDeMg(),
             'cursos' => $this->catalogo->opcoesAtivas($treinamento->curso_id),
+            'lista_vip_total' => $treinamento->listaVip()->count(),
         ]);
     }
 }
