@@ -227,10 +227,13 @@ class Treinamento extends Model implements Rastreavel
     /**
      * Capacitacao livre e "direto": a inscricao e aprovada na hora, qualquer que
      * seja a opcao gravada. Em tutoria, presencial e eventos vale a opcao do curso.
+     * Na lista VIP estar na lista ja e o aval do gestor: aprova na hora. Reinscricao,
+     * vagas, periodo e situacao continuam sendo checados no InscricaoService.
      */
     public function aprovaInscricaoNaHora(): bool
     {
         return $this->categoriaOferta() === CategoriaOferta::LIVRE
+            || $this->modo_acesso === ModoAcesso::LISTA_VIP
             || (bool) $this->inscricao_aprovacao_automatica;
     }
 

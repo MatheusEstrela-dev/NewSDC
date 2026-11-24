@@ -19,6 +19,8 @@ use App\Modules\Treinamento\Support\ControleDeVagas;
 use App\Modules\Treinamento\Support\MunicipioDoInscrito;
 use App\Modules\Treinamento\Support\PeriodoDeInscricao;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
+use App\Modules\Treinamento\Enums\PublicoAlvo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Mail;
@@ -79,7 +81,7 @@ class InscricaoService extends BaseService
             throw new \DomainException('Este treinamento nao esta recebendo inscricoes no momento.');
         }
 
-        if (!$treinamento->publico_alvo->aceita($inscrito)) {
+        if (!VisibilidadeDoCurso::podeVer($treinamento, $inscrito, PublicoAlvo::de($inscrito))) {
             throw new \DomainException('Este treinamento nao e destinado ao seu perfil.');
         }
 
