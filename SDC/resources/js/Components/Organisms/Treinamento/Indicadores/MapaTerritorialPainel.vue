@@ -11,7 +11,11 @@
       helper="Não há capacitados com município de realização para os filtros escolhidos."
     />
 
-    <div v-else class="mapa-territorial relative h-[360px] w-full min-w-0 sm:h-[460px]">
+    <div
+      v-else
+      class="relative h-[360px] w-full min-w-0 sm:h-[460px]"
+      :class="{ 'mapa-fundo-cinza': camada === 'redecs' }"
+    >
       <MapaLeaflet
         class="h-full w-full"
         :poligonos="poligonos"
@@ -140,8 +144,9 @@
  *  3. redecs: municipios coloridos pela REDEC com a borda na mesma cor, para a
  *     regiao aparecer demarcada; atingidos fortes, demais esmaecidos.
  *
- * O fundo (tiles do OpenStreetMap) fica em escala de cinza nas tres camadas,
- * para so o dado ter cor (ver o <style>).
+ * Na camada de REDECs o fundo (tiles do OpenStreetMap) fica em escala de cinza,
+ * para so as cores das regioes aparecerem (ver o <style>); cobertura e volume
+ * mantem o fundo original, que facilita a leitura.
  *
  * A malha vem de /geo/mg-municipios.geojson (nao pelo Inertia) e e cruzada por
  * IBGE com `mapa` (dado) e `territorio` (catalogo). O estilo de cada camada
@@ -372,29 +377,30 @@ function aoClicarMunicipio(ibge) {
 
 <style scoped>
 /*
- * Fundo em escala de cinza nas tres camadas: o colorido do OpenStreetMap
- * (verde de mata, azul de agua, rodovias) disputava com os azuis, as bolhas e
- * as cores das REDECs. O filtro vai so no painel de tiles; poligonos e bolhas
- * ficam no painel de overlay e mantem a cor. O fundo do container e o tom do
- * tile ja filtrado, para nao piscar outra cor enquanto os tiles carregam.
+ * Fundo em escala de cinza SO na camada de REDECs (classe ligada por camada no
+ * template): o colorido do OpenStreetMap (verde de mata, azul de agua,
+ * rodovias) disputava com as cores das regioes. Cobertura e volume ficam com o
+ * fundo original, mais facil de ler. O filtro vai so no painel de tiles;
+ * poligonos ficam no painel de overlay e mantem a cor. O fundo do container e o
+ * tom do tile ja filtrado, para nao piscar outra cor enquanto os tiles carregam.
  *
  * No escuro o tile vira quase preto, em vez de um bloco claro na pagina.
  * `html.dark` entra como ancestral simples: com :global() o compilador do Vue
  * descarta o resto do seletor e a regra cairia no <html> inteiro.
  */
-.mapa-territorial :deep(.leaflet-container) {
+.mapa-fundo-cinza :deep(.leaflet-container) {
   background: #d3d3d3;
 }
 
-.mapa-territorial :deep(.leaflet-tile-pane) {
+.mapa-fundo-cinza :deep(.leaflet-tile-pane) {
   filter: grayscale(1) contrast(0.85) brightness(0.95);
 }
 
-html.dark .mapa-territorial :deep(.leaflet-container) {
+html.dark .mapa-fundo-cinza :deep(.leaflet-container) {
   background: #262626;
 }
 
-html.dark .mapa-territorial :deep(.leaflet-tile-pane) {
+html.dark .mapa-fundo-cinza :deep(.leaflet-tile-pane) {
   filter: grayscale(1) brightness(0.16);
 }
 </style>
