@@ -21,12 +21,19 @@ enum PublicoAlvo: string
         };
     }
 
+    /** Publico da pessoa: User sem o cargo citizen e servidor; Cidadao e User com o cargo citizen sao cidadaos. */
+    public static function de(Model $pessoa): self
+    {
+        if ($pessoa instanceof User && ! $pessoa->hasRole('citizen')) {
+            return self::SERVIDORES;
+        }
+
+        return self::CIDADAOS;
+    }
+
     public function aceita(Model $inscrito): bool
     {
-        return match ($this) {
-            self::SERVIDORES => $inscrito instanceof User,
-            self::CIDADAOS => $inscrito instanceof Cidadao,
-        };
+        return ($inscrito instanceof User || $inscrito instanceof Cidadao) && self::de($inscrito) === $this;
     }
 
     public static function toSelectArray(): array

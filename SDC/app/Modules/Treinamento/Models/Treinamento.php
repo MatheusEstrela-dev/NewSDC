@@ -16,6 +16,7 @@ use App\Modules\Treinamento\Enums\StatusExibicaoCurso;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use App\Support\Database\UsaConexaoDeTreinamento;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -415,6 +416,12 @@ class Treinamento extends Model implements Rastreavel
     public function scopeParaPublico($query, PublicoAlvo $publico)
     {
         return $query->where('publico_alvo', $publico->value);
+    }
+
+    /** Regra unica de visibilidade (modo de acesso, REDEC e lista VIP); ver VisibilidadeDoCurso. */
+    public function scopeVisivelPara($query, ?Model $pessoa, ?PublicoAlvo $publico = null)
+    {
+        return VisibilidadeDoCurso::restringir($query, $pessoa, $publico);
     }
 
     /** Espelho em SQL de categoriaOferta(). */
