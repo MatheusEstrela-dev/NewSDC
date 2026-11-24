@@ -30,6 +30,7 @@ const props = defineProps({
   curso: { type: Object, required: true },
   pastas: { type: Array, default: () => [] },
   pendentes: { type: Number, default: 0 },
+  lista_vip: { type: Object, default: null },
 });
 
 const { show: toast } = useToast();
@@ -325,7 +326,7 @@ function enviarPublicacao(dados) {
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-      <MenuCurso :curso="curso" ativo="conteudo" :pendentes="pendentes" />
+      <MenuCurso :curso="curso" ativo="conteudo" :pendentes="pendentes" :lista-vip="lista_vip" />
 
       <div class="min-w-0 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">

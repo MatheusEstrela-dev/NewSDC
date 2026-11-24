@@ -17,6 +17,7 @@ const props = defineProps({
   curso: { type: Object, required: true },
   entregas: { type: Array, default: () => [] },
   pendentes: { type: Number, default: 0 },
+  lista_vip: { type: Object, default: null },
 });
 
 // Entrega em que o professor esta escrevendo o parecer de devolucao.
@@ -62,7 +63,7 @@ function dataHora(valor) {
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-      <MenuCurso :curso="curso" ativo="correcoes" :pendentes="pendentes" />
+      <MenuCurso :curso="curso" ativo="correcoes" :pendentes="pendentes" :lista-vip="lista_vip" />
 
       <div class="min-w-0 space-y-4">
         <CardBase v-if="entregas.length === 0">

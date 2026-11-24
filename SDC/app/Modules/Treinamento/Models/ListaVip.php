@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Models;
 
 use App\Models\User;
+use App\Modules\Treinamento\Enums\StatusInscricao;
+use App\Modules\Treinamento\Enums\TipoPessoaListaVip;
 use App\Support\Database\UsaConexaoDeTreinamento;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,5 +43,28 @@ class ListaVip extends Model
     public function cidadao(): HasOne
     {
         return $this->hasOne(Cidadao::class, 'cpf', 'cpf');
+    }
+
+    /** Servidor vence cidadao; sem nenhum dos dois (ou so cidadao excluido), SEM_CONTA. Espera as relacoes carregadas. */
+    public function tipoDePessoa(): TipoPessoaListaVip
+    {
+        return match (true) {
+            $this->servidor !== null => TipoPessoaListaVip::SERVIDOR,
+            $this->cidadao !== null => TipoPessoaListaVip::CIDADAO,
+            default => TipoPessoaListaVip::SEM_CONTA,
+        };
+    }
+
+    /**
+     * Inscricao ativa neste curso por qualquer das duas contas. Filtra a colecao ja
+     * carregada (servidor.inscricoesTreinamento e cidadao.inscricoes): nenhuma consulta por linha.
+     */
+    public function inscritoNoCurso(): bool
+    {
+        $ativa = fn ($inscricao) => (int) $inscricao->treinamento_id === (int) $this->treinamento_id
+            && in_array($inscricao->status?->value, StatusInscricao::valoresAtivos(), true);
+
+        return (bool) $this->servidor?->inscricoesTreinamento->contains($ativa)
+            || (bool) $this->cidadao?->inscricoes->contains($ativa);
     }
 }

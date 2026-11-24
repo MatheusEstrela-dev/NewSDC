@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\Video;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
+use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Support\PermissaoDeVideo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,6 +21,7 @@ class ConteudoController extends Controller
     public function __construct(
         private readonly AcompanhamentoService $acompanhamento,
         private readonly PermissaoDeVideo $permissaoDeVideo,
+        private readonly ListaVipConsulta $listaVip,
     ) {}
 
     public function __invoke(Request $request, Treinamento $treinamento): Response
@@ -67,6 +69,7 @@ class ConteudoController extends Controller
             ],
             'pastas' => $pastas,
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),
+            'lista_vip' => $this->listaVip->resumo($treinamento),
         ]);
     }
 
