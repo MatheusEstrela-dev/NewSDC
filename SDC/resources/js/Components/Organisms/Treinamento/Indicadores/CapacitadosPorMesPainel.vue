@@ -1,5 +1,5 @@
 <template>
-  <TdapPainel rotulo="Evolução" titulo="Capacitações por mês" subtitulo="Participações por situação, capacitações no mês e a média mensal. Clique num mês para detalhar">
+  <TdapPainel rotulo="Evolução" titulo="Capacitações por mês" subtitulo="Participações por situação, capacitações no mês e a média mensal de concluídos, ponderada pelas capacitações. Clique num mês para detalhar">
     <template #acoes>
       <div class="flex items-end gap-2">
         <div class="w-24">
@@ -27,9 +27,12 @@
           <span class="w-3 border-t-2 border-dashed" :style="{ borderColor: COR_CAPACITACOES }"></span>
           Capacitações (eixo direito)
         </li>
-        <li class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+        <li
+          class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          title="Cada mês pesa pelo número de capacitações que teve"
+        >
           <span class="w-3 border-t-2 border-dotted" :style="{ borderColor: tema.corTexto }"></span>
-          Média de concluídos: {{ formatarDecimal(mediaConcluidos) }}/mês
+          Média ponderada de concluídos: {{ formatarDecimal(mediaConcluidos) }}/mês
         </li>
       </ul>
       <div class="h-80 min-w-0 cursor-pointer px-3 py-3">
@@ -47,7 +50,8 @@
  * - colunas agrupadas por situacao (concluidos, em andamento, desistentes),
  *   no eixo esquerdo (pessoas);
  * - linha tracejada de capacitacoes (turmas distintas no mes), no eixo direito;
- * - linha de referencia na media mensal de concluidos (meses com participacao).
+ * - linha de referencia na media mensal de concluidos ponderada pelas
+ *   capacitacoes do mes (mes sem participacao tem peso 0).
  * Ano e tipo ficam no cabecalho do painel. Clicar num mes emite
  * `selecionar-mes`; a Index pede a prop lazy detalheMes e devolve aqui.
  */
@@ -94,10 +98,15 @@ const series = computed(() => [
   { name: SERIE_CAPACITACOES, type: 'line', data: props.porMes.map((m) => Number(m.capacitacoes ?? 0)) },
 ]);
 
-// Media so dos meses com participacao: mes vazio da janela puxaria a linha para baixo.
+// Media ponderada pelas capacitacoes do mes: soma(concluidos x capacitacoes) / soma(capacitacoes).
+// Mes com mais turmas pesa mais; mes sem participacao tem peso 0 e nao puxa a linha para baixo.
 const mediaConcluidos = computed(() => {
-  const meses = props.porMes.filter((m) => Number(m.participantes ?? 0) > 0);
-  return meses.length ? meses.reduce((soma, m) => soma + Number(m.concluidos ?? 0), 0) / meses.length : 0;
+  const { soma, pesos } = props.porMes.reduce((acc, m) => {
+    const peso = Number(m.capacitacoes ?? 0);
+    return { soma: acc.soma + Number(m.concluidos ?? 0) * peso, pesos: acc.pesos + peso };
+  }, { soma: 0, pesos: 0 });
+
+  return pesos > 0 ? soma / pesos : 0;
 });
 
 // Clicar no mes aberto fecha o detalhe.
@@ -147,7 +156,7 @@ const opcoesGrafico = computed(() => {
         borderColor: tema.value.corTexto,
         strokeDashArray: 3,
         label: {
-          text: `Média ${formatarDecimal(mediaConcluidos.value)}`,
+          text: `Média ponderada ${formatarDecimal(mediaConcluidos.value)}`,
           position: 'left',
           textAnchor: 'start',
           borderWidth: 0,
