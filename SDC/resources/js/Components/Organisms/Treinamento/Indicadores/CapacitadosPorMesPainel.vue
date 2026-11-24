@@ -62,6 +62,7 @@ import TdapPainel from '@/Components/Molecules/Tdap/TdapPainel.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
 import DetalheMesBloco from '@/Components/Organisms/Treinamento/Indicadores/DetalheMesBloco.vue';
 import SeletorCompacto from '@/Components/Organisms/Treinamento/Indicadores/SeletorCompacto.vue';
+import { mediaPonderadaConcluidos } from '@/Composables/treinamento/derivadosIndicadores';
 import {
   COR_CAPACITACOES, SITUACOES, formatarDecimal, formatarNumero, rotuloMes, useTemaGrafico,
 } from '@/Composables/treinamento/useTemaGrafico';
@@ -98,16 +99,8 @@ const series = computed(() => [
   { name: SERIE_CAPACITACOES, type: 'line', data: props.porMes.map((m) => Number(m.capacitacoes ?? 0)) },
 ]);
 
-// Media ponderada pelas capacitacoes do mes: soma(concluidos x capacitacoes) / soma(capacitacoes).
-// Mes com mais turmas pesa mais; mes sem participacao tem peso 0 e nao puxa a linha para baixo.
-const mediaConcluidos = computed(() => {
-  const { soma, pesos } = props.porMes.reduce((acc, m) => {
-    const peso = Number(m.capacitacoes ?? 0);
-    return { soma: acc.soma + Number(m.concluidos ?? 0) * peso, pesos: acc.pesos + peso };
-  }, { soma: 0, pesos: 0 });
-
-  return pesos > 0 ? soma / pesos : 0;
-});
+// Media ponderada pelas capacitacoes do mes; a mesma conta do relatorio em PDF.
+const mediaConcluidos = computed(() => mediaPonderadaConcluidos(props.porMes));
 
 // Clicar no mes aberto fecha o detalhe.
 function aoClicarMes(_evento, _grafico, { dataPointIndex }) {

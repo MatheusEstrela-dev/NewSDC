@@ -135,6 +135,7 @@ import { moduleIcon } from '@/Support/moduleIcons';
 import { useAtualizacaoAoVivo } from '@/Composables/useAtualizacaoAoVivo';
 import { useFiltrosAtivos } from '@/Composables/treinamento/useFiltrosAtivos';
 import { baixarIndicadoresCsv } from '@/Composables/treinamento/exportarIndicadoresCsv';
+import { rankingDeRedecs } from '@/Composables/treinamento/derivadosIndicadores';
 import { rotuloContagem, situacoesFiltradas } from '@/Composables/treinamento/useTemaGrafico';
 
 defineOptions({ layout: AuthenticatedLayout });
@@ -361,11 +362,8 @@ const linhasMunicipios = computed(() => props.rankingMunicipios.map((m) => ({
   participantes: m.participantes,
 })));
 
-// porRedec traz todas as REDECs (inclusive zeradas, para a cobertura); o
-// ranking so mostra quem teve participante, do maior para o menor.
-const linhasRedecs = computed(() => props.porRedec
-  .filter((r) => Number(r.participantes) > 0)
-  .sort((a, b) => Number(b.participantes) - Number(a.participantes))
+// Mesmo ranking do relatorio em PDF (rankingDeRedecs): so quem teve participante.
+const linhasRedecs = computed(() => rankingDeRedecs(props.porRedec)
   .map((r) => ({
     chave: r.redec_id,
     nome: r.nome,

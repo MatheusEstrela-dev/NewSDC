@@ -158,6 +158,7 @@ import CheckBadgeIcon from '@/Components/Icons/CheckBadgeIcon.vue';
 import ListEmptyState from '@/Components/Molecules/ListEmptyState.vue';
 import TdapPainel from '@/Components/Molecules/Tdap/TdapPainel.vue';
 import { useListaVerTodos } from '@/Composables/treinamento/useListaVerTodos';
+import { eixosDeSatisfacao, rankingDeSatisfacao } from '@/Composables/treinamento/derivadosIndicadores';
 import { corDaNota, formatarData, formatarDecimal, formatarNumero, rotuloContagem } from '@/Composables/treinamento/useTemaGrafico';
 
 const props = defineProps({
@@ -174,35 +175,14 @@ const props = defineProps({
 
 const media = (valor) => (valor === null || valor === undefined ? '—' : formatarDecimal(valor));
 
-// Duas perguntas de nota da pesquisa: satisfacao geral e relevancia do conteudo (RN17).
-const eixos = computed(() => [
-  {
-    chave: 'geral',
-    titulo: 'Satisfação geral',
-    n: props.satisfacao.n,
-    media: props.satisfacao.media,
-    distribuicao: props.satisfacao.distribuicao ?? [],
-    singular: 'avaliação',
-    plural: 'avaliações',
-  },
-  {
-    chave: 'relevancia',
-    titulo: 'Relevância do conteúdo',
-    n: props.satisfacao.n_relevancia ?? 0,
-    media: props.satisfacao.media_relevancia ?? null,
-    distribuicao: props.satisfacao.distribuicao_relevancia ?? [],
-    singular: 'resposta',
-    plural: 'respostas',
-  },
-]);
+// Duas perguntas de nota da pesquisa (RN17), as mesmas do relatorio em PDF.
+const eixos = computed(() => eixosDeSatisfacao(props.satisfacao));
 
 const porTurma = computed(() => Boolean(props.filtros.curso_id || props.filtros.treinamento_id));
 
 const tituloRanking = computed(() => (porTurma.value ? 'Média por turma' : 'Média por curso'));
 
-const ranking = computed(() => (porTurma.value
-  ? (props.satisfacao.por_turma ?? []).map((t) => ({ chave: `t:${t.treinamento_id}`, nome: t.titulo, versao: t.versao, n: t.n, media: t.media, media_relevancia: t.media_relevancia, comentarios: t.comentarios ?? 0 }))
-  : (props.satisfacao.por_curso ?? []).map((c, i) => ({ chave: `c:${c.curso_id ?? `sem-${i}`}`, nome: c.nome, versao: null, n: c.n, media: c.media, media_relevancia: c.media_relevancia, comentarios: c.comentarios ?? 0 }))));
+const ranking = computed(() => rankingDeSatisfacao(props.satisfacao, porTurma.value));
 
 const { aberta, visiveis, temMais, alternar } = useListaVerTodos(() => ranking.value);
 

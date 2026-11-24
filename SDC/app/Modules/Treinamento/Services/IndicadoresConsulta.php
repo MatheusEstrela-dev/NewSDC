@@ -42,6 +42,9 @@ final class IndicadoresConsulta
     /** Comentarios por pagina em "Ver todos os comentarios". */
     private const COMENTARIOS_POR_PAGINA = 20;
 
+    /** Comentarios mais recentes no relatorio; a lista completa fica no painel. */
+    private const COMENTARIOS_NO_RELATORIO = 10;
+
     /** Tabela compacta: o painel e de leitura rapida; o relatorio traz tudo. */
     private const POR_PAGINA = 6;
 
@@ -507,8 +510,11 @@ final class IndicadoresConsulta
     }
 
     /**
-     * Tudo o que o relatorio (PDF e planilha) imprime, no mesmo recorte da tela.
-     * A tabela vem inteira, sem paginar: o relatorio e o documento completo.
+     * Tudo o que o relatorio (PDF e planilha) imprime, no mesmo recorte da tela
+     * e na ordem dos blocos do painel. Cada bloco sai do mesmo metodo que
+     * alimenta a tela, entao papel e tela nao divergem. A tabela vem inteira,
+     * sem paginar: o relatorio e o documento completo. Dos comentarios vao so
+     * os mais recentes; a lista completa e paginada no painel.
      *
      * @return array<string, mixed>
      */
@@ -517,15 +523,20 @@ final class IndicadoresConsulta
         return [
             'gerado_em' => CarbonImmutable::now()->toIso8601String(),
             'kpis' => $this->kpis(),
-            'porRedec' => $this->porRedec(),
-            'porAno' => $this->porAno(),
-            'porMes' => $this->porMes(),
             'porSexo' => $this->porSexo(),
             'porFaixaEtaria' => $this->porFaixaEtaria(),
+            'porCurso' => $this->porCurso(),
+            'porMes' => $this->porMes(),
+            'porAno' => $this->porAno(),
             'satisfacao' => $this->satisfacao(),
-            'rankingMunicipios' => $this->rankingMunicipios(),
+            'comentariosRecentes' => $this->service->sugestoes($this->filtro, self::COMENTARIOS_NO_RELATORIO),
+            'porRedec' => $this->porRedec(),
+            'mapa' => $this->mapa(),
             'semMunicipio' => $this->semMunicipio(),
             'linhas' => $this->linhasDaTabela()->all(),
+            'pessoasPorCurso' => $this->pessoasPorCurso(),
+            'pessoasPorMunicipio' => $this->pessoasPorMunicipio(),
+            'rankingMunicipios' => $this->rankingMunicipios(),
         ];
     }
 
