@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Models\Certificado;
 use App\Modules\Treinamento\Models\CredencialConsulta;
 use App\Modules\Treinamento\Models\CredencialQr;
 use App\Modules\Treinamento\Models\Inscricao;
+use App\Modules\Treinamento\Support\PessoaPorCpf;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -42,7 +43,7 @@ class CredencialQrService
             ['token' => $this->novoToken(), 'gerado_em' => now()],
         ));
 
-        return $this->apresentar($credencial) + ['cpf_mascarado' => $this->mascararCpf((string) $servidor->cpf)];
+        return $this->apresentar($credencial) + ['cpf_mascarado' => PessoaPorCpf::mascarar((string) $servidor->cpf)];
     }
 
     /**
@@ -99,7 +100,7 @@ class CredencialQrService
         return [
             'servidor' => [
                 'nome' => $servidor->name,
-                'cpf_mascarado' => $this->mascararCpf((string) $servidor->cpf),
+                'cpf_mascarado' => PessoaPorCpf::mascarar((string) $servidor->cpf),
                 'orgao' => $servidor->orgaoPrincipal?->nome,
             ],
             'certificados' => $this->certificados($inscricoes->pluck('id')->all()),
@@ -182,16 +183,6 @@ class CredencialQrService
             ])
             ->values()
             ->all();
-    }
-
-    /**
-     * 123.456.789-09 -> ***.456.789-**
-     */
-    private function mascararCpf(string $cpf): string
-    {
-        $d = preg_replace('/\D/', '', $cpf);
-
-        return strlen($d) === 11 ? '***.'.substr($d, 3, 3).'.'.substr($d, 6, 3).'-**' : '';
     }
 
     /**

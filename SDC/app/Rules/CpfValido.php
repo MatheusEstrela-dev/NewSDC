@@ -9,11 +9,18 @@ class CpfValido implements ValidationRule
 {
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $cpf = preg_replace('/\D/', '', (string) $value);
+        if (! self::valido((string) $value)) {
+            $fail('O CPF informado nao e valido.');
+        }
+    }
+
+    /** CPF valido pelos digitos verificadores (aceita mascara; recusa sequencia repetida). */
+    public static function valido(string $valor): bool
+    {
+        $cpf = preg_replace('/\D/', '', $valor);
 
         if (strlen($cpf) !== 11 || preg_match('/^(\d)\1{10}$/', $cpf)) {
-            $fail('O CPF informado nao e valido.');
-            return;
+            return false;
         }
 
         for ($t = 9; $t < 11; $t++) {
@@ -24,9 +31,10 @@ class CpfValido implements ValidationRule
             $digito = ((10 * $soma) % 11) % 10;
 
             if ((int) $cpf[$t] !== $digito) {
-                $fail('O CPF informado nao e valido.');
-                return;
+                return false;
             }
         }
+
+        return true;
     }
 }
