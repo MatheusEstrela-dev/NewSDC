@@ -32,7 +32,7 @@
 
 <script setup>
 /**
- * Perfil do publico em barras, lado a lado: sexo (props.porSexo, cinco
+ * Perfil do publico em barras, lado a lado: sexo (props.porSexo, quatro
  * categorias, barras horizontais) e faixa etaria (props.porFaixaEtaria, ja na
  * ordem das faixas, "Nao informado" por ultimo). Rotulo de cada barra traz
  * quantidade e percentual; os dois graficos seguem os filtros do painel.
@@ -47,7 +47,7 @@ import {
 } from '@/Composables/treinamento/useTemaGrafico';
 
 const props = defineProps({
-  porSexo: { type: Object, default: () => ({ feminino: 0, masculino: 0, nao_binario: 0, outro: 0, nao_informado: 0 }) },
+  porSexo: { type: Object, default: () => ({ feminino: 0, masculino: 0, outro: 0, nao_informado: 0 }) },
   porFaixaEtaria: { type: Array, default: () => [] },
 });
 

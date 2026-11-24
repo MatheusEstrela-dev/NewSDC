@@ -194,7 +194,7 @@ const dataBr = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().joi
           <PrintSection titulo="PERFIL POR SEXO">
             <table class="bos-table">
               <tr>
-                <td v-for="[rotulo] in porSexo" :key="rotulo" class="field-label" width="20%">{{ rotulo.toUpperCase() }}</td>
+                <td v-for="[rotulo] in porSexo" :key="rotulo" class="field-label" width="25%">{{ rotulo.toUpperCase() }}</td>
               </tr>
               <tr>
                 <td v-for="[rotulo, valor] in porSexo" :key="rotulo" class="field-value text-center" style="font-weight: bold;">{{ num(valor) }}</td>

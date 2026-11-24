@@ -24,7 +24,7 @@ class InscreverRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'sexo' => ['nullable', Rule::enum(Sexo::class)],
+            'sexo' => ['nullable', Rule::enum(Sexo::class)->only(Sexo::escolhiveis())],
             'data_nascimento' => ['nullable', 'date', 'before:today', 'after:1900-01-01'],
         ];
     }

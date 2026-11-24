@@ -51,7 +51,6 @@ final class IndicadoresConsulta
     private const SEXOS = [
         'feminino' => Sexo::FEMININO->value,
         'masculino' => Sexo::MASCULINO->value,
-        'nao_binario' => Sexo::NAO_BINARIO->value,
         'outro' => Sexo::OUTRO->value,
     ];
 
@@ -282,12 +281,14 @@ final class IndicadoresConsulta
         return $this->service->porAno($this->filtro);
     }
 
-    /** @return array{feminino: int, masculino: int, nao_binario: int, outro: int, nao_informado: int} */
+    /** @return array{feminino: int, masculino: int, outro: int, nao_informado: int} */
     public function porSexo(): array
     {
         $fatos = $this->fatos();
 
         $porSexo = array_map(fn (string $letra) => (int) $fatos->where('sexo', $letra)->sum('total'), self::SEXOS);
+        // Legado 'N' (nao-binario) nao e mais categoria: soma em Outro.
+        $porSexo['outro'] += (int) $fatos->where('sexo', Sexo::NAO_BINARIO->value)->sum('total');
         $porSexo['nao_informado'] = (int) $fatos->whereNull('sexo')->sum('total');
 
         return $porSexo;

@@ -187,7 +187,10 @@ class InscricaoService extends BaseService
      */
     public function sexoDaUltimaInscricao(?Model $inscrito): ?Sexo
     {
-        return $this->ultimaInscricaoCom($inscrito, 'sexo')?->sexo;
+        $sexo = $this->ultimaInscricaoCom($inscrito, 'sexo')?->sexo;
+
+        // Legado 'N' nao e mais opcao: nao pre-seleciona no formulario.
+        return $sexo === Sexo::NAO_BINARIO ? null : $sexo;
     }
 
     /**
