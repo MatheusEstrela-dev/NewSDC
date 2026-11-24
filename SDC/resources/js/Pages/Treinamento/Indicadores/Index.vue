@@ -69,8 +69,6 @@
         @limpar="limparFiltros"
       />
 
-      <IndicadoresEstrategicosPainel :kpis="kpis" />
-
       <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <PessoasPorCursoPainel class="min-w-0" :linhas="pessoasPorCurso" />
         <PessoasPorMunicipioPainel class="min-w-0" :linhas="pessoasPorMunicipio" />
@@ -131,7 +129,6 @@ import SatisfacaoPainel from '@/Components/Organisms/Treinamento/Indicadores/Sat
 import CoberturaTerritorialPainel from '@/Components/Organisms/Treinamento/Indicadores/CoberturaTerritorialPainel.vue';
 import MapaTerritorialPainel from '@/Components/Organisms/Treinamento/Indicadores/MapaTerritorialPainel.vue';
 import TabelaDetalhadaPainel from '@/Components/Organisms/Treinamento/Indicadores/TabelaDetalhadaPainel.vue';
-import IndicadoresEstrategicosPainel from '@/Components/Organisms/Treinamento/Indicadores/IndicadoresEstrategicosPainel.vue';
 import RankingPainel from '@/Components/Organisms/Treinamento/Indicadores/RankingPainel.vue';
 import PessoasPorCursoPainel from '@/Components/Organisms/Treinamento/Indicadores/PessoasPorCursoPainel.vue';
 import PessoasPorMunicipioPainel from '@/Components/Organisms/Treinamento/Indicadores/PessoasPorMunicipioPainel.vue';
@@ -176,8 +173,6 @@ const props = defineProps({
       participacao_feminina_pct: 0,
       participacao_masculina_pct: 0,
       sexo_nao_informado: 0,
-      capacitados_por_100k: null,
-      media_participantes_por_capacitacao: 0,
     }),
   },
   mapa: { type: Array, default: () => [] },

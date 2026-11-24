@@ -96,7 +96,6 @@ final class IndicadoresConsulta
             ->unique()
             ->count();
         $redecsTotal = count(RedecService::all());
-        $populacao = $this->populacaoDoRecorte($catalogo);
 
         return [
             'total_participantes' => $participantes,
@@ -115,9 +114,6 @@ final class IndicadoresConsulta
             'participacao_feminina_pct' => $this->percentual($sexo['feminino'], $participantes),
             'participacao_masculina_pct' => $this->percentual($sexo['masculino'], $participantes),
             'sexo_nao_informado' => $sexo['nao_informado'],
-            // Capacitado = concluiu no prazo; a populacao e a do recorte territorial.
-            'capacitados_por_100k' => $populacao > 0 ? round($contagens['concluidos'] / $populacao * 100000, 1) : null,
-            'media_participantes_por_capacitacao' => $capacitacoes > 0 ? round($participantes / $capacitacoes, 1) : 0.0,
         ];
     }
 
@@ -768,20 +764,6 @@ final class IndicadoresConsulta
             ])
             ->sortBy([['participantes', 'desc'], ['municipio_id', 'asc']])
             ->values();
-    }
-
-    /**
-     * Populacao do recorte: o municipio ou a REDEC filtrados, ou o estado todo.
-     * O indicador por 100 mil so faz sentido contra a populacao de onde se mede.
-     *
-     * @param  array<int, array<string, mixed>>  $catalogo
-     */
-    private function populacaoDoRecorte(array $catalogo): float
-    {
-        return (float) collect($catalogo)
-            ->filter(fn ($m, $id) => ($this->filtro->municipioId === null || $id === $this->filtro->municipioId)
-                && ($this->filtro->redecId === null || $m['redec_id'] === $this->filtro->redecId))
-            ->sum('populacao');
     }
 
     private function percentual(int $parte, int $total): float

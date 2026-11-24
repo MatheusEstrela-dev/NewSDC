@@ -43,8 +43,6 @@ const indicadores = computed(() => [
   ['REDECs atendidas (%)', `${dec(k.value.pct_redecs)}%`],
   ['Participação feminina', `${dec(k.value.participacao_feminina_pct)}%`],
   ['Participação masculina', `${dec(k.value.participacao_masculina_pct)}%`],
-  ['Capacitados por 100 mil hab.', k.value.capacitados_por_100k == null ? '—' : dec(k.value.capacitados_por_100k)],
-  ['Média de participantes por turma', dec(k.value.media_participantes_por_capacitacao)],
 ]);
 
 const paresDeIndicadores = computed(() => {
