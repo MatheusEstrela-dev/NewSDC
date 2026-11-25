@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
 use App\Modules\Treinamento\Services\CertificadoInstrutorService;
+use App\Modules\Treinamento\Services\Curso\ListasDoCurso;
 use App\Modules\Treinamento\Services\InscricaoService;
 use App\Modules\Treinamento\Services\ProfessorService;
 use App\Modules\Treinamento\Services\TreinamentoService;
@@ -29,6 +30,7 @@ class TreinamentoShowController extends Controller
         private readonly InscricaoService $inscricaoService,
         private readonly AtalhoDeNovaVersao $atalhoDeVersao,
         private readonly CertificadoInstrutorService $certificadosInstrutor,
+        private readonly ListasDoCurso $listas,
     ) {
     }
 
@@ -44,7 +46,8 @@ class TreinamentoShowController extends Controller
         VisibilidadeDoCurso::exigir($treinamento, $user);
 
         // So a inscricao de quem esta logado: a lista de inscritos (nome/e-mail/CPF)
-        // nao vai para esta tela, que basta cursos.view.
+        // nao abre com esta tela, que basta cursos.view. As abas Inscritos e
+        // Certificados a pedem por recarga parcial, com a permissao delas.
         $minhaInscricao = $treinamento->inscricoes()
             ->where('inscrito_type', $user->getMorphClass())
             ->where('inscrito_id', $user->getKey())
@@ -74,6 +77,12 @@ class TreinamentoShowController extends Controller
                 'certificado_disponivel' => (bool) $minhaInscricao->certificado?->liberadoAoAluno(),
                 'certificado_id' => $minhaInscricao->certificado?->id,
             ] : null,
+            'inscritos' => Inertia::lazy(fn () => $user->can('treinamento.inscricoes.view')
+                ? $this->listas->inscritos($treinamento, ['busca' => $request->query('inscritos_busca')], 'inscritos_pagina', $request->url())
+                : null),
+            'certificados' => Inertia::lazy(fn () => $user->can('treinamento.certificados.view')
+                ? $this->listas->certificados($treinamento, 'certificados_pagina', $request->url())
+                : null),
         ]);
     }
 

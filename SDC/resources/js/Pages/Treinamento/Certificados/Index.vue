@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
@@ -10,6 +10,7 @@ import CertificadosList from '@/Components/Organisms/Treinamento/CertificadosLis
 import { moduleIcon } from '@/Support/moduleIcons';
 import { usePermissions } from '@/Composables/usePermissions';
 import { useToast } from '@/Composables/useToast';
+import { usePaginacaoDoRecurso } from '@/Composables/core/usePaginacaoDoRecurso';
 
 defineOptions({ layout: AuthenticatedLayout });
 
@@ -21,18 +22,7 @@ const props = defineProps({
 const { can } = usePermissions();
 const { show: toast } = useToast();
 
-const pagination = computed(() => {
-  const m = props.certificados?.meta;
-  if (!m) return null;
-  return {
-    current_page: m.current_page ?? 1,
-    last_page: m.last_page ?? 1,
-    per_page: m.per_page ?? 15,
-    total: m.total ?? 0,
-    from: m.from ?? null,
-    to: m.to ?? null,
-  };
-});
+const pagination = usePaginacaoDoRecurso(() => props.certificados);
 
 function irParaPagina(page) {
   router.visit(route('treinamentos.certificados.index', props.treinamento.id), {

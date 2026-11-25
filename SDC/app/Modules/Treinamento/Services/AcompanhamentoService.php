@@ -16,7 +16,9 @@ use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Prova;
 use App\Modules\Treinamento\Models\ProjetoEntrega;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Support\BuscaDeInscritos;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,21 +31,58 @@ class AcompanhamentoService
 
     public const ORIGEM_CIDADAO = 'Cidadão';
 
+    private const POR_PAGINA = 15;
+
     public function __construct(
         private readonly TrilhaService $trilha,
         private readonly SituacaoProvaService $situacoesDeProva,
     ) {}
 
     /**
-     * @return Collection<int, array{inscricao_id: int, nome: string, origem: string, percentual: float, onde_esta: string, travado: bool, notas: list<array<string, mixed>>}>
+     * Alunos aprovados com o andamento, paginados. Buscar e por nome (CPF e e-mail
+     * nunca aparecem nesta visao); "so travados" depende da trilha calculada de
+     * cada um, entao esse filtro pagina em memoria.
+     *
+     * @return LengthAwarePaginator<int, array{inscricao_id: int, nome: string, origem: string, percentual: float, onde_esta: string, travado: bool, notas: list<array<string, mixed>>}>
      */
-    public function alunos(Treinamento $treinamento, bool $soTravados = false): Collection
+    public function alunos(Treinamento $treinamento, bool $soTravados = false, ?string $busca = null, int $pagina = 1): LengthAwarePaginator
     {
-        $inscricoes = Inscricao::query()
+        $pagina = max(1, $pagina);
+        $consulta = Inscricao::query()
             ->porTreinamento($treinamento->id)
             ->where('status', StatusInscricao::APROVADA->value)
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+        BuscaDeInscritos::aplicar($consulta, $treinamento->id, $busca, soNome: true);
+
+        if ($soTravados) {
+            $travados = $this->linhasDosAlunos($treinamento, $consulta->get())
+                ->filter(fn (array $aluno) => $aluno['travado'])
+                ->values();
+
+            return new LengthAwarePaginator(
+                $travados->forPage($pagina, self::POR_PAGINA)->values(),
+                $travados->count(),
+                self::POR_PAGINA,
+                $pagina,
+            );
+        }
+
+        $inscricoes = $consulta->paginate(self::POR_PAGINA, ['*'], 'page', $pagina);
+
+        return $inscricoes->setCollection($this->linhasDosAlunos($treinamento, $inscricoes->getCollection()));
+    }
+
+    /**
+     * Uma linha por aluno, na ordem das inscricoes recebidas.
+     *
+     * @param  Collection<int, Inscricao>  $inscricoes
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function linhasDosAlunos(Treinamento $treinamento, Collection $inscricoes): Collection
+    {
+        if ($inscricoes->isEmpty()) {
+            return collect();
+        }
 
         $nomes = $this->nomesDosInscritos($inscricoes);
         $provas = $this->situacoesDeProva->porInscricoes($treinamento->id, $inscricoes->modelKeys());
@@ -66,7 +105,6 @@ class AcompanhamentoService
                     'notas' => $this->notas($situacoes, $titulos),
                 ];
             })
-            ->when($soTravados, fn (Collection $c) => $c->filter(fn (array $a) => $a['travado']))
             ->values();
     }
 

@@ -9,6 +9,7 @@ import Text from '@/Components/Atoms/Typography/Text.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import Pagination from '@/Components/Molecules/Navigation/Pagination.vue';
+import BuscaDeLista from '@/Components/Molecules/Treinamento/BuscaDeLista.vue';
 import InscricoesTable from '@/Components/Organisms/Treinamento/InscricoesTable.vue';
 import ReprovarInscricaoModal from '@/Components/Organisms/Treinamento/ReprovarInscricaoModal.vue';
 import LiberarCpfModal from '@/Components/Organisms/Treinamento/LiberarCpfModal.vue';
@@ -17,6 +18,7 @@ import { moduleIcon } from '@/Support/moduleIcons';
 import { usePermissions } from '@/Composables/usePermissions';
 import { useToast } from '@/Composables/useToast';
 import { useOfflinePresenca } from '@/Composables/treinamento/useOfflinePresenca';
+import { usePaginacaoDoRecurso } from '@/Composables/core/usePaginacaoDoRecurso';
 
 defineOptions({ layout: AuthenticatedLayout });
 
@@ -37,18 +39,16 @@ const podeLiberarCpf = computed(() => can('treinamento.inscricoes.manage') && pr
 const moduloSelecionado = ref(props.treinamento.modulos?.[0]?.id ?? null);
 const chamadaHabilitada = computed(() => can('treinamento.presencas.registrar') && props.treinamento.presenca_liberada);
 
-const pagination = computed(() => {
-  const m = props.inscricoes?.meta;
-  if (!m) return null;
-  return {
-    current_page: m.current_page ?? 1,
-    last_page: m.last_page ?? 1,
-    per_page: m.per_page ?? 15,
-    total: m.total ?? 0,
-    from: m.from ?? null,
-    to: m.to ?? null,
-  };
-});
+const pagination = usePaginacaoDoRecurso(() => props.inscricoes);
+
+function buscar(termo) {
+  router.visit(route('treinamentos.inscricoes.index', props.treinamento.id), {
+    data: { ...props.filters, busca: termo || undefined },
+    preserveState: true,
+    preserveScroll: true,
+    replace: true,
+  });
+}
 
 function irParaPagina(page) {
   router.visit(route('treinamentos.inscricoes.index', props.treinamento.id), {
@@ -193,8 +193,11 @@ onUnmounted(() => {
     </CardBase>
 
     <CardBase class="p-6">
-      <div v-if="podeLiberarCpf" class="mb-4 flex justify-end">
-        <Button variant="outline" class="min-h-[44px]" @click="liberarAberto = true">Liberar CPF bloqueado</Button>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="w-full sm:max-w-sm">
+          <BuscaDeLista :valor="filters.busca ?? ''" placeholder="Buscar por nome, e-mail ou CPF" @buscar="buscar" />
+        </div>
+        <Button v-if="podeLiberarCpf" variant="outline" class="min-h-[44px]" @click="liberarAberto = true">Liberar CPF bloqueado</Button>
       </div>
 
       <InscricoesTable

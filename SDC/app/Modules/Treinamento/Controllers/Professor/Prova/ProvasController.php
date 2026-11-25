@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Services\ProvasDoCursoService;
+use App\Modules\Treinamento\Support\CursoDoMenu;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,7 +24,7 @@ class ProvasController extends Controller
     public function __invoke(Treinamento $treinamento): Response
     {
         return Inertia::render('Treinamento/Professor/Provas', [
-            'curso' => ['id' => $treinamento->id, 'titulo' => $treinamento->titulo, 'publicado' => $treinamento->estaPublicado()],
+            'curso' => CursoDoMenu::de($treinamento),
             'provas' => $this->provas->resumo($treinamento),
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),
             'lista_vip' => $this->listaVip->resumo($treinamento),

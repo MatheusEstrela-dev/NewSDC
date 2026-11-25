@@ -248,6 +248,12 @@ class Treinamento extends Model implements Rastreavel
             || (bool) $this->inscricao_aprovacao_automatica;
     }
 
+    /** Se o curso ainda pode ser cancelado: mesma regra da transicao de status (StatusTreinamento). */
+    public function podeSerCancelado(): bool
+    {
+        return $this->status->canTransitionTo(StatusTreinamento::CANCELADO);
+    }
+
     /**
      * Status que a tela do gestor mostra, derivado de status + publicacao.
      * Nao ha coluna para ele; a precedencia esta documentada no enum.

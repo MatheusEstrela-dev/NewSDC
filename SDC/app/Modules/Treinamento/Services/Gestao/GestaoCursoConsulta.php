@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Models\CursoCronograma;
 use App\Modules\Treinamento\Models\CursoEvento;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Support\CursoDoMenu;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -57,6 +58,8 @@ class GestaoCursoConsulta
      *     status_exibicao_variant: string,
      *     situacao: string,
      *     situacao_label: string,
+     *     versao: int|null,
+     *     cancelavel: bool,
      *     publicado: bool,
      *     publicado_em: string|null,
      *     data_inicio: string|null,
@@ -83,8 +86,7 @@ class GestaoCursoConsulta
         $pendentes = (int) ($porStatus[StatusInscricao::PENDENTE->value] ?? 0);
 
         return [
-            'id' => (int) $curso->id,
-            'titulo' => (string) $curso->titulo,
+            ...CursoDoMenu::de($curso),
             'modalidade' => $curso->modalidade->value,
             'modalidade_label' => $curso->modalidade->getLabel(),
             'status' => $curso->status->value,
@@ -94,7 +96,6 @@ class GestaoCursoConsulta
             'status_exibicao_variant' => $exibicao->getVariant(),
             'situacao' => $situacao->value,
             'situacao_label' => $situacao->getLabel(),
-            'publicado' => $curso->estaPublicado(),
             'publicado_em' => $curso->publicado_em?->toIso8601String(),
             'data_inicio' => $curso->data_inicio?->toDateString(),
             'data_fim' => $curso->data_fim?->toDateString(),

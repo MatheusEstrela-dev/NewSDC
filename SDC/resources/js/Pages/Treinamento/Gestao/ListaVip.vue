@@ -33,14 +33,14 @@ defineProps({
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     >
-      <template #actions>
+      <template v-if="!curso.ead" #actions>
         <Button variant="outline" size="sm" :href="links.gestao">Voltar à gestão</Button>
         <Button variant="outline" size="sm" :href="links.detalhes">Ver detalhes do curso</Button>
       </template>
     </PageHeader>
 
     <div :class="curso.ead ? 'mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]' : 'mt-6'">
-      <MenuCurso v-if="curso.ead" :curso="curso" ativo="lista-vip" :pendentes="pendentes ?? 0" :lista-vip="lista_vip" />
+      <MenuCurso v-if="curso.ead" :curso="curso" ativo="lista-vip" :pendentes="pendentes ?? 0" :lista-vip="lista_vip" :gestao-url="links.gestao" />
 
       <div class="min-w-0 space-y-6">
         <ModoDeAcessoAviso :lista-vip="lista_vip" :editar-url="links.editar" />

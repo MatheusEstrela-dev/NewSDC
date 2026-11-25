@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Resources\ListaVipResource;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Services\ProfessorService;
+use App\Modules\Treinamento\Support\CursoDoMenu;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,9 +33,7 @@ class ListaVipController extends Controller
 
         return Inertia::render('Treinamento/Gestao/ListaVip', [
             'curso' => [
-                'id' => $treinamento->id,
-                'titulo' => $treinamento->titulo,
-                'publicado' => $treinamento->estaPublicado(),
+                ...CursoDoMenu::de($treinamento),
                 'modalidade' => $treinamento->modalidade->value,
                 'modalidade_label' => $treinamento->modalidade->getLabel(),
                 'ead' => $ead,

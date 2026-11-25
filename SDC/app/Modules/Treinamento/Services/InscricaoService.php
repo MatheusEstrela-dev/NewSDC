@@ -14,6 +14,7 @@ use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Mail\InscricaoConfirmadaMail;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Support\BuscaDeInscritos;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\ControleDeVagas;
 use App\Modules\Treinamento\Support\MunicipioDoInscrito;
@@ -28,7 +29,7 @@ use Illuminate\Support\Str;
 
 class InscricaoService extends BaseService
 {
-    public function listPorTreinamento(int $treinamentoId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function listPorTreinamento(int $treinamentoId, array $filters = [], int $perPage = 15, string $nomeDaPagina = 'page'): LengthAwarePaginator
     {
         $query = Inscricao::query()
             ->with(['inscrito', 'certificado'])
@@ -38,7 +39,9 @@ class InscricaoService extends BaseService
             $query->where('status', $filters['status']);
         }
 
-        return $query->orderBy('data_inscricao', 'desc')->paginate($perPage);
+        BuscaDeInscritos::aplicar($query, $treinamentoId, $filters['busca'] ?? null);
+
+        return $query->orderBy('data_inscricao', 'desc')->paginate($perPage, ['*'], $nomeDaPagina);
     }
 
     /**
