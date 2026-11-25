@@ -71,7 +71,6 @@ const handleDelete = (id) => {
     confirmText: 'Excluir',
   }, () => router.delete(route('treinamentos.destroy', id), {
     preserveScroll: true,
-    onSuccess: () => toast('Treinamento removido.', 'success'),
     onError: () => toast('Nao foi possivel remover o treinamento.', 'error'),
   }));
 };

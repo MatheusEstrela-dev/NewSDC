@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
+use App\Modules\Treinamento\Support\CursoDoMenu;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,7 +24,7 @@ class CorrecoesController extends Controller
         $entregas = $this->acompanhamento->pendentes($treinamento);
 
         return Inertia::render('Treinamento/Professor/Correcoes', [
-            'curso' => ['id' => $treinamento->id, 'titulo' => $treinamento->titulo, 'publicado' => $treinamento->estaPublicado()],
+            'curso' => CursoDoMenu::de($treinamento),
             'entregas' => $entregas,
             'pendentes' => $entregas->count(),
             'lista_vip' => $this->listaVip->resumo($treinamento),

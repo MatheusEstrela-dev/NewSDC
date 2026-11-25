@@ -1,11 +1,12 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import {
   AdjustmentsHorizontalIcon, ClipboardDocumentListIcon, DocumentCheckIcon, EyeIcon, FolderIcon, StarIcon, UserGroupIcon,
 } from '@heroicons/vue/24/outline';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import CancelarCursoModal from '@/Components/Organisms/Treinamento/Gestao/CancelarCursoModal.vue';
 import { useMobile } from '@/Composables/useMobile';
 import { useToast } from '@/Composables/useToast';
 import { usePermissions } from '@/Composables/usePermissions';
@@ -20,8 +21,8 @@ import { pendenciasDe } from '@/Composables/treinamento/useProvaApi';
  *
  * Mesmo visual da pasta do protocolo PAE (PaeProtocoloPasta): cartao com
  * titulo por grupo, icone em cada tela e a tela aberta em azul cheio; no
- * celular, faixa rolavel. Publicar nao e uma tela: fica num bloco proprio de
- * situacao, fora da lista, para nao ser confundido com uma aba.
+ * celular, faixa rolavel. Ver detalhes, publicar e cancelar nao sao telas: ficam
+ * num bloco proprio de situacao, fora da lista, e so aqui, em todas as abas.
  */
 
 // Rotulos dos grupos centralizados: "Estrutura da turma" e provisorio (Ponto
@@ -36,6 +37,10 @@ const props = defineProps({
   pendentes: { type: Number, default: 0 },
   // Resumo do acesso do curso ({ modo, modo_label, total, redecs }); null quando a pagina nao o manda.
   listaVip: { type: Object, default: null },
+  // Publicar da propria tela (o Conteudo mostra as pendencias e o "O que mudou"); sem ela vale o fluxo do menu.
+  publicarNaTela: { type: Function, default: null },
+  // Destino da aba Gestao quando nao e a do professor (gestor que nao leciona o curso, na Lista VIP).
+  gestaoUrl: { type: String, default: null },
 });
 
 const { can } = usePermissions();
@@ -58,7 +63,7 @@ const grupos = computed(() => [
       { chave: 'alunos', rotulo: 'Inscritos', icone: UserGroupIcon, dica: 'Andamento dos alunos aprovados no curso', href: route('treinamentos.professor.alunos', props.curso.id) },
       ...(can('treinamento.gestor.acessar')
         ? [
-          { chave: 'gestao', rotulo: 'Gestão', icone: AdjustmentsHorizontalIcon, dica: 'Vagas, período, cronograma e histórico do curso', href: route('treinamentos.professor.gestao', props.curso.id) },
+          { chave: 'gestao', rotulo: 'Gestão', icone: AdjustmentsHorizontalIcon, dica: 'Vagas, período, cronograma e histórico do curso', href: props.gestaoUrl ?? route('treinamentos.professor.gestao', props.curso.id) },
           {
             chave: 'lista-vip',
             rotulo: 'Lista VIP',
@@ -102,9 +107,10 @@ function classeEntrada(chave) {
     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/60 dark:hover:text-white';
 }
 
-// O Conteudo tem o proprio "Publicar curso" ao lado das pastas: aqui o botao
-// so aparece nas outras abas, para a tela nunca ter dois botoes iguais.
-const mostrarPublicar = computed(() => !props.curso.publicado && props.ativo !== 'conteudo');
+// Publicar e cancelar moram so aqui, em todas as abas: nenhuma tela repete o botao.
+const mostrarPublicar = computed(() => !props.curso.publicado);
+const podeCancelar = computed(() => can('treinamento.cursos.cancelar') && props.curso.cancelavel === true);
+const modalCancelar = ref(false);
 
 const { show: toast } = useToast();
 
@@ -121,6 +127,12 @@ function pedirNotasNoConteudo() {
 // Conteudo, e so quando o erro traz pendencias, leva o professor para la e repete a
 // tentativa uma unica vez (bloqueada de novo) para a lista aparecer onde e exibida.
 function publicar() {
+  if (props.publicarNaTela) {
+    props.publicarNaTela();
+
+    return;
+  }
+
   // Nem toda aba conhece a versao: nela, o erro de versao_notas faz o mesmo desvio abaixo.
   if ((props.curso.versao ?? 1) > 1) {
     pedirNotasNoConteudo();
@@ -213,10 +225,22 @@ function publicar() {
           </p>
           <p v-if="textoAcesso" class="text-xs leading-snug text-slate-500 dark:text-slate-400">{{ textoAcesso }}</p>
         </div>
-        <div v-if="mostrarPublicar" :class="isMobile ? '' : 'mt-3'">
-          <Button size="sm" variant="success" :full-width="!isMobile" @click="publicar">Publicar curso</Button>
+        <div :class="isMobile ? 'flex flex-wrap gap-2' : 'mt-3 space-y-2'">
+          <Button v-if="can('treinamento.cursos.view')" size="sm" variant="outline" :full-width="!isMobile" :href="route('treinamentos.show', curso.id)">
+            Ver detalhes do curso
+          </Button>
+          <Button v-if="mostrarPublicar" size="sm" variant="success" :full-width="!isMobile" @click="publicar">Publicar curso</Button>
+          <Button v-if="podeCancelar" size="sm" variant="danger" :full-width="!isMobile" @click="modalCancelar = true">Cancelar curso</Button>
         </div>
       </div>
     </div>
+
+    <CancelarCursoModal
+      v-if="podeCancelar"
+      :show="modalCancelar"
+      :treinamento-id="curso.id"
+      :titulo-curso="curso.titulo"
+      @fechar="modalCancelar = false"
+    />
   </nav>
 </template>

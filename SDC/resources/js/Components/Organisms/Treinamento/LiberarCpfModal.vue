@@ -6,7 +6,6 @@ import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import { applyCpfMask } from '@/utils/cpfMask';
-import { useToast } from '@/Composables/useToast';
 
 /**
  * Libera um CPF bloqueado pela regra das 3 inscricoes no curso da turma. A
@@ -18,7 +17,6 @@ const props = defineProps({
 });
 const emit = defineEmits(['fechar']);
 
-const { show: toast } = useToast();
 const cpfMascarado = ref('');
 
 const form = useForm({
@@ -45,10 +43,7 @@ function digitarCpf(evento) {
 function confirmar() {
   form.post(route('treinamentos.inscricoes.liberar'), {
     preserveScroll: true,
-    onSuccess: () => {
-      toast('CPF liberado para novas inscrições neste curso.', 'success');
-      emit('fechar');
-    },
+    onSuccess: () => emit('fechar'),
   });
 }
 </script>

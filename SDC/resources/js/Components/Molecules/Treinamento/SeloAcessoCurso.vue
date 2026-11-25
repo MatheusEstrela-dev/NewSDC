@@ -12,8 +12,8 @@ defineProps({
 </script>
 
 <template>
-  <Badge v-if="modo === 'LISTA_VIP'" cor="violet" size="sm" title="Só quem está na lista VIP vê este curso">
-    <StarIcon class="mr-1 h-3 w-3" aria-hidden="true" />
+  <Badge v-if="modo === 'LISTA_VIP'" cor="yellow" size="sm" title="Só quem está na lista VIP vê este curso">
+    <StarIcon class="mr-1 h-3 w-3 text-yellow-500 dark:text-yellow-400" aria-hidden="true" />
     Lista VIP
   </Badge>
   <Badge v-else-if="modo === 'REDECS'" cor="blue" size="sm" title="Só quem é das REDECs escolhidas vê este curso">

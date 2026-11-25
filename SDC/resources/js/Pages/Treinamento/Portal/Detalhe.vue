@@ -58,7 +58,6 @@ function inscreverSe(perfil) {
 function confirmarPresenca() {
   router.post(route('portal.treinamento.inscricoes.presenca', props.minhaInscricao.id), {}, {
     preserveScroll: true,
-    onSuccess: () => toast('Presença confirmada com sucesso!', 'success'),
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível confirmar a presença.', 'error'),
   });
 }

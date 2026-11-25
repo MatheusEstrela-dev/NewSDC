@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\Video;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
+use App\Modules\Treinamento\Support\CursoDoMenu;
 use App\Modules\Treinamento\Support\PermissaoDeVideo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -61,11 +62,8 @@ class ConteudoController extends Controller
 
         return Inertia::render('Treinamento/Professor/Conteudo', [
             'curso' => [
-                'id' => $treinamento->id,
-                'titulo' => $treinamento->titulo,
+                ...CursoDoMenu::de($treinamento),
                 'carga_horaria' => $treinamento->carga_horaria,
-                'publicado' => $treinamento->estaPublicado(),
-                'versao' => $treinamento->versao,
             ],
             'pastas' => $pastas,
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),

@@ -24,13 +24,15 @@ const props = defineProps({
   historico: { type: Object, required: true },
   tipoEventoCronogramaOptions: { type: Array, default: () => [] },
   inscricoesUrl: { type: String, default: null },
+  // Curso EAD tem Inscritos, Cancelar e detalhes no menu do curso; sem menu (pagina avulsa) ficam no topo.
+  acoesNoTopo: { type: Boolean, default: true },
 });
 
 const { can } = usePermissions();
 const { show: toast } = useToast();
 
 const podeConfigurar = computed(() => can('treinamento.cursos.configurar'));
-const podeCancelar = computed(() => can('treinamento.cursos.cancelar') && props.curso.status_exibicao !== 'CANCELADO');
+const podeCancelar = computed(() => props.acoesNoTopo && can('treinamento.cursos.cancelar') && props.curso.cancelavel);
 
 // StatusExibicaoCurso::getBadgeColor() do backend - GestaoCursoConsulta::resumo()
 // so manda o `variant` (semantica do Badge), que repete "info" para Publicado
@@ -62,7 +64,6 @@ function salvarVagas() {
   const valor = vagasForm.value.trim();
   router.put(route('treinamentos.gestor.vagas.update', props.curso.id), { numero_vagas: valor === '' ? null : valor }, {
     preserveScroll: true,
-    onSuccess: () => toast('Vagas do curso atualizadas.', 'success'),
     onError: (errors) => avisarErro(errors, 'Não foi possível atualizar as vagas.'),
   });
 }
@@ -71,7 +72,6 @@ const periodoForm = ref({ data_inicio: props.curso.data_inicio ?? '', data_fim: 
 function salvarPeriodo() {
   router.put(route('treinamentos.gestor.periodo.update', props.curso.id), { ...periodoForm.value }, {
     preserveScroll: true,
-    onSuccess: () => toast('Período do curso atualizado.', 'success'),
     onError: (errors) => avisarErro(errors, 'Não foi possível atualizar o período.'),
   });
 }
@@ -86,7 +86,7 @@ const modalCancelar = ref(false);
       <Badge v-if="curso.situacao !== 'ATIVO'" variant="warning" size="sm">{{ curso.situacao_label }}</Badge>
       <Badge v-if="curso.publicado" variant="info" size="sm">Publicado no Portal</Badge>
       <div class="ml-auto flex flex-wrap gap-2">
-        <Button v-if="inscricoesUrl" variant="secondary" size="sm" :href="inscricoesUrl">
+        <Button v-if="acoesNoTopo && inscricoesUrl" variant="secondary" size="sm" :href="inscricoesUrl">
           Inscritos ({{ curso.total_inscricoes }})
         </Button>
         <Button v-if="podeCancelar" variant="danger" size="sm" @click="modalCancelar = true">Cancelar curso</Button>

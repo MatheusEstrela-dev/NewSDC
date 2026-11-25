@@ -15,6 +15,8 @@ import { useToast } from '@/Composables/useToast';
 const props = defineProps({
   show: { type: Boolean, default: false },
   inscricao: { type: Object, default: null }, // { id, inscrito_nome }
+  // Opcoes extras da requisicao (ex.: recarga parcial quando o modal abre numa aba).
+  opcoes: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(['fechar']);
 
@@ -40,10 +42,8 @@ function confirmar() {
   form.transform((dados) => ({ observacoes: dados.observacoes.trim() }))
     .post(route('treinamentos.inscricoes.reprovar', props.inscricao.id), {
       preserveScroll: true,
-      onSuccess: () => {
-        toast('Inscrição reprovada.', 'success');
-        emit('fechar');
-      },
+      ...props.opcoes,
+      onSuccess: () => emit('fechar'),
       onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível reprovar.', 'error'),
     });
 }

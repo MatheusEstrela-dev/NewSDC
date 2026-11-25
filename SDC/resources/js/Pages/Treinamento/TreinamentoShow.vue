@@ -8,15 +8,19 @@ import CursoHero from '@/Components/Molecules/Treinamento/CursoHero.vue';
 import CursoInfoTile from '@/Components/Molecules/Treinamento/CursoInfoTile.vue';
 import CursoResumoTurma from '@/Components/Molecules/Treinamento/CursoResumoTurma.vue';
 import {
+  AcademicCapIcon,
   BookOpenIcon as CatalogoIcon,
   BuildingOffice2Icon,
   CalendarDaysIcon,
   ClockIcon,
   MapPinIcon,
   UserIcon,
+  UserGroupIcon,
   ChevronRightIcon,
 } from '@heroicons/vue/24/outline';
 import CursoSelos from '@/Components/Molecules/Treinamento/CursoSelos.vue';
+import InscritosAba from '@/Components/Organisms/Treinamento/Curso/InscritosAba.vue';
+import CertificadosAba from '@/Components/Organisms/Treinamento/Curso/CertificadosAba.vue';
 import InscricaoSexoModal from '@/Components/Organisms/Treinamento/InscricaoSexoModal.vue';
 import ListaDeVersoes from '@/Components/Organisms/Treinamento/Versoes/ListaDeVersoes.vue';
 import TextInput from '@/Components/Atoms/Input/TextInput.vue';
@@ -81,6 +85,15 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  // Abas Inscritos e Certificados: chegam so quando a aba abre (recarga parcial).
+  inscritos: {
+    type: Object,
+    default: null,
+  },
+  certificados: {
+    type: Object,
+    default: null,
+  },
   // So para quem baixa certificados: { pode_emitir, nome_sugerido, emitidos[] }.
   certificados_instrutor: {
     type: Object,
@@ -98,8 +111,17 @@ const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
 const tabConfig = computed(() => [
   { id: 'detalhes', label: 'Detalhes', icon: DocumentTextIcon },
   { id: 'modulos', label: 'Módulos', icon: BookOpenIcon, badge: props.treinamento.modulos?.length || null, hidden: !props.treinamento.modulos?.length },
-  { id: 'inscricao', label: 'Inscrições', icon: UsersIcon },
+  { id: 'inscricao', label: 'Minha inscrição', icon: UsersIcon },
+  { id: 'inscritos', label: 'Inscritos', icon: UserGroupIcon, badge: props.treinamento.total_inscricoes || null, hidden: !can('treinamento.inscricoes.view') },
+  { id: 'certificados', label: 'Certificados', icon: AcademicCapIcon, hidden: !can('treinamento.certificados.view') },
 ]);
+
+// As listas (nome, e-mail e CPF de outras pessoas) so vem quando a aba abre.
+const PROP_DA_ABA = { inscritos: 'inscritos', certificados: 'certificados' };
+watch(() => tabs.activeTab.value, (aba) => {
+  const prop = PROP_DA_ABA[aba];
+  if (prop && !props[prop]) router.reload({ only: [prop], preserveScroll: true });
+});
 
 // EAD ainda nao publicado nao aceita inscricao.
 const podeInscreverServidor = computed(() => props.pode_se_inscrever
@@ -115,33 +137,31 @@ const formatDate = (dateValue) => {
   return d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 };
 
-// successMessage null = sem toast local (o flash do servidor já informa o resultado).
-function postAction(url, data = {}, successMessage = 'Feito.') {
+// Sem toast de sucesso: o resultado (sucesso ou recusa) vem no aviso do servidor.
+function postAction(url, data = {}) {
   router.post(route(url, props.treinamento.id), data, {
     preserveScroll: true,
-    onSuccess: () => { if (successMessage) toast(successMessage, 'success'); },
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível concluir a ação.', 'error'),
   });
 }
 
 const modalInscricao = ref(false);
 const inscreverSe = (perfil) => {
-  postAction('treinamentos.inscrever', perfil, null);
+  postAction('treinamentos.inscrever', perfil);
   modalInscricao.value = false;
 };
 
 const confirmarPresenca = () => {
   router.post(route('treinamentos.inscricoes.autoconfirmar', props.minhaInscricao.id), {}, {
     preserveScroll: true,
-    onSuccess: () => toast('Presença confirmada com sucesso!', 'success'),
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível confirmar a presença.', 'error'),
   });
 };
-const criarVersao = () => postAction('treinamentos.versoes.store', {}, 'Nova versão criada.');
-const publicar = () => postAction('treinamentos.publicar', {}, 'Treinamento publicado no Portal do Cidadão!');
-const liberarPresenca = () => postAction('treinamentos.liberar-presenca', {}, 'Presenca liberada.');
-const bloquearPresenca = () => postAction('treinamentos.bloquear-presenca', {}, 'Presenca bloqueada.');
-const transicionar = (status) => postAction('treinamentos.status', { status }, 'Status atualizado.');
+const criarVersao = () => postAction('treinamentos.versoes.store');
+const publicar = () => postAction('treinamentos.publicar');
+const liberarPresenca = () => postAction('treinamentos.liberar-presenca');
+const bloquearPresenca = () => postAction('treinamentos.bloquear-presenca');
+const transicionar = (status) => postAction('treinamentos.status', { status });
 
 const confirmarFinalizar = () => pedirConfirmacao({
   title: 'Finalizar treinamento',
@@ -215,10 +235,7 @@ watch(buscaProfessor, (valor) => {
 function adicionarProfessor(userId) {
   router.post(route('treinamentos.professores.store', props.treinamento.id), { user_id: userId }, {
     preserveScroll: true,
-    onSuccess: () => {
-      toast('Professor designado.', 'success');
-      buscaProfessor.value = '';
-    },
+    onSuccess: () => { buscaProfessor.value = ''; },
     onError: (errors) => toast(Object.values(errors)[0] || 'Nao foi possivel designar o professor.', 'error'),
   });
 }
@@ -237,7 +254,6 @@ function removerProfessor(professor) {
 function removerProfessorConfirmado(userId) {
   router.delete(route('treinamentos.professores.destroy', [props.treinamento.id, userId]), {
     preserveScroll: true,
-    onSuccess: () => toast('Professor removido.', 'success'),
   });
 }
 
@@ -293,9 +309,6 @@ function copiarLinkPublico() {
             Publicar no Portal
           </Button>
         </template>
-        <Button v-if="can('treinamento.cursos.configurar') && podeTransicionarPara('EM_ANDAMENTO')" variant="primary" size="sm" @click="transicionar('EM_ANDAMENTO')">
-          Iniciar Treinamento
-        </Button>
         <Button v-if="treinamento.usa_controle_presenca && can('treinamento.presencas.registrar') && !treinamento.presenca_liberada" variant="secondary" size="sm" @click="liberarPresenca">
           Liberar Presença (check-in)
         </Button>
@@ -412,6 +425,12 @@ function copiarLinkPublico() {
             <Text v-else size="sm" color="muted">Este treinamento não está recebendo inscrições no momento.</Text>
           </SectionCard>
 
+          <!-- Aba: Inscritos (lista com dados das pessoas, so com permissao) -->
+          <InscritosAba v-else-if="tabs.activeTab.value === 'inscritos'" :treinamento="treinamento" :inscritos="inscritos" />
+
+          <!-- Aba: Certificados -->
+          <CertificadosAba v-else-if="tabs.activeTab.value === 'certificados'" :certificados="certificados" />
+
           <!-- Professores (EAD) -->
           <SectionCard v-if="treinamento.modalidade === 'EAD'">
             <div class="space-y-3">
@@ -505,45 +524,35 @@ function copiarLinkPublico() {
           <div class="lg:sticky lg:top-4">
             <CursoResumoTurma :treinamento="treinamento">
               <template #acao>
-                <Button
-                  v-if="can('treinamento.inscricoes.view')"
-                  variant="primary"
-                  full-width
-                  :href="route('treinamentos.inscricoes.index', treinamento.id)"
-                  :icon="ChevronRightIcon"
-                  icon-position="right"
-                >
-                  Gerenciar inscrições
-                </Button>
-                <div v-else-if="minhaInscricao" class="flex flex-wrap items-center gap-2">
-                  <Text size="sm">Sua inscrição:</Text>
-                  <Badge :cor="corInscricao(minhaInscricao.status)">{{ minhaInscricao.status_label }}</Badge>
-                </div>
-                <Button v-else-if="podeInscreverServidor" variant="primary" full-width @click="modalInscricao = true">
-                  Inscrever-se
-                </Button>
-                <Text v-else size="sm" color="muted">
-                  {{ motivo_sem_inscricao ?? 'Este treinamento não está recebendo inscrições no momento.' }}
-                </Text>
-                <div v-if="can('treinamento.inscricoes.view') || can('treinamento.certificados.view')" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                <div class="space-y-3">
+                  <Button
+                    v-if="can('treinamento.cursos.configurar') && podeTransicionarPara('EM_ANDAMENTO')"
+                    variant="success"
+                    full-width
+                    @click="transicionar('EM_ANDAMENTO')"
+                  >
+                    Iniciar Treinamento
+                  </Button>
                   <Button
                     v-if="can('treinamento.inscricoes.view')"
-                    variant="secondary"
-                    size="sm"
+                    variant="primary"
                     full-width
                     :href="route('treinamentos.inscricoes.index', treinamento.id)"
+                    :icon="ChevronRightIcon"
+                    icon-position="right"
                   >
-                    Ver Inscritos ({{ treinamento.total_inscricoes }})
+                    Gerenciar inscrições
                   </Button>
-                  <Button
-                    v-if="can('treinamento.certificados.view')"
-                    variant="secondary"
-                    size="sm"
-                    full-width
-                    :href="route('treinamentos.certificados.index', treinamento.id)"
-                  >
-                    Ver Certificados
+                  <div v-else-if="minhaInscricao" class="flex flex-wrap items-center gap-2">
+                    <Text size="sm">Sua inscrição:</Text>
+                    <Badge :cor="corInscricao(minhaInscricao.status)">{{ minhaInscricao.status_label }}</Badge>
+                  </div>
+                  <Button v-else-if="podeInscreverServidor" variant="primary" full-width @click="modalInscricao = true">
+                    Inscrever-se
                   </Button>
+                  <Text v-else size="sm" color="muted">
+                    {{ motivo_sem_inscricao ?? 'Este treinamento não está recebendo inscrições no momento.' }}
+                  </Text>
                 </div>
               </template>
             </CursoResumoTurma>

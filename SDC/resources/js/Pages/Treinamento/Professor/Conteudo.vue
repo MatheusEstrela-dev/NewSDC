@@ -326,17 +326,12 @@ function enviarPublicacao(dados) {
     />
 
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-      <MenuCurso :curso="curso" ativo="conteudo" :pendentes="pendentes" :lista-vip="lista_vip" />
+      <MenuCurso :curso="curso" ativo="conteudo" :pendentes="pendentes" :lista-vip="lista_vip" :publicar-na-tela="publicar" />
 
       <div class="min-w-0 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <Text color="muted">{{ lista.length }} pasta(s), {{ totalItens }} item(ns)</Text>
-          <div class="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" @click="abrirPasta()">+ Nova pasta</Button>
-            <Button size="sm" variant="success" :disabled="curso.publicado" @click="publicar">
-              {{ curso.publicado ? 'Publicado' : 'Publicar curso' }}
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" @click="abrirPasta()">+ Nova pasta</Button>
         </div>
 
         <PublicarVersaoModal

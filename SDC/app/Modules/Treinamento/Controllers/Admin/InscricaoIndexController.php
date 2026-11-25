@@ -6,10 +6,8 @@ namespace App\Modules\Treinamento\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Enums\StatusInscricao;
-use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
-use App\Modules\Treinamento\Resources\InscricaoResource;
-use App\Modules\Treinamento\Services\InscricaoService;
+use App\Modules\Treinamento\Services\Curso\ListasDoCurso;
 use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -18,7 +16,7 @@ use Inertia\Response;
 class InscricaoIndexController extends Controller
 {
     public function __construct(
-        private readonly InscricaoService $inscricaoService
+        private readonly ListasDoCurso $listas
     ) {
     }
 
@@ -26,11 +24,7 @@ class InscricaoIndexController extends Controller
     {
         VisibilidadeDoCurso::exigir($treinamento, $request->user());
 
-        $filters = $request->only(['status']);
-        $inscricoes = $this->inscricaoService->listPorTreinamento($treinamento->id, $filters, 15);
-
-        // Frequencia da pagina em lote (2 consultas), em vez de 3 por inscricao.
-        Inscricao::precarregarFrequencia($inscricoes->getCollection(), $treinamento);
+        $filters = $request->only(['status', 'busca']);
         $modulos = $treinamento->modulos;
 
         return Inertia::render('Treinamento/Inscricoes/Index', [
@@ -45,7 +39,7 @@ class InscricaoIndexController extends Controller
                     'titulo' => $m->titulo,
                 ]),
             ],
-            'inscricoes' => InscricaoResource::collection($inscricoes->withPath($request->url())),
+            'inscricoes' => $this->listas->inscritos($treinamento, $filters, caminho: $request->url()),
             'filters' => $filters,
             'filterOptions' => [
                 'status' => StatusInscricao::toSelectArray(),

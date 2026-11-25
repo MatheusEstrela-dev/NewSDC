@@ -34,6 +34,7 @@ defineProps({
         :historico="historico"
         :tipo-evento-cronograma-options="tipoEventoCronogramaOptions"
         :inscricoes-url="inscricoes_url"
+        :acoes-no-topo="false"
       />
     </div>
   </div>

@@ -874,7 +874,7 @@
         <NavItem
           v-if="canSeeTreinamentoProfessor && _routes.hasTreinamentoProfessor"
           :href="route('treinamentos.professor.index')"
-          :active="isRouteActive('treinamentos.professor.*')"
+          :active="areaDoGestorAtiva"
           icon="dot"
           is-submenu
           :collapsed="isCollapsed"
@@ -1197,6 +1197,7 @@ const _activeRoutes = computed(() => {
     'treinamentos.*': route().current('treinamentos.*'),
     'treinamentos.aluno.*': route().current('treinamentos.aluno.*'),
     'treinamentos.professor.*': route().current('treinamentos.professor.*'),
+    'treinamentos.gestor.lista-vip': route().current('treinamentos.gestor.lista-vip'),
     // Painel e irmao de Capacitacoes sob o mesmo prefixo: chave propria para
     // 'treinamentos.*' nao acender os dois itens juntos.
     'treinamentos.indicadores': route().current('treinamentos.indicadores'),
@@ -1240,8 +1241,15 @@ const ROTAS_IRMAS_DE_CAPACITACOES = [
   'treinamentos.validar-participante*',
 ];
 
+// A Lista VIP de curso EAD e aba da Area do Gestor; a dos demais cursos fica em Capacitacoes.
+const listaVipDoEad = computed(
+  () => isRouteActive('treinamentos.gestor.lista-vip') && page.props?.curso?.ead === true,
+);
+
+const areaDoGestorAtiva = computed(() => isRouteActive('treinamentos.professor.*') || listaVipDoEad.value);
+
 const capacitacoesAtivo = computed(
-  () => isRouteActive('treinamentos.*') && !ROTAS_IRMAS_DE_CAPACITACOES.some(isRouteActive),
+  () => isRouteActive('treinamentos.*') && !listaVipDoEad.value && !ROTAS_IRMAS_DE_CAPACITACOES.some(isRouteActive),
 );
 
 // ============================================================================
