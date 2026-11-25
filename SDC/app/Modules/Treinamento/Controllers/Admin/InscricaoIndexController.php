@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Resources\InscricaoResource;
 use App\Modules\Treinamento\Services\InscricaoService;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,6 +24,8 @@ class InscricaoIndexController extends Controller
 
     public function __invoke(Request $request, Treinamento $treinamento): Response
     {
+        VisibilidadeDoCurso::exigir($treinamento, $request->user());
+
         $filters = $request->only(['status']);
         $inscricoes = $this->inscricaoService->listPorTreinamento($treinamento->id, $filters, 15);
 

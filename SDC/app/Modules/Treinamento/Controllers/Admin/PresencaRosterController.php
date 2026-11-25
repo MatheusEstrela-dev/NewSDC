@@ -6,7 +6,9 @@ namespace App\Modules\Treinamento\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * RF07 - lista completa (sem paginacao) dos inscritos aprovados de um
@@ -16,8 +18,10 @@ use Illuminate\Http\JsonResponse;
  */
 class PresencaRosterController extends Controller
 {
-    public function __invoke(Treinamento $treinamento): JsonResponse
+    public function __invoke(Request $request, Treinamento $treinamento): JsonResponse
     {
+        VisibilidadeDoCurso::exigir($treinamento, $request->user());
+
         if (! $treinamento->usaControleDePresenca()) {
             return response()->json(['message' => 'Cursos EAD nao usam controle de presenca.'], 422);
         }
