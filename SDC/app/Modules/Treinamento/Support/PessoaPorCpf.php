@@ -26,6 +26,27 @@ final class PessoaPorCpf
     }
 
     /**
+     * Dos CPFs dados (so digitos), os que sao de alguma conta: servidor ou cidadao
+     * nao excluido, em duas consultas, sem JOIN entre bancos.
+     *
+     * @param  list<string>  $cpfs
+     * @return list<string>
+     */
+    public static function comConta(array $cpfs): array
+    {
+        if ($cpfs === []) {
+            return [];
+        }
+
+        $daConta = [
+            ...User::query()->whereIn('cpf', $cpfs)->pluck('cpf')->all(),
+            ...Cidadao::query()->whereIn('cpf', $cpfs)->pluck('cpf')->all(),
+        ];
+
+        return array_values(array_intersect($cpfs, array_map('strval', $daConta)));
+    }
+
+    /**
      * Todas as identidades do CPF: servidor (banco sdc) e cidadao (treinamento),
      * em duas consultas, sem JOIN entre bancos. O cidadao excluido conta.
      *
