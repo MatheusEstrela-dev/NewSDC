@@ -85,6 +85,10 @@ class InscricaoService extends BaseService
             throw new \DomainException('Este treinamento nao e destinado ao seu perfil.');
         }
 
+        if (!VisibilidadeDoCurso::listaPermiteInscricao($treinamento, $inscrito)) {
+            throw new \DomainException('Só quem está na lista VIP deste curso pode se inscrever.');
+        }
+
         if ($inscrito instanceof User && app(ProfessorService::class)->leciona((int) $inscrito->getKey(), $treinamento)) {
             throw new \DomainException('Professor do curso nao pode se inscrever como aluno.');
         }

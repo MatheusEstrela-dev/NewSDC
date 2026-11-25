@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
@@ -54,7 +55,7 @@ class TreinamentoShowController extends Controller
 
         return Inertia::render('Treinamento/TreinamentoShow', [
             'treinamento' => (new TreinamentoResource($treinamento))->resolve(),
-            'publico_do_usuario' => PublicoAlvo::de($user)->value,
+            'pode_se_inscrever' => $this->podeSeInscrever($treinamento, $user),
             'sexoPadrao' => $this->inscricaoService->sexoDaUltimaInscricao($user)?->value,
             'dataNascimentoPadrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($user),
             'professores' => $treinamento->isEad() ? $this->professorService->listar($treinamento) : [],
@@ -72,6 +73,14 @@ class TreinamentoShowController extends Controller
                 'certificado_id' => $minhaInscricao->certificado?->id,
             ] : null,
         ]);
+    }
+
+    /** Mesma regra da inscricao (InscricaoService): o botao nunca promete o que o envio recusa. */
+    private function podeSeInscrever(Treinamento $treinamento, User $user): bool
+    {
+        return VisibilidadeDoCurso::podeVer($treinamento, $user, PublicoAlvo::de($user))
+            && VisibilidadeDoCurso::listaPermiteInscricao($treinamento, $user)
+            && ! $this->professorService->leciona((int) $user->getKey(), $treinamento);
     }
 
     /**

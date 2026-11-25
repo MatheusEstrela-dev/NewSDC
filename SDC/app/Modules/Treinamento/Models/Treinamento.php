@@ -468,6 +468,12 @@ class Treinamento extends Model implements Rastreavel
         return self::query()->whereKey($this->getKey())->vigente()->exists();
     }
 
+    /** A lista VIP nao barra a inscricao da pessoa (regra em VisibilidadeDoCurso). */
+    public function scopeInscritivelPor($query, ?Model $pessoa)
+    {
+        return VisibilidadeDoCurso::restringirAInscritiveis($query, $pessoa);
+    }
+
     /** Publicado e nao desativado: o que os catalogos (interno e portal) listam. */
     public function scopeNoCatalogo($query)
     {

@@ -80,7 +80,7 @@ function inscrever(perfil) {
   <div class="pb-8">
     <PageHeader
       title="Meus cursos"
-      description="Seus cursos EAD e os abertos para inscrição, organizados por categoria"
+      description="Seus cursos e os abertos para inscrição, organizados por categoria"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     />

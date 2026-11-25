@@ -50,7 +50,7 @@ class MeusCursosController extends Controller
 
         $inscricoes = $this->doServidor($userId)
             ->with(['treinamento', 'avaliacao'])
-            ->whereHas('treinamento', fn ($q) => $q->where('tipo', TipoTreinamento::EAD->value))
+            ->whereHas('treinamento')
             ->orderByDesc('data_inscricao')
             ->get();
 
@@ -79,7 +79,7 @@ class MeusCursosController extends Controller
     }
 
     /**
-     * Faixa "Continuar de onde parou" (so na raiz): ate 3 cursos com inscricao
+     * Faixa "Continuar de onde parou" (so na raiz): ate 3 cursos EAD com inscricao
      * aprovada e nao concluida em que a sala esta acessivel, do ultimo
      * progresso (ou da inscricao, se ainda nao comecou) para o mais antigo.
      *
@@ -89,6 +89,7 @@ class MeusCursosController extends Controller
     private function continuar(Collection $inscricoes, User $usuario): array
     {
         $abertas = $inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA
+            && $i->treinamento->isEad()
             && ! $i->estaConcluida()
             && $i->treinamento->situacaoEfetiva()->permiteAcessoDoAluno());
         if ($abertas->isEmpty()) {
@@ -181,9 +182,10 @@ class MeusCursosController extends Controller
     private function cursos(Collection $inscricoes, User $usuario): Collection
     {
         $rotulos = VersoesDoCurso::rotulos($inscricoes->pluck('treinamento'));
-        $novas = NovasVersoesDoAluno::para($inscricoes, $usuario);
-        // Trilha de todas as inscricoes aprovadas em lote (sem N+1 por curso).
-        $estados = $this->trilha->estadosDeInscricoes($inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA));
+        $ead = $inscricoes->filter(fn (Inscricao $i) => $i->treinamento->isEad());
+        $novas = NovasVersoesDoAluno::para($ead, $usuario);
+        // Trilha das inscricoes EAD aprovadas em lote (sem N+1 por curso); os demais tipos nao tem sala.
+        $estados = $this->trilha->estadosDeInscricoes($ead->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA));
 
         return $inscricoes->map(fn (Inscricao $i) => $this->curso($i, $estados[$i->id] ?? null) + [
             'versao_rotulo' => $rotulos[$i->treinamento_id] ?? null,
@@ -246,6 +248,7 @@ class MeusCursosController extends Controller
     private function curso(Inscricao $inscricao, ?EstadoTrilha $estado): array
     {
         $aprovada = $inscricao->status === StatusInscricao::APROVADA;
+        $ead = $inscricao->treinamento->isEad();
         $situacao = $inscricao->treinamento->situacaoEfetiva();
         $avaliacao = $estado === null ? null : SituacaoAvaliacaoCurso::de(
             $inscricao->avaliacao !== null,
@@ -265,7 +268,11 @@ class MeusCursosController extends Controller
             'percentual' => $estado?->percentualDoCurso($avaliacao === SituacaoAvaliacaoCurso::ENVIADA || $inscricao->estaConcluida()) ?? 0,
             'concluido' => $inscricao->estaConcluida(),
             'avaliacao_pendente' => $avaliacao === SituacaoAvaliacaoCurso::LIBERADA && ! $inscricao->estaConcluida(),
-            'sala_url' => $aprovada && $situacao->permiteAcessoDoAluno() ? route('treinamentos.aluno.sala', $inscricao->treinamento_id) : null,
+            'eh_ead' => $ead,
+            'tipo_label' => $inscricao->treinamento->tipo->getLabel(),
+            'categoria_oferta' => $inscricao->treinamento->categoriaOferta()->value,
+            'detalhe_url' => $ead ? null : route('treinamentos.show', $inscricao->treinamento_id),
+            'sala_url' => $ead && $aprovada && $situacao->permiteAcessoDoAluno() ? route('treinamentos.aluno.sala', $inscricao->treinamento_id) : null,
             'situacao' => $situacao->value,
             'situacao_label' => $situacao->getLabel(),
             'situacao_variant' => $situacao->getVariant(),
@@ -274,33 +281,33 @@ class MeusCursosController extends Controller
     }
 
     /**
-     * Cursos EAD de servidores abertos a inscricao em que o usuario ainda nao
+     * Cursos de qualquer tipo abertos a inscricao em que o usuario ainda nao
      * esta inscrito nem leciona. A versao vigente de um curso que a pessoa ja
      * concluiu numa versao anterior nao entra: ali ela usa "Atualizar".
      *
-     * @param  Collection<int, Inscricao>  $inscricoes  inscricoes EAD do usuario, com `treinamento`
+     * @param  Collection<int, Inscricao>  $inscricoes  inscricoes do usuario, com `treinamento`
      * @return Collection<int, Treinamento>
      */
     private function disponiveis(User $usuario, Collection $inscricoes): Collection
     {
         $inscritos = $inscricoes->pluck('treinamento_id')->all();
         $formadoEm = $inscricoes
-            ->filter(fn (Inscricao $i) => $i->concluido_em !== null && $i->treinamento->curso_id !== null)
+            ->filter(fn (Inscricao $i) => $i->treinamento->isEad() && $i->concluido_em !== null && $i->treinamento->curso_id !== null)
             ->map(fn (Inscricao $i) => $i->treinamento->curso_id)
             ->unique()
             ->all();
         $leciona = TreinamentoProfessor::query()->where('user_id', $usuario->getKey())->pluck('treinamento_id')->all();
 
         return Treinamento::query()
-            ->where('tipo', TipoTreinamento::EAD->value)
             ->visivelPara($usuario, PublicoAlvo::de($usuario))
+            ->inscritivelPor($usuario)
             ->noCatalogo()
             ->withCount('inscricoesAprovadas')
             ->whereNotIn('id', array_merge($inscritos, $leciona))
             ->when($formadoEm !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('curso_id')->orWhereNotIn('curso_id', $formadoEm)))
             ->orderBy('titulo')
             ->get()
-            ->filter(fn (Treinamento $t) => $t->aceitaInscricaoAlemDaSituacao())
+            ->filter(fn (Treinamento $t) => $t->aceitaInscricaoAlemDaSituacao() && ! $t->encerrouInscricoes())
             ->values();
     }
 
@@ -316,6 +323,8 @@ class MeusCursosController extends Controller
             'descricao' => $t->descricao,
             'instrutor' => $t->instrutor,
             'capa_url' => $t->capaUrl(),
+            'eh_ead' => $t->isEad(),
+            'tipo_label' => $t->tipo->getLabel(),
             'categoria_oferta' => $t->categoriaOferta()->value,
             'situacao' => $t->situacaoEfetiva()->value,
             'situacao_label' => $t->situacaoEfetiva()->getLabel(),

@@ -72,10 +72,10 @@ const props = defineProps({
     type: Number,
     default: null,
   },
-  // Publico do usuario logado (SERVIDORES ou CIDADAOS; cargo citizen = CIDADAOS).
-  publico_do_usuario: {
-    type: String,
-    default: null,
+  // Regra do servidor: publico, modo de acesso, lista VIP e professor do curso.
+  pode_se_inscrever: {
+    type: Boolean,
+    default: false,
   },
   // So para quem baixa certificados: { pode_emitir, nome_sugerido, emitidos[] }.
   certificados_instrutor: {
@@ -84,7 +84,7 @@ const props = defineProps({
   },
 });
 
-useCursosAoVivo(['treinamento', 'minhaInscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
+useCursosAoVivo(['treinamento', 'minhaInscricao', 'pode_se_inscrever', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
 
 const { can } = usePermissions();
 const { show: toast } = useToast();
@@ -97,10 +97,8 @@ const tabConfig = computed(() => [
   { id: 'inscricao', label: 'Inscrições', icon: UsersIcon },
 ]);
 
-// Quem ve o curso se inscreve se o publico bate ou se e lista VIP; EAD ainda nao publicado nao aceita inscricao.
-const destinadoAoUsuario = computed(() => props.treinamento.publico_alvo === props.publico_do_usuario
-  || props.treinamento.modo_acesso === 'LISTA_VIP');
-const podeInscreverServidor = computed(() => destinadoAoUsuario.value
+// EAD ainda nao publicado nao aceita inscricao.
+const podeInscreverServidor = computed(() => props.pode_se_inscrever
   && props.treinamento.pode_receber_inscricao
   && (props.treinamento.tipo !== 'EAD' || props.treinamento.esta_publicado));
 
