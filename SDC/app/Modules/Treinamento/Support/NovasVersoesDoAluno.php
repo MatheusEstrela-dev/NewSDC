@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Support;
 
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Modulo;
 use App\Modules\Treinamento\Models\Treinamento;
@@ -68,7 +68,7 @@ class NovasVersoesDoAluno
     {
         return Treinamento::query()
             ->whereIn('curso_id', $cursoIds)
-            ->where('tipo', TipoTreinamento::EAD->value)
+            ->where('modalidade', ModalidadeTreinamento::EAD->value)
             ->publicado()
             ->vigente()
             ->visivelPara($pessoa)

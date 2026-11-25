@@ -12,13 +12,13 @@ import {
 import EnvioDeCapa from '@/Components/Molecules/Treinamento/EnvioDeCapa.vue';
 
 /*
- * Pastas das categorias de oferta (Cursos livres, Com tutoria, Presencial,
- * Eventos, Integracao de Saberes) das vitrines de cursos. Cada pasta e um
+ * Pastas das vitrines de cursos (as do sistema e as criadas no cadastro da
+ * capacitacao). Cada pasta e um
  * banner no formato do card de curso: foto ocupando o card, painel de vidro
  * escurecido embaixo com selos (categoria, quantidade), nome, escopo e o botao
- * "Explorar categoria". Clicar emite `abrir` com o valor da categoria; a pagina
+ * "Explorar categoria". Clicar emite `abrir` com a chave da pasta; a pagina
  * navega para ?categoria= (entra no historico). Os itens vem prontos do backend
- * (CategoriaOferta::mosaico; `resumo` opcional, ex.: "2 em andamento ·
+ * (PastaService::mosaico; `resumo` opcional, ex.: "2 em andamento ·
  * 3 disponíveis"). Pasta "em breve" nao e clicavel; com `desabilitarVazias`,
  * a pasta ativa sem nenhuma capacitacao tambem nao (as vitrines de aluno e portal;
  * a Area do Gestor deixa aberta para gerenciar). Com `podeEditarCapa`, cada

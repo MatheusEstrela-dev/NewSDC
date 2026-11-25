@@ -7,7 +7,7 @@ defineOptions({ layout: AuthenticatedLayout });
 defineProps({
   filterOptions: {
     type: Object,
-    default: () => ({ tipos: [], categorias: [] }),
+    default: () => ({ tipos: [], modalidades: [] }),
   },
   padroes: {
     type: Object,
@@ -21,7 +21,7 @@ defineProps({
     type: Array,
     default: () => [],
   },
-  cursos: {
+  pastas: {
     type: Array,
     default: () => [],
   },
@@ -37,5 +37,5 @@ defineProps({
 </script>
 
 <template>
-  <TreinamentoCreateTemplate :cursos="cursos" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :modo-options="modoOptions" :redec-options="redecOptions" :padroes="padroes" />
+  <TreinamentoCreateTemplate :pastas="pastas" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :modo-options="modoOptions" :redec-options="redecOptions" :padroes="padroes" />
 </template>

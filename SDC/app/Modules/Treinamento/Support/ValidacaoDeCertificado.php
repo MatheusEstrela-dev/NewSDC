@@ -65,7 +65,7 @@ final class ValidacaoDeCertificado
             'curso' => $treinamento->titulo,
             'versao_rotulo' => VersoesDoCurso::rotuloDe($treinamento),
             'carga_horaria' => $treinamento->carga_horaria,
-            'modalidade' => $treinamento->tipo->getLabel(),
+            'modalidade' => $treinamento->modalidade->getLabel(),
             'concluido_em' => $conclusao->toDateString(),
             'aproveitamento' => $certificado->aproveitamento,
         ];
@@ -99,7 +99,7 @@ final class ValidacaoDeCertificado
             'curso' => $treinamento->titulo,
             'versao_rotulo' => VersoesDoCurso::rotuloDe($treinamento),
             'carga_horaria' => $treinamento->carga_horaria,
-            'modalidade' => $treinamento->tipo->getLabel(),
+            'modalidade' => $treinamento->modalidade->getLabel(),
             'concluido_em' => ($treinamento->data_fim ?? $certificado->emitido_em)->toDateString(),
             'aproveitamento' => null,
         ];

@@ -17,7 +17,7 @@ class TreinamentoExportController extends Controller
 
     public function __invoke(Request $request)
     {
-        $filters = $request->only(['status', 'tipo']);
+        $filters = $request->only(['status', 'modalidade']);
         $data = $this->treinamentoService->export($filters, $request->user());
 
         return response()->json($data);

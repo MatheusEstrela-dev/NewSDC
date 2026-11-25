@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Support;
 
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Treinamento;
 use Illuminate\Support\Collection;
 
@@ -21,7 +21,7 @@ class VersoesDoCurso
     public static function rotulos(iterable $treinamentos): array
     {
         return collect($treinamentos)->mapWithKeys(fn (Treinamento $t) => [
-            $t->id => $t->tipo === TipoTreinamento::EAD ? $t->rotuloDeVersao() : null,
+            $t->id => $t->modalidade === ModalidadeTreinamento::EAD ? $t->rotuloDeVersao() : null,
         ])->all();
     }
 
@@ -41,7 +41,7 @@ class VersoesDoCurso
     {
         return Treinamento::query()
             ->where('curso_id', $cursoId)
-            ->where('tipo', TipoTreinamento::EAD->value)
+            ->where('modalidade', ModalidadeTreinamento::EAD->value)
             ->withCount([
                 'inscricoes as inscritos',
                 'inscricoes as formados' => fn ($q) => $q->whereNotNull('concluido_em'),
@@ -55,7 +55,7 @@ class VersoesDoCurso
     {
         return Treinamento::query()
             ->where('curso_id', $cursoId)
-            ->where('tipo', TipoTreinamento::EAD->value)
+            ->where('modalidade', ModalidadeTreinamento::EAD->value)
             ->whereNotNull('publicado_em')
             ->vigente()
             ->first();

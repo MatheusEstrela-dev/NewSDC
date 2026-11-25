@@ -6,7 +6,7 @@ namespace Tests\Feature\Treinamento;
 
 use App\Models\User;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Treinamento;
 
 /**

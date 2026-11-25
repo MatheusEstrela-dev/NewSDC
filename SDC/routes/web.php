@@ -54,7 +54,7 @@ Route::get('/treinamentos/{treinamento}/divulgacao.png', \App\Modules\Treinament
 // E so imagem: sai da pilha de sessao/cookies/Inertia do grupo web (nao cria
 // sessao por visitante nem monta pagina de erro). Envio e remocao ficam em
 // routes/modules/treinamento.php (com permissao).
-Route::get('/treinamentos/categorias/{categoria}/capa', \App\Modules\Treinamento\Controllers\Categoria\CapaDeCategoriaController::class)
+Route::get('/treinamentos/categorias/{pasta:chave}/capa', \App\Modules\Treinamento\Controllers\Categoria\CapaDeCategoriaController::class)
     ->withoutMiddleware([
         \App\Http\Middleware\EncryptCookies::class,
         \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,

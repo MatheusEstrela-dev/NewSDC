@@ -16,7 +16,7 @@ use Inertia\Response;
 
 /**
  * Lista VIP do curso, fora da Area do professor: cuida dela quem abre a Gestao
- * (a rota exige treinamento.gestor.acessar). Vale para curso de qualquer tipo.
+ * (a rota exige treinamento.gestor.acessar). Vale para curso de qualquer modalidade.
  */
 class ListaVipController extends Controller
 {
@@ -35,8 +35,8 @@ class ListaVipController extends Controller
                 'id' => $treinamento->id,
                 'titulo' => $treinamento->titulo,
                 'publicado' => $treinamento->estaPublicado(),
-                'tipo' => $treinamento->tipo->value,
-                'tipo_label' => $treinamento->tipo->getLabel(),
+                'modalidade' => $treinamento->modalidade->value,
+                'modalidade_label' => $treinamento->modalidade->getLabel(),
                 'ead' => $ead,
             ],
             'lista_vip' => $this->consulta->resumo($treinamento),

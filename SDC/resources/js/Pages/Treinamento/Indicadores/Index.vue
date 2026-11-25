@@ -143,11 +143,11 @@ defineOptions({ layout: AuthenticatedLayout });
 const props = defineProps({
   filtros: {
     type: Object,
-    default: () => ({ ano: null, tipo: null, redec_id: null, municipio_id: null, curso_id: null, treinamento_id: null, situacoes: [] }),
+    default: () => ({ ano: null, modalidade: null, redec_id: null, municipio_id: null, curso_id: null, treinamento_id: null, situacoes: [] }),
   },
   opcoes: {
     type: Object,
-    default: () => ({ anos: [], redecs: [], municipios: [], cursos: [], treinamentos: [], tipos: [], situacoes: [] }),
+    default: () => ({ anos: [], redecs: [], municipios: [], cursos: [], treinamentos: [], modalidades: [], situacoes: [] }),
   },
   /** Lazy: todos os municipios de MG (estatico), pedidos quando o mapa entra na tela. */
   territorio: { type: Array, default: () => [] },

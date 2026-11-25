@@ -25,7 +25,7 @@ class TreinamentoStoreController extends Controller
 
         try {
             $treinamento = ConexaoTreinamento::transacao(function () use ($request, $acesso, &$aviso) {
-                $treinamento = $this->treinamentoService->create($request->dadosDoCurso());
+                $treinamento = $this->treinamentoService->create($request->dadosDoCurso(), (int) $request->user()->getKey());
 
                 if ($acesso !== null) {
                     $resultado = $this->acesso->definir($treinamento, $acesso['modo'], $acesso['redecs'], $acesso['cpfs'], $request->user());

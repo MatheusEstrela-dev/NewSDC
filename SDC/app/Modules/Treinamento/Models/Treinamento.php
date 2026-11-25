@@ -7,13 +7,12 @@ namespace App\Modules\Treinamento\Models;
 use App\Models\User;
 use App\Modules\Notificacoes\Contracts\Rastreavel;
 use App\Modules\Notificacoes\Support\TrilhaDeAcoes;
-use App\Modules\Treinamento\Enums\CategoriaOferta;
-use App\Modules\Treinamento\Enums\CategoriaTreinamento;
 use App\Modules\Treinamento\Enums\ModoAcesso;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Enums\SituacaoCurso;
 use App\Modules\Treinamento\Enums\StatusExibicaoCurso;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
@@ -39,8 +38,9 @@ class Treinamento extends Model implements Rastreavel
         'titulo',
         'descricao',
         'carga_horaria',
-        'categoria',
         'tipo',
+        'modalidade',
+        'pasta_id',
         'publico_alvo',
         'inscricao_aprovacao_automatica',
         'status',
@@ -68,8 +68,8 @@ class Treinamento extends Model implements Rastreavel
     ];
 
     protected $casts = [
-        'categoria' => CategoriaTreinamento::class,
         'tipo' => TipoTreinamento::class,
+        'modalidade' => ModalidadeTreinamento::class,
         'publico_alvo' => PublicoAlvo::class,
         'inscricao_aprovacao_automatica' => 'boolean',
         'status' => StatusTreinamento::class,
@@ -77,6 +77,7 @@ class Treinamento extends Model implements Rastreavel
         'situacao_alterada_em' => 'datetime',
         'municipio_id' => 'integer',
         'curso_id' => 'integer',
+        'pasta_id' => 'integer',
         'versao' => 'integer',
         'versao_origem_id' => 'integer',
         'data_inicio' => 'date',
@@ -168,6 +169,22 @@ class Treinamento extends Model implements Rastreavel
         return $this->hasMany(TreinamentoRedec::class);
     }
 
+    /** Pasta das vitrines em que a turma aparece. */
+    public function pasta(): BelongsTo
+    {
+        return $this->belongsTo(Pasta::class, 'pasta_id');
+    }
+
+    /** Turma sem pasta escolhida (comando, seeder) cai na pasta padrao do tipo e da modalidade. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $turma): void {
+            $turma->pasta_id ??= Pasta::query()
+                ->where('chave', ClassificacaoDeOferta::chavePadrao($turma->tipo, $turma->modalidade, (bool) $turma->com_tutoria))
+                ->value('id');
+        });
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -205,7 +222,7 @@ class Treinamento extends Model implements Rastreavel
 
     public function isEad(): bool
     {
-        return $this->tipo === TipoTreinamento::EAD;
+        return $this->modalidade === ModalidadeTreinamento::EAD;
     }
 
     /**
@@ -215,13 +232,7 @@ class Treinamento extends Model implements Rastreavel
      */
     public function usaControleDePresenca(): bool
     {
-        return ! $this->isEad() || $this->categoria === CategoriaTreinamento::EVENTO;
-    }
-
-    /** Categoria de oferta da turma (mosaico das vitrines); regra em ClassificacaoDeOferta. */
-    public function categoriaOferta(): CategoriaOferta
-    {
-        return ClassificacaoDeOferta::classificar($this->categoria, $this->tipo, (bool) $this->com_tutoria);
+        return ! $this->isEad() || ($this->tipo?->ehEvento() ?? false);
     }
 
     /**
@@ -232,7 +243,7 @@ class Treinamento extends Model implements Rastreavel
      */
     public function aprovaInscricaoNaHora(): bool
     {
-        return $this->categoriaOferta() === CategoriaOferta::LIVRE
+        return ClassificacaoDeOferta::ehLivre($this->tipo, $this->modalidade, (bool) $this->com_tutoria)
             || $this->modo_acesso === ModoAcesso::LISTA_VIP
             || (bool) $this->inscricao_aprovacao_automatica;
     }
@@ -306,7 +317,7 @@ class Treinamento extends Model implements Rastreavel
     /**
      * Ponto unico de quais cursos tem a avaliacao como etapa final obrigatoria:
      * sem ela a inscricao nao conclui (ConclusaoService::registrar) e, por
-     * consequencia, nao recebe certificado. Vale para todos os tipos: no EAD a
+     * consequencia, nao recebe certificado. Vale para todos os modalidades: no EAD a
      * avaliacao e a ultima etapa da trilha na sala de aula; nos eventos
      * (presencial/online/semi), que nao tem sala, ela aparece em "Minhas
      * inscricoes" (cidadao) e "Meus cursos" (servidor).
@@ -427,10 +438,9 @@ class Treinamento extends Model implements Rastreavel
         return VisibilidadeDoCurso::restringir($query, $pessoa, $publico);
     }
 
-    /** Espelho em SQL de categoriaOferta(). */
-    public function scopeDaCategoriaOferta($query, CategoriaOferta $oferta)
+    public function scopeDaPasta($query, Pasta $pasta)
     {
-        return ClassificacaoDeOferta::restringir($query, $oferta);
+        return $query->where('pasta_id', $pasta->getKey());
     }
 
     public function scopePublicado($query)
@@ -449,14 +459,14 @@ class Treinamento extends Model implements Rastreavel
 
         return $query->where(function ($q) use ($tabela) {
             // Versao e coisa de EAD: turma presencial do mesmo curso do catalogo nunca e substituida.
-            $q->where("{$tabela}.tipo", '<>', TipoTreinamento::EAD->value)
+            $q->where("{$tabela}.modalidade", '<>', ModalidadeTreinamento::EAD->value)
                 ->orWhereNull("{$tabela}.curso_id")
                 ->orWhereNotExists(function ($sub) use ($tabela) {
                     $sub->selectRaw('1')
                         ->from("{$tabela} as posterior")
                         ->whereColumn('posterior.curso_id', "{$tabela}.curso_id")
                         ->whereColumn('posterior.versao', '>', "{$tabela}.versao")
-                        ->where('posterior.tipo', TipoTreinamento::EAD->value)
+                        ->where('posterior.modalidade', ModalidadeTreinamento::EAD->value)
                         ->whereNotNull('posterior.publicado_em')
                         ->whereNull('posterior.deleted_at');
                 });

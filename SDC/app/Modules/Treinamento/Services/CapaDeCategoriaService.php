@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services;
 
-use App\Modules\Treinamento\Enums\CategoriaOferta;
+use App\Modules\Treinamento\Models\Pasta;
 use App\Modules\Treinamento\Support\OtimizadorDeImagem;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Capa (foto de fundo) das pastas de categoria da vitrine de cursos.
  *
  * Fica no disco privado do Treinamento, o mesmo da capa do curso (volume
- * persistente: sobrevive aos deploys), uma por categoria em categorias/<VALOR>/;
+ * persistente: sobrevive aos deploys), uma por pasta em categorias/<CHAVE>/;
  * a nova substitui a anterior. Nao ha coluna no banco: a capa atual e o arquivo
  * da pasta. O nome do arquivo (UUID) vai no endereco (?v=), entao a imagem de um
  * endereco nunca muda e pode ficar no cache do navegador.
@@ -27,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  * e remocao usam trava por categoria (dois envios simultaneos nao deixam orfao).
  *
  * Sem capa enviada, vale a imagem estatica opcional em
- * public/imgs/treinamento/categorias/<valor>.(webp|jpg|png); sem nenhuma, null
+ * public/imgs/treinamento/categorias/<chave>.(webp|jpg|png); sem nenhuma, null
  * (a pasta usa o gradiente com o icone da categoria).
  */
 class CapaDeCategoriaService
@@ -44,23 +45,23 @@ class CapaDeCategoriaService
 
     public function __construct(private readonly ArquivoCursoService $arquivos) {}
 
-    public function trocar(CategoriaOferta $categoria, UploadedFile $imagem): void
+    public function trocar(Pasta $pasta, UploadedFile $imagem): void
     {
-        $this->comTrava($categoria, function () use ($categoria, $imagem): void {
-            $anteriores = $this->disco()->files($this->pasta($categoria));
+        $this->comTrava($pasta->chave, function () use ($pasta, $imagem): void {
+            $anteriores = $this->disco()->files($this->diretorio($pasta->chave));
             $nova = OtimizadorDeImagem::paraCapa(
                 $imagem,
-                fn (UploadedFile $otimizada) => $this->arquivos->guardar($otimizada, $this->pasta($categoria))['arquivo_path'],
+                fn (UploadedFile $otimizada) => $this->arquivos->guardar($otimizada, $this->diretorio($pasta->chave))['arquivo_path'],
             );
 
             $this->disco()->delete(array_values(array_diff($anteriores, [$nova])));
         });
     }
 
-    public function remover(CategoriaOferta $categoria): void
+    public function remover(Pasta $pasta): void
     {
-        $this->comTrava($categoria, function () use ($categoria): void {
-            $this->disco()->delete($this->disco()->files($this->pasta($categoria)));
+        $this->comTrava($pasta->chave, function () use ($pasta): void {
+            $this->disco()->delete($this->disco()->files($this->diretorio($pasta->chave)));
         });
     }
 
@@ -68,9 +69,9 @@ class CapaDeCategoriaService
      * Imagem da pasta. Sem capa, 404 sem corpo (e imagem: nao ha pagina de erro
      * para montar), com cache curto para nao bater no disco a cada pedido.
      */
-    public function responder(CategoriaOferta $categoria): Response
+    public function responder(Pasta $pasta): Response
     {
-        $atual = $this->enviadas()[$categoria->value] ?? null;
+        $atual = $this->enviadas()[$pasta->chave] ?? null;
 
         if ($atual === null || ! $this->disco()->exists($atual['path'])) {
             return response('', 404, ['Cache-Control' => 'public, max-age=300']);
@@ -85,19 +86,20 @@ class CapaDeCategoriaService
     /**
      * Foto de cada pasta, resolvida de uma vez (uma leitura de cache por tela).
      *
-     * @return array<string, array{imagem: ?string, propria: bool}> por valor da categoria
+     * @param  Collection<int, Pasta>  $pastas
+     * @return array<string, array{imagem: ?string, propria: bool}> por chave da pasta
      */
-    public function todas(): array
+    public function todas(Collection $pastas): array
     {
         $enviadas = $this->enviadas();
         $resultado = [];
 
-        foreach (CategoriaOferta::cases() as $categoria) {
-            $atual = $enviadas[$categoria->value] ?? null;
-            $resultado[$categoria->value] = [
+        foreach ($pastas as $pasta) {
+            $atual = $enviadas[$pasta->chave] ?? null;
+            $resultado[$pasta->chave] = [
                 'imagem' => $atual !== null
-                    ? route('treinamentos.categorias.capa', ['categoria' => $categoria->value, 'v' => $atual['versao']])
-                    : $this->estatica($categoria),
+                    ? route('treinamentos.categorias.capa', ['pasta' => $pasta->chave, 'v' => $atual['versao']])
+                    : $this->estatica($pasta->chave),
                 // So a enviada pela tela conta como propria: a estatica nao se remove pela tela.
                 'propria' => $atual !== null,
             ];
@@ -106,15 +108,15 @@ class CapaDeCategoriaService
         return $resultado;
     }
 
-    /** @return array<string, array{path: string, versao: string}> capas enviadas, por valor da categoria */
+    /** @return array<string, array{path: string, versao: string}> capas enviadas, por chave da pasta */
     private function enviadas(): array
     {
         return Cache::remember(self::CHAVE, self::CACHE_TTL, function (): array {
             $mapa = [];
-            foreach (CategoriaOferta::cases() as $categoria) {
-                $path = $this->maisRecente($categoria);
+            foreach (Pasta::query()->pluck('chave') as $chave) {
+                $path = $this->maisRecente($chave);
                 if ($path !== null) {
-                    $mapa[$categoria->value] = ['path' => $path, 'versao' => pathinfo($path, PATHINFO_FILENAME)];
+                    $mapa[$chave] = ['path' => $path, 'versao' => pathinfo($path, PATHINFO_FILENAME)];
                 }
             }
 
@@ -123,9 +125,9 @@ class CapaDeCategoriaService
     }
 
     /** O arquivo da pasta; se sobrou mais de um (falha no meio de uma troca), o mais recente. */
-    private function maisRecente(CategoriaOferta $categoria): ?string
+    private function maisRecente(string $chave): ?string
     {
-        $arquivos = $this->disco()->files($this->pasta($categoria));
+        $arquivos = $this->disco()->files($this->diretorio($chave));
 
         if (count($arquivos) <= 1) {
             return $arquivos[0] ?? null;
@@ -136,10 +138,10 @@ class CapaDeCategoriaService
         return $arquivos[0];
     }
 
-    private function estatica(CategoriaOferta $categoria): ?string
+    private function estatica(string $chave): ?string
     {
         foreach (self::EXTENSOES_ESTATICAS as $extensao) {
-            $relativo = self::PASTA_ESTATICA.'/'.strtolower($categoria->value).'.'.$extensao;
+            $relativo = self::PASTA_ESTATICA.'/'.strtolower($chave).'.'.$extensao;
             if (is_file(public_path($relativo))) {
                 return asset($relativo);
             }
@@ -148,15 +150,15 @@ class CapaDeCategoriaService
         return null;
     }
 
-    private function comTrava(CategoriaOferta $categoria, callable $operacao): void
+    private function comTrava(string $chave, callable $operacao): void
     {
-        Cache::lock(self::CHAVE.':trava:'.$categoria->value, 30)->block(10, $operacao);
+        Cache::lock(self::CHAVE.':trava:'.$chave, 30)->block(10, $operacao);
         Cache::forget(self::CHAVE);
     }
 
-    private function pasta(CategoriaOferta $categoria): string
+    private function diretorio(string $chave): string
     {
-        return self::PASTA.'/'.$categoria->value;
+        return self::PASTA.'/'.$chave;
     }
 
     private function disco(): Filesystem

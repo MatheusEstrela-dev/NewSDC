@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services;
 
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Treinamento;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
@@ -48,11 +48,11 @@ class GeradorImagemDivulgacaoService
         $manager = new ImageManager(new Driver());
         $image = $manager->decodePath(public_path(self::TEMPLATE_PATH));
 
-        // Categoria (substitui o "DEFESA CIVIL" de exemplo). Comeca em
+        // Tipo (substitui o "DEFESA CIVIL" de exemplo). Comeca em
         // y=100, nao 78: precisa de folga da label "TIPO DO EVENTO" acima.
         $this->apagarZona($image, 20, 100, 700, 220);
         $image->text(
-            $treinamento->categoria->getLabel(),
+            $treinamento->tipo->getLabel(),
             32,
             230,
             $this->fonte(bold: true, tamanho: 62, cor: self::COR_LARANJA)
@@ -79,7 +79,7 @@ class GeradorImagemDivulgacaoService
         }
 
         // Local (ou modalidade, se online)
-        $textoLocal = $treinamento->tipo === TipoTreinamento::ONLINE
+        $textoLocal = $treinamento->modalidade === ModalidadeTreinamento::ONLINE
             ? 'Online'
             : ($treinamento->local ?? 'A definir');
 

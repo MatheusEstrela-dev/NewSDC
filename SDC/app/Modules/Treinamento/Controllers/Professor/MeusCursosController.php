@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers\Professor;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Treinamento\Enums\CategoriaOferta;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\CertificadoInstrutorService;
+use App\Modules\Treinamento\Services\PastaService;
 use App\Modules\Treinamento\Services\ProfessorService;
-use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,20 +18,21 @@ class MeusCursosController extends Controller
     public function __construct(
         private readonly ProfessorService $professores,
         private readonly CertificadoInstrutorService $certificadosInstrutor,
+        private readonly PastaService $pastas,
     ) {}
 
     public function __invoke(Request $request): Response
     {
         $usuario = $request->user();
         $designados = array_flip($this->professores->idsDesignados($usuario));
-        $categoria = CategoriaOferta::daRequisicao($request->query('categoria'));
+        $pasta = $this->pastas->daRequisicao($request->query('categoria'));
 
         // A contagem das pastas vale para todos os cursos que a pessoa ve aqui;
-        // na raiz (sem categoria) so as pastas aparecem, dentro de uma pasta so os cursos dela.
+        // na raiz (sem pasta) so as pastas aparecem, dentro de uma pasta so os cursos dela.
         $todos = $this->professores->cursosDe($usuario);
 
         $cursos = $todos
-            ->filter(fn (Treinamento $t) => $categoria !== null && $t->categoriaOferta() === $categoria)
+            ->filter(fn (Treinamento $t) => $pasta !== null && $t->pasta_id === $pasta->id)
             ->loadCount('inscricoesAprovadas')
             ->map(fn (Treinamento $t) => [
                 'id' => $t->id,
@@ -42,7 +42,8 @@ class MeusCursosController extends Controller
                 'instrutor' => $t->instrutor,
                 'capa_url' => $t->capaUrl(),
                 'publico_alvo_label' => $t->publico_alvo?->getLabel(),
-                'categoria_oferta' => $t->categoriaOferta()->value,
+                'tipo_label' => $t->tipo?->getLabel(),
+                'eh_evento' => $t->tipo?->ehEvento() ?? false,
                 'status' => $t->status->value,
                 'status_label' => $t->status->getLabel(),
                 'publicado' => $t->estaPublicado(),
@@ -51,7 +52,7 @@ class MeusCursosController extends Controller
                 'alunos' => (int) $t->inscricoes_aprovadas_count,
                 // Presencial, semipresencial, online e evento nao tem Area do Gestor propria: o card abre o detalhe e os inscritos.
                 'eh_ead' => $t->isEad(),
-                'tipo_label' => $t->tipo->getLabel(),
+                'modalidade_label' => $t->modalidade->getLabel(),
                 'data_inicio' => $t->data_inicio?->toDateString(),
                 'data_fim' => $t->data_fim?->toDateString(),
                 'local' => $t->local,
@@ -68,7 +69,7 @@ class MeusCursosController extends Controller
 
         return Inertia::render('Treinamento/Professor/MeusCursos', [
             'cursos' => $cursos,
-            'categorias' => CategoriaOferta::mosaico(ClassificacaoDeOferta::totaisDe($todos), $categoria),
+            'categorias' => $this->pastas->mosaico($this->pastas->totaisDe($todos), $pasta),
             // Abrir curso e so de quem ja cria treinamento (admin); o backend recusa os demais.
             'pode_abrir' => (bool) $request->user()->can('treinamento.cursos.create'),
             // Trocar a foto das pastas de categoria e de quem administra cursos.

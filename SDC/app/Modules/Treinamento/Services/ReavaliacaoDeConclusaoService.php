@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Services;
 
 use App\Modules\Treinamento\DTOs\EstadoTrilha;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Jobs\EmitirCertificadoDaInscricaoJob;
 use App\Modules\Treinamento\Models\Inscricao;
 use Throwable;
@@ -94,7 +94,7 @@ class ReavaliacaoDeConclusaoService
         Inscricao::query()
             ->aprovadas()
             ->whereNull('concluido_em')
-            ->whereHas('treinamento', fn ($q) => $q->where('tipo', TipoTreinamento::EAD->value)
+            ->whereHas('treinamento', fn ($q) => $q->where('modalidade', ModalidadeTreinamento::EAD->value)
                 ->publicado()->ativo())
             ->when($treinamentoId !== null, fn ($q) => $q->porTreinamento($treinamentoId))
             ->with('treinamento')
@@ -126,7 +126,7 @@ class ReavaliacaoDeConclusaoService
             ->aprovadas()
             ->whereNotNull('concluido_em')
             ->whereDoesntHave('certificado')
-            ->whereHas('treinamento', fn ($q) => $q->where('tipo', TipoTreinamento::EAD->value))
+            ->whereHas('treinamento', fn ($q) => $q->where('modalidade', ModalidadeTreinamento::EAD->value))
             ->when($treinamentoId !== null, fn ($q) => $q->porTreinamento($treinamentoId))
             ->chunkById(self::LOTE, function ($lote) use (&$enfileiradas) {
                 foreach ($lote as $inscricao) {

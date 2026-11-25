@@ -16,11 +16,11 @@ const props = defineProps({
   podeTrocarCapa: { type: Boolean, default: false },
 });
 
-const ehEad = computed(() => props.treinamento.tipo === 'EAD');
+const ehEad = computed(() => props.treinamento.modalidade === 'EAD');
 
 const selo = computed(() => {
-  const partes = [props.treinamento.tipo_label];
-  if (props.treinamento.categoria === 'EVENTO') partes.push('Evento');
+  const partes = [props.treinamento.modalidade_label];
+  if (props.treinamento.eh_evento) partes.push('Evento');
   partes.push(props.treinamento.esta_publicado ? 'Publicado' : 'Não publicado');
 
   return partes.filter(Boolean).join(' · ');
@@ -85,7 +85,7 @@ const lugar = computed(() => props.treinamento.municipio_nome
             <span class="truncate">{{ lugar }}</span>
           </span>
           <span class="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
-            {{ treinamento.carga_horaria }}h · {{ treinamento.categoria_label }}
+            {{ treinamento.carga_horaria }}h · {{ treinamento.tipo_label }}
           </span>
         </div>
       </div>

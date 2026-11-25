@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Modules\Notificacoes\Enums\AcaoTrilha;
 use App\Modules\Notificacoes\Services\RegistroDeAcao;
 use App\Modules\Treinamento\Enums\StatusFrequencia;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Frequencia;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Modulo;
@@ -103,7 +103,7 @@ class PresencaService
         $inscricao->loadMissing('treinamento.modulos');
 
         $treinamento = $inscricao->treinamento;
-        $podeAutoconfirmar = $treinamento->tipo === TipoTreinamento::ONLINE || $treinamento->presenca_autoconfirmavel;
+        $podeAutoconfirmar = $treinamento->modalidade === ModalidadeTreinamento::ONLINE || $treinamento->presenca_autoconfirmavel;
 
         if (!$podeAutoconfirmar) {
             throw new \DomainException('Este treinamento exige confirmacao de presenca pelo staff (QR Code ou manual).');

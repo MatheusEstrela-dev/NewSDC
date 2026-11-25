@@ -10,7 +10,7 @@ use App\Modules\Notificacoes\Services\RegistroDeAcao;
 use App\Modules\Shared\BaseService;
 use App\Modules\Treinamento\Enums\Sexo;
 use App\Modules\Treinamento\Enums\StatusInscricao;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Mail\InscricaoConfirmadaMail;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
@@ -271,7 +271,7 @@ class InscricaoService extends BaseService
         // RF03: QR Code por e-mail so faz sentido para presencial - online
         // confirma presenca direto na tela (ver PresencaService::autoconfirmar()).
         $inscricao->loadMissing(['treinamento', 'inscrito']);
-        if ($inscricao->treinamento->tipo === TipoTreinamento::PRESENCIAL && $inscricao->inscrito?->email) {
+        if ($inscricao->treinamento->modalidade === ModalidadeTreinamento::PRESENCIAL && $inscricao->inscrito?->email) {
             Mail::to($inscricao->inscrito->email)->queue(new InscricaoConfirmadaMail($inscricao));
         }
     }

@@ -40,8 +40,8 @@ class TreinamentoDivulgacaoImagemController extends Controller
         $hash = hash('sha256', json_encode([
             $treinamento->titulo,
             $treinamento->descricao,
-            $treinamento->categoria?->value,
             $treinamento->tipo?->value,
+            $treinamento->modalidade?->value,
             $treinamento->local,
             $treinamento->data_inicio?->toDateString(),
             $treinamento->hora_inicio,

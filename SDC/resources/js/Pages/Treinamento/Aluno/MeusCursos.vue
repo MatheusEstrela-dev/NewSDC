@@ -101,7 +101,7 @@ function inscrever(perfil) {
           :notas="notas_avaliacao"
           :relevancias="notas_relevancia"
           :titulo="pendente.titulo"
-          :subtitulo="`${pendente.tipo_label} · Você cumpriu os requisitos. Avalie o curso para concluí-lo e receber o certificado.`"
+          :subtitulo="`${pendente.modalidade_label} · Você cumpriu os requisitos. Avalie o curso para concluí-lo e receber o certificado.`"
         />
       </div>
     </SecaoRecolhivel>

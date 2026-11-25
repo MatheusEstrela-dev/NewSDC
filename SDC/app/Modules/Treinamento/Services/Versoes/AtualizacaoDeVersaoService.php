@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Services\Versoes;
 
 use App\Modules\Treinamento\Enums\StatusProgresso;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
@@ -93,7 +93,7 @@ class AtualizacaoDeVersaoService
             ->where('inscrito_id', $inscrito->getKey())
             ->whereIn('treinamento_id', Treinamento::query()
                 ->where('curso_id', $vigente->curso_id)
-                ->where('tipo', TipoTreinamento::EAD->value)
+                ->where('modalidade', ModalidadeTreinamento::EAD->value)
                 ->select('id'))
             ->get();
     }

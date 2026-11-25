@@ -8,7 +8,7 @@ import Button from '@/Components/Atoms/Button/Button.vue';
 import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 
 /*
- * Card de curso no estilo catalogo: capa, selo de situacao, categoria,
+ * Card de curso no estilo catalogo: capa, selo de situacao, tipo,
  * titulo, descricao e carga horaria. Sem `capaUrl`, a capa e gerada (degrade +
  * icone pelo tema do titulo) ate o curso ganhar imagem propria.
  */
@@ -62,11 +62,11 @@ const concluido = computed(() => props.modo === 'inscrito' && props.curso.aprova
   && (props.curso.concluido ?? Math.round(props.curso.percentual) >= 100));
 const avaliacaoPendente = computed(() => props.modo === 'inscrito' && props.curso.avaliacao_pendente === true);
 
-// O card tambem mostra presencial/semipresencial/evento: a modalidade vem do
-// backend (eh_ead/tipo_label) em vez do "EAD" fixo.
+// O card tambem mostra presencial/semipresencial: a modalidade vem do
+// backend (eh_ead/modalidade_label) em vez do "EAD" fixo; a natureza e o tipo da capacitacao.
 const temSala = computed(() => props.curso.eh_ead !== false);
-const modalidade = computed(() => (props.curso.eh_ead === false ? (props.curso.tipo_label || 'Presencial') : 'EAD'));
-const natureza = computed(() => (props.curso.categoria_oferta === 'EVENTO' ? 'Evento' : 'Capacitação'));
+const modalidade = computed(() => (props.curso.eh_ead === false ? (props.curso.modalidade_label || 'Presencial') : 'EAD'));
+const natureza = computed(() => (props.curso.tipo_label || 'Capacitação'));
 
 const selo = computed(() => {
   if (concluido.value) return { texto: 'Concluído', classe: 'bg-emerald-500 text-white' };

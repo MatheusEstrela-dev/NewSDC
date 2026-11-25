@@ -12,7 +12,11 @@ use App\Modules\Treinamento\Models\Cidadao;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Services\CertificadoService;
 use App\Modules\Treinamento\Services\ConclusaoService;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
+use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
+use App\Modules\Treinamento\Support\TraducaoDeTreinamentos;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Seeder;
@@ -237,11 +241,11 @@ final class CapacitacoesDemoSeeder extends Seeder
 
         return [
             'cursos' => count($ids),
-            'cursos_por_tipo' => $por('treinamento.treinamentos', 'tipo', 'id'),
+            'cursos_por_modalidade' => $por('treinamento.treinamentos', 'modalidade', 'id'),
             'cursos_por_status' => $por('treinamento.treinamentos', 'status', 'id'),
             'cursos_por_situacao' => $por('treinamento.treinamentos', 'situacao', 'id'),
             'cursos_por_publico' => $por('treinamento.treinamentos', 'publico_alvo', 'id'),
-            'cursos_por_categoria' => $por('treinamento.treinamentos', 'categoria', 'id'),
+            'cursos_por_tipo' => $por('treinamento.treinamentos', 'tipo', 'id'),
             'cursos_publicados' => $cursos()->whereNotNull('link_publico_slug')->whereNotNull('publicado_em')->count(),
             'turmas' => $db->table('treinamento.turmas')->whereIn('treinamento_id', $ids)->whereNull('deleted_at')->count(),
             'cronograma_por_tipo' => $por('treinamento.curso_cronogramas', 'tipo'),
@@ -419,6 +423,14 @@ final class CapacitacoesDemoSeeder extends Seeder
     }
 
     // ─── Apoio ──────────────────────────────────────────────────────────────
+
+    /** Pasta que a turma teria sem escolha (o insert direto nao passa pelo model). */
+    private function pastaPadrao(TipoTreinamento $tipo, string $modalidade): int
+    {
+        $chave = ClassificacaoDeOferta::chavePadrao($tipo, ModalidadeTreinamento::from($modalidade), false);
+
+        return (int) $this->t('pastas')->where('chave', $chave)->value('id');
+    }
 
     private function t(string $tabela): Builder
     {
@@ -728,11 +740,13 @@ final class CapacitacoesDemoSeeder extends Seeder
         $finalizado = $concluido ? self::dia($c['fin'] ?? -30, '17:00') : null;
         $sit = $c['sit'];
 
+        $tipo = $c['cat'] === 'EVENTO' ? TraducaoDeTreinamentos::tipoDoEvento($titulo) : TipoTreinamento::CURSO;
+
         $cursoId = $this->t('treinamentos')->insertGetId([
-            'titulo' => $titulo, 'descricao' => $c['desc'], 'carga_horaria' => $c['ch'], 'tipo' => $c['tipo'], 'status' => $c['status'], 'instrutor' => $c['instrutor'] ?? null,
+            'titulo' => $titulo, 'descricao' => $c['desc'], 'carga_horaria' => $c['ch'], 'modalidade' => $c['tipo'], 'status' => $c['status'], 'instrutor' => $c['instrutor'] ?? null,
             'local' => $c['local'] ?? null, 'data_inicio' => $ini === null ? null : self::dia($ini)->toDateString(), 'data_fim' => $fim === null ? null : self::dia($fim)->toDateString(),
             'numero_vagas' => $vagas, 'percentual_frequencia_minimo' => $c['freq'] ?? 75, 'created_by' => $this->gestor, 'created_at' => $criado, 'updated_at' => self::dia(-1),
-            'categoria' => $c['cat'], 'link_publico_slug' => $c['publicado'] ? 'demo-'.Str::slug($c['titulo']).'-'.substr(md5($c['titulo']), 0, 6) : null, 'publicado_em' => $publicadoEm,
+            'tipo' => $tipo->value, 'pasta_id' => $this->pastaPadrao($tipo, $c['tipo']), 'link_publico_slug' => $c['publicado'] ? 'demo-'.Str::slug($c['titulo']).'-'.substr(md5($c['titulo']), 0, 6) : null, 'publicado_em' => $publicadoEm,
             'presenca_liberada' => $c['liberada'] ?? false, 'presenca_liberada_em' => ($c['liberada'] ?? false) ? self::dia(-3, '08:00') : null, 'presenca_liberada_por' => ($c['liberada'] ?? false) ? $this->prof[0] : null,
             'finalizado_em' => $finalizado, 'hora_inicio' => $c['hora'] ?? null, 'presenca_autoconfirmavel' => $c['autoconf'] ?? false, 'publico_alvo' => $c['pub'],
             'inscricao_aprovacao_automatica' => $c['auto'], 'situacao' => $sit, 'situacao_alterada_em' => $sit === 'ATIVO' ? null : self::dia(-6, '11:00'), 'situacao_alterada_por' => $sit === 'ATIVO' ? null : $this->gestor,

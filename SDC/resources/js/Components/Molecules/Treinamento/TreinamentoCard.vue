@@ -75,11 +75,11 @@ const vagasText = computed(() => {
     <!-- Informações principais -->
     <div class="space-y-2 mb-4">
       <div class="flex items-center gap-2 flex-wrap">
-        <Badge :color="treinamento.tipo_color || 'blue'">
-          {{ treinamento.tipo_label || treinamento.tipo }}
+        <Badge :color="treinamento.modalidade_color || 'blue'">
+          {{ treinamento.modalidade_label || treinamento.modalidade }}
         </Badge>
-        <Badge v-if="treinamento.categoria_label" color="gray">
-          {{ treinamento.categoria_label }}
+        <Badge v-if="treinamento.tipo_label" color="gray">
+          {{ treinamento.tipo_label }}
         </Badge>
         <SeloAcessoCurso :modo="treinamento.modo_acesso" />
         <Text size="sm" color="muted">

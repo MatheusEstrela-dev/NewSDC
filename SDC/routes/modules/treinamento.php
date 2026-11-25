@@ -2,7 +2,7 @@
 
 use App\Modules\Treinamento\Controllers\Admin\CertificadoCancelarController;
 use App\Modules\Treinamento\Controllers\CapaController;
-use App\Modules\Treinamento\Controllers\Catalogo\CatalogoStoreController;
+use App\Modules\Treinamento\Controllers\PastaStoreController;
 use App\Modules\Treinamento\Controllers\Admin\CertificadoIndexController;
 use App\Modules\Treinamento\Controllers\Admin\CertificadoReemitirController;
 use App\Modules\Treinamento\Controllers\Admin\InscricaoAprovarController;
@@ -64,22 +64,21 @@ Route::prefix('treinamentos')->name('treinamentos.')->group(function () {
         ->name('capa');
     // Capa das pastas de categoria da vitrine: so quem administra cursos troca.
     // A imagem em si e servida pela rota publica treinamentos.categorias.capa (web.php).
-    Route::post('/categorias/{categoria}/capa', CapaDeCategoriaStoreController::class)
+    Route::post('/categorias/{pasta:chave}/capa', CapaDeCategoriaStoreController::class)
         ->middleware('can:treinamento.cursos.edit')
         ->name('categorias.capa.store');
-    Route::delete('/categorias/{categoria}/capa', CapaDeCategoriaDestroyController::class)
+    Route::delete('/categorias/{pasta:chave}/capa', CapaDeCategoriaDestroyController::class)
         ->middleware('can:treinamento.cursos.edit')
         ->name('categorias.capa.destroy');
 
     require __DIR__ . '/treinamento-aluno.php';
     require __DIR__ . '/treinamento-professor.php';
 
-    // Cadastro rapido de curso do catalogo, usado pelo formulario de criar/editar
-    // curso (a tela do catalogo e a edicao foram removidas). Antes do /{id}, como
-    // as demais rotas de nome fixo.
-    Route::middleware('can:treinamento.cursos.edit')->prefix('catalogo')->name('catalogo.')->group(function () {
-        Route::post('/', CatalogoStoreController::class)->name('store');
-    });
+    // Cadastro rapido de pasta, usado pelo formulario da capacitacao. Antes do
+    // /{id}, como as demais rotas de nome fixo.
+    Route::post('/pastas', PastaStoreController::class)
+        ->middleware('can:treinamento.cursos.edit')
+        ->name('pastas.store');
 
     // Liberacao de CPF bloqueado pela regra das 3 inscricoes no mesmo curso.
     Route::post('/inscricoes/liberacoes', LiberacaoInscricaoStoreController::class)

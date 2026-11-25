@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Treinamento\Enums\CategoriaOferta;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Resources\PortalTreinamentoListResource;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
 use App\Modules\Treinamento\Services\InscricaoService;
-use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
+use App\Modules\Treinamento\Services\PastaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -20,17 +19,18 @@ use Inertia\Response;
 class CatalogoController extends Controller
 {
     public function __construct(
-        private readonly InscricaoService $inscricaoService
+        private readonly InscricaoService $inscricaoService,
+        private readonly PastaService $pastas,
     ) {
     }
 
     public function index(Request $request): Response
     {
-        // ?categoria= e a categoria de oferta (mosaico); valor invalido e ignorado.
-        $categoria = CategoriaOferta::daRequisicao($request->query('categoria'));
+        // ?categoria= e a chave da pasta (mosaico); valor invalido e ignorado.
+        $pasta = $this->pastas->daRequisicao($request->query('categoria'));
         $filters = array_filter([
             'search' => $request->query('search'),
-            'categoria' => $categoria?->value,
+            'categoria' => $pasta?->chave,
         ], fn ($valor) => $valor !== null && $valor !== '');
 
         $cidadao = Auth::guard('cidadao')->user();
@@ -42,16 +42,16 @@ class CatalogoController extends Controller
             $query->buscarTexto((string) $filters['search'], ['titulo']);
         }
 
-        // As pastas contam o catalogo (com a busca), antes do filtro de categoria.
-        $totais = ClassificacaoDeOferta::totais($query);
+        // As pastas contam o catalogo (com a busca), antes do filtro de pasta.
+        $totais = $this->pastas->totais($query);
 
-        if ($categoria !== null) {
-            $query->daCategoriaOferta($categoria);
+        if ($pasta !== null) {
+            $query->daPasta($pasta);
         }
 
         // Raiz sem busca: so as pastas, sem listar cursos. Raiz com busca: lista
-        // plana de todas as categorias. Dentro da pasta: cursos paginados dela.
-        $soPastas = $categoria === null && empty($filters['search']);
+        // plana de todas as pastas. Dentro da pasta: cursos paginados dela.
+        $soPastas = $pasta === null && empty($filters['search']);
 
         $treinamentos = $soPastas
             ? ['data' => [], 'meta' => null]
@@ -62,7 +62,7 @@ class CatalogoController extends Controller
         return Inertia::render('Treinamento/Portal/Catalogo', [
             'treinamentos' => $treinamentos,
             'filters' => $filters,
-            'categorias' => CategoriaOferta::mosaico($totais, $categoria),
+            'categorias' => $this->pastas->mosaico($totais, $pasta),
         ]);
     }
 

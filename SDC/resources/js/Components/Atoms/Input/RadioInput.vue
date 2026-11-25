@@ -12,15 +12,15 @@
       :checked="modelValue === value"
       :disabled="disabled"
       :required="required"
-      class="w-4 h-4 text-emerald-600 bg-slate-900/50 border-slate-600 focus:ring-emerald-500 focus:ring-2 focus:ring-offset-0 dark:focus:ring-offset-slate-900"
+      class="w-4 h-4 text-emerald-600 bg-white border-slate-300 dark:bg-slate-900/50 dark:border-slate-600 dark:checked:bg-emerald-600 dark:checked:border-transparent focus:ring-emerald-500 focus:ring-2 focus:ring-offset-0 dark:focus:ring-offset-slate-900"
       @change="$emit('update:modelValue', value)"
     />
     <span
       :class="[
         'text-sm transition-colors',
         modelValue === value
-          ? 'text-slate-200 font-medium'
-          : 'text-slate-400 group-hover:text-slate-300'
+          ? 'text-slate-900 font-medium dark:text-slate-200'
+          : 'text-slate-600 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-slate-300'
       ]"
     >
       {{ label }}

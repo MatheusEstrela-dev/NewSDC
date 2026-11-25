@@ -7,16 +7,16 @@ namespace App\Modules\Treinamento\Controllers\Aluno;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Treinamento\DTOs\EstadoTrilha;
-use App\Modules\Treinamento\Enums\CategoriaOferta;
 use App\Modules\Treinamento\Enums\NotaAvaliacaoCurso;
 use App\Modules\Treinamento\Enums\NotaRelevanciaCurso;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Enums\SituacaoAvaliacaoCurso;
 use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Certificado;
 use App\Modules\Treinamento\Models\Inscricao;
+use App\Modules\Treinamento\Models\Pasta;
 use App\Modules\Treinamento\Models\ProgressoItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
@@ -24,8 +24,8 @@ use App\Modules\Treinamento\Resources\CertificadoDoAlunoResource;
 use App\Modules\Treinamento\Services\ConclusaoService;
 use App\Modules\Treinamento\Services\CredencialQrService;
 use App\Modules\Treinamento\Services\InscricaoService;
+use App\Modules\Treinamento\Services\PastaService;
 use App\Modules\Treinamento\Services\TrilhaService;
-use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use App\Modules\Treinamento\Support\NovasVersoesDoAluno;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +41,7 @@ class MeusCursosController extends Controller
         private readonly InscricaoService $inscricaoService,
         private readonly CredencialQrService $credenciais,
         private readonly ConclusaoService $conclusao,
+        private readonly PastaService $pastasDeCurso,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -55,13 +56,13 @@ class MeusCursosController extends Controller
             ->get();
 
         // Na raiz so as pastas (contagens); dentro de uma pasta so os cursos dela.
-        $categoria = CategoriaOferta::daRequisicao($request->query('categoria'));
+        $pasta = $this->pastasDeCurso->daRequisicao($request->query('categoria'));
         $disponiveis = $this->disponiveis($usuario, $inscricoes);
-        $daCategoria = fn (Treinamento $t) => $categoria !== null && $t->categoriaOferta() === $categoria;
+        $daPasta = fn (Treinamento $t) => $pasta !== null && $t->pasta_id === $pasta->id;
 
         return Inertia::render('Treinamento/Aluno/MeusCursos', [
-            'continuar' => $categoria === null ? $this->continuar($inscricoes, $usuario) : [],
-            'meus_cursos' => $this->cursos($inscricoes->filter(fn (Inscricao $i) => $daCategoria($i->treinamento))->values(), $usuario),
+            'continuar' => $pasta === null ? $this->continuar($inscricoes, $usuario) : [],
+            'meus_cursos' => $this->cursos($inscricoes->filter(fn (Inscricao $i) => $daPasta($i->treinamento))->values(), $usuario),
             'avaliacoes_pendentes' => $this->avaliacoesPendentes($userId),
             'notas_avaliacao' => NotaAvaliacaoCurso::toSelectArray(),
             'notas_relevancia' => NotaRelevanciaCurso::toSelectArray(),
@@ -70,11 +71,11 @@ class MeusCursosController extends Controller
             'sexo_padrao' => $this->inscricaoService->sexoDaUltimaInscricao($request->user())?->value,
             'data_nascimento_padrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($request->user()),
             'disponiveis' => $disponiveis
-                ->filter($daCategoria)
+                ->filter($daPasta)
                 ->map(fn (Treinamento $t) => $this->disponivel($t))
                 ->values()
                 ->all(),
-            'categorias' => $this->pastas($inscricoes, $disponiveis, $categoria),
+            'categorias' => $this->pastas($inscricoes, $disponiveis, $pasta),
         ]);
     }
 
@@ -114,44 +115,44 @@ class MeusCursosController extends Controller
     }
 
     /**
-     * Pastas de categoria: cursos do aluno (inscricoes) + disponiveis para
+     * Pastas: cursos do aluno (inscricoes) + disponiveis para
      * inscricao. Os disponiveis nunca repetem um curso ja inscrito.
      *
      * @param  Collection<int, Inscricao>  $inscricoes
      * @param  Collection<int, Treinamento>  $disponiveis
      * @return list<array<string, mixed>>
      */
-    private function pastas(Collection $inscricoes, Collection $disponiveis, ?CategoriaOferta $ativa): array
+    private function pastas(Collection $inscricoes, Collection $disponiveis, ?Pasta $ativa): array
     {
-        $totais = ClassificacaoDeOferta::totaisDe($inscricoes->pluck('treinamento')->merge($disponiveis));
+        $totais = $this->pastasDeCurso->totaisDe($inscricoes->pluck('treinamento')->merge($disponiveis));
         // "Em andamento" e so inscricao aprovada e nao concluida: pendente aparece a parte
         // ("aguardando aprovacao") e reprovada/cancelada nao entram no resumo (o card mostra o status).
         $aprovadas = $inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA);
-        $concluidos = $this->contarPorCategoria($aprovadas->filter(fn (Inscricao $i) => $i->estaConcluida()));
-        $andamento = $this->contarPorCategoria($aprovadas->reject(fn (Inscricao $i) => $i->estaConcluida()));
-        $aguardando = $this->contarPorCategoria($inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::PENDENTE));
-        $abertos = ClassificacaoDeOferta::totaisDe($disponiveis);
+        $concluidos = $this->contarPorPasta($aprovadas->filter(fn (Inscricao $i) => $i->estaConcluida()));
+        $andamento = $this->contarPorPasta($aprovadas->reject(fn (Inscricao $i) => $i->estaConcluida()));
+        $aguardando = $this->contarPorPasta($inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::PENDENTE));
+        $abertos = $this->pastasDeCurso->totaisDe($disponiveis);
 
         return array_map(function (array $item) use ($andamento, $aguardando, $concluidos, $abertos) {
-            $valor = $item['valor'];
+            $id = $item['id'];
             $item['resumo'] = $item['em_breve'] ? null : $this->resumoDaPasta(
-                $andamento[$valor] ?? 0,
-                $aguardando[$valor] ?? 0,
-                $concluidos[$valor] ?? 0,
-                $abertos[$valor] ?? 0,
+                $andamento[$id] ?? 0,
+                $aguardando[$id] ?? 0,
+                $concluidos[$id] ?? 0,
+                $abertos[$id] ?? 0,
             );
 
             return $item;
-        }, CategoriaOferta::mosaico($totais, $ativa));
+        }, $this->pastasDeCurso->mosaico($totais, $ativa));
     }
 
     /**
      * @param  Collection<int, Inscricao>  $inscricoes
-     * @return array<string, int>
+     * @return array<int, int> pasta_id => total
      */
-    private function contarPorCategoria(Collection $inscricoes): array
+    private function contarPorPasta(Collection $inscricoes): array
     {
-        return ClassificacaoDeOferta::totaisDe($inscricoes->pluck('treinamento'));
+        return $this->pastasDeCurso->totaisDe($inscricoes->pluck('treinamento'));
     }
 
     /** "2 em andamento · 1 aguardando aprovação · 1 concluído · 3 disponíveis", sem as partes zeradas; null se tudo zero. */
@@ -184,7 +185,7 @@ class MeusCursosController extends Controller
         $rotulos = VersoesDoCurso::rotulos($inscricoes->pluck('treinamento'));
         $ead = $inscricoes->filter(fn (Inscricao $i) => $i->treinamento->isEad());
         $novas = NovasVersoesDoAluno::para($ead, $usuario);
-        // Trilha das inscricoes EAD aprovadas em lote (sem N+1 por curso); os demais tipos nao tem sala.
+        // Trilha das inscricoes EAD aprovadas em lote (sem N+1 por curso); as demais modalidades nao tem sala.
         $estados = $this->trilha->estadosDeInscricoes($ead->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA));
 
         return $inscricoes->map(fn (Inscricao $i) => $this->curso($i, $estados[$i->id] ?? null) + [
@@ -196,7 +197,7 @@ class MeusCursosController extends Controller
     }
 
     /**
-     * Certificados do proprio servidor, de qualquer tipo de curso (o dos
+     * Certificados do proprio servidor, de qualquer modalidade de curso (o dos
      * eventos sai ao avaliar aqui mesmo), dos mais recentes aos mais antigos.
      *
      * @return Collection<int, Certificado>
@@ -224,7 +225,7 @@ class MeusCursosController extends Controller
             ->aprovadas()
             ->whereNull('concluido_em')
             ->whereDoesntHave('avaliacao')
-            ->whereHas('treinamento', fn ($q) => $q->where('tipo', '!=', TipoTreinamento::EAD->value)
+            ->whereHas('treinamento', fn ($q) => $q->where('modalidade', '!=', ModalidadeTreinamento::EAD->value)
                 ->where('status', StatusTreinamento::CONCLUIDO->value))
             ->with('treinamento')
             ->orderByDesc('data_inscricao')
@@ -234,7 +235,7 @@ class MeusCursosController extends Controller
                 'inscricao_id' => $i->id,
                 'treinamento_id' => $i->treinamento_id,
                 'titulo' => $i->treinamento->titulo,
-                'tipo_label' => $i->treinamento->tipo->getLabel(),
+                'modalidade_label' => $i->treinamento->modalidade->getLabel(),
                 'carga_horaria' => $i->treinamento->carga_horaria,
                 'url_avaliar' => route('treinamentos.aluno.avaliacao', $i->treinamento_id),
             ])
@@ -269,8 +270,9 @@ class MeusCursosController extends Controller
             'concluido' => $inscricao->estaConcluida(),
             'avaliacao_pendente' => $avaliacao === SituacaoAvaliacaoCurso::LIBERADA && ! $inscricao->estaConcluida(),
             'eh_ead' => $ead,
-            'tipo_label' => $inscricao->treinamento->tipo->getLabel(),
-            'categoria_oferta' => $inscricao->treinamento->categoriaOferta()->value,
+            'modalidade_label' => $inscricao->treinamento->modalidade->getLabel(),
+            'tipo_label' => $inscricao->treinamento->tipo?->getLabel(),
+            'eh_evento' => $inscricao->treinamento->tipo?->ehEvento() ?? false,
             'detalhe_url' => $ead ? null : route('treinamentos.show', $inscricao->treinamento_id),
             'sala_url' => $ead && $aprovada && $situacao->permiteAcessoDoAluno() ? route('treinamentos.aluno.sala', $inscricao->treinamento_id) : null,
             'situacao' => $situacao->value,
@@ -281,7 +283,7 @@ class MeusCursosController extends Controller
     }
 
     /**
-     * Cursos de qualquer tipo abertos a inscricao em que o usuario ainda nao
+     * Cursos de qualquer modalidade abertos a inscricao em que o usuario ainda nao
      * esta inscrito nem leciona. A versao vigente de um curso que a pessoa ja
      * concluiu numa versao anterior nao entra: ali ela usa "Atualizar".
      *
@@ -324,8 +326,9 @@ class MeusCursosController extends Controller
             'instrutor' => $t->instrutor,
             'capa_url' => $t->capaUrl(),
             'eh_ead' => $t->isEad(),
-            'tipo_label' => $t->tipo->getLabel(),
-            'categoria_oferta' => $t->categoriaOferta()->value,
+            'modalidade_label' => $t->modalidade->getLabel(),
+            'tipo_label' => $t->tipo?->getLabel(),
+            'eh_evento' => $t->tipo?->ehEvento() ?? false,
             'situacao' => $t->situacaoEfetiva()->value,
             'situacao_label' => $t->situacaoEfetiva()->getLabel(),
             'situacao_variant' => $t->situacaoEfetiva()->getVariant(),

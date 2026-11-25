@@ -6,6 +6,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use Carbon\Carbon;
 
@@ -20,40 +21,45 @@ class TreinamentosMockSeeder extends Seeder
         $treinamentos = [
             [
                 'titulo' => 'Capacitação em Proteção e Defesa Civil 2026',
+                'tipo' => TipoTreinamento::CURSO->value,
                 'descricao' => 'Curso de nivelamento para novos agentes de Defesa Civil.',
-                'tipo' => TipoTreinamento::ONLINE->value,
+                'modalidade' => ModalidadeTreinamento::ONLINE->value,
                 'status' => StatusTreinamento::EM_ANDAMENTO->value,
                 'instrutor' => 'Ten. Cel. Almeida',
                 'local' => 'Plataforma EAD CEDEC',
             ],
             [
                 'titulo' => 'Simulado de Abandono de Área de Risco',
+                'tipo' => TipoTreinamento::SIMULADO->value,
                 'descricao' => 'Simulado prático envolvendo comunidades ribeirinhas.',
-                'tipo' => TipoTreinamento::PRESENCIAL->value,
+                'modalidade' => ModalidadeTreinamento::PRESENCIAL->value,
                 'status' => StatusTreinamento::PLANEJADO->value,
                 'instrutor' => 'Maj. Carvalho',
                 'local' => 'Governador Valadares, Bairro X',
             ],
             [
                 'titulo' => 'Workshop: Operação Chuvas 2025/2026',
+                'tipo' => TipoTreinamento::WORKSHOP->value,
                 'descricao' => 'Treinamento sobre protocolos de resposta rápida para a Defesa Civil Estadual.',
-                'tipo' => TipoTreinamento::PRESENCIAL->value,
+                'modalidade' => ModalidadeTreinamento::PRESENCIAL->value,
                 'status' => StatusTreinamento::CONCLUIDO->value,
                 'instrutor' => 'Cap. Souza',
                 'local' => 'Auditório CEDEC-MG',
             ],
             [
                 'titulo' => 'Treinamento SDC Nível 2',
+                'tipo' => TipoTreinamento::TREINAMENTO->value,
                 'descricao' => 'Treinamento avançado no uso do Sistema Integrado de Defesa Civil.',
-                'tipo' => TipoTreinamento::ONLINE->value,
+                'modalidade' => ModalidadeTreinamento::ONLINE->value,
                 'status' => StatusTreinamento::PLANEJADO->value,
                 'instrutor' => 'Sgt. Lima',
                 'local' => 'Online',
             ],
             [
                 'titulo' => 'Exercício Simulado de Mesa',
+                'tipo' => TipoTreinamento::SIMULADO->value,
                 'descricao' => 'Exercício para tomada de decisão em cenários de desastre químico.',
-                'tipo' => TipoTreinamento::ONLINE->value,
+                'modalidade' => ModalidadeTreinamento::ONLINE->value,
                 'status' => StatusTreinamento::CANCELADO->value,
                 'instrutor' => 'Ten. Marques',
                 'local' => 'Online via Teams',
@@ -68,6 +74,7 @@ class TreinamentosMockSeeder extends Seeder
                 'titulo' => $data['titulo'],
                 'descricao' => $data['descricao'],
                 'carga_horaria' => rand(10, 40),
+                'modalidade' => $data['modalidade'],
                 'tipo' => $data['tipo'],
                 'status' => $data['status'],
                 'instrutor' => $data['instrutor'],

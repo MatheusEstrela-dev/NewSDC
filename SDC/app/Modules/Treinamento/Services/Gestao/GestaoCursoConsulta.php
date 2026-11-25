@@ -85,8 +85,8 @@ class GestaoCursoConsulta
         return [
             'id' => (int) $curso->id,
             'titulo' => (string) $curso->titulo,
-            'tipo' => $curso->tipo->value,
-            'tipo_label' => $curso->tipo->getLabel(),
+            'modalidade' => $curso->modalidade->value,
+            'modalidade_label' => $curso->modalidade->getLabel(),
             'status' => $curso->status->value,
             'status_label' => $curso->status->getLabel(),
             'status_exibicao' => $exibicao->value,

@@ -7,7 +7,7 @@ namespace App\Modules\Treinamento\Services;
 use App\Modules\Decretacoes\Services\RedecService;
 use App\Modules\Treinamento\DTOs\IndicadoresFiltroDTO;
 use App\Modules\Treinamento\Enums\SituacaoParticipacao;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\AvaliacaoCurso;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\RegrasDaParticipacao as Regras;
@@ -59,14 +59,14 @@ class IndicadoresService
     public function fatos(IndicadoresFiltroDTO $filtro): Collection
     {
         $colunas = [
-            't.id', 't.titulo', 't.tipo', 't.curso_id', 'c.nome', 't.versao', 't.municipio_id',
+            't.id', 't.titulo', 't.modalidade', 't.curso_id', 'c.nome', 't.versao', 't.municipio_id',
             't.data_inicio', 't.data_fim', Regras::PRAZO, Regras::MUNICIPIO, Regras::SITUACAO,
             Regras::FAIXA_ETARIA, 'i.sexo',
         ];
 
         return $this->baseParticipacoes($filtro)
             ->select([
-                't.id', 't.titulo', 't.tipo', 't.curso_id', 'c.nome as curso', 't.versao',
+                't.id', 't.titulo', 't.modalidade', 't.curso_id', 'c.nome as curso', 't.versao',
                 't.municipio_id as municipio_turma_id', 't.data_inicio', 't.data_fim',
                 Regras::PRAZO, Regras::MUNICIPIO, Regras::SITUACAO, Regras::FAIXA_ETARIA, 'i.sexo',
             ])
@@ -80,7 +80,7 @@ class IndicadoresService
                 'titulo' => (string) $l->titulo,
                 'curso_id' => self::inteiroOuNulo($l->curso_id),
                 'curso' => $l->curso,
-                'versao' => self::versao($l->tipo, $l->versao),
+                'versao' => self::versao($l->modalidade, $l->versao),
                 'municipio_turma_id' => self::inteiroOuNulo($l->municipio_turma_id),
                 'municipio_id' => self::inteiroOuNulo($l->municipio_id),
                 'data_inicio' => self::data($l->data_inicio),
@@ -136,17 +136,17 @@ class IndicadoresService
     {
         return $this->baseParticipacoes($filtro->soConcluidos())
             ->join((new AvaliacaoCurso)->getTable() . ' as av', 'av.inscricao_id', '=', 'i.id')
-            ->select(['t.id', 't.titulo', 't.tipo', 't.versao', 't.curso_id', 'c.nome as curso', 'av.nota', 'av.nota_relevancia'])
+            ->select(['t.id', 't.titulo', 't.modalidade', 't.versao', 't.curso_id', 'c.nome as curso', 'av.nota', 'av.nota_relevancia'])
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw("COUNT(*) FILTER (WHERE NULLIF(BTRIM(av.comentario), '') IS NOT NULL) AS comentarios")
-            ->groupBy(['t.id', 't.titulo', 't.tipo', 't.versao', 't.curso_id', 'c.nome', 'av.nota', 'av.nota_relevancia'])
+            ->groupBy(['t.id', 't.titulo', 't.modalidade', 't.versao', 't.curso_id', 'c.nome', 'av.nota', 'av.nota_relevancia'])
             ->get()
             ->map(fn ($l) => [
                 'treinamento_id' => (int) $l->id,
                 'titulo' => (string) $l->titulo,
                 'curso_id' => self::inteiroOuNulo($l->curso_id),
                 'curso' => $l->curso,
-                'versao' => self::versao($l->tipo, $l->versao),
+                'versao' => self::versao($l->modalidade, $l->versao),
                 'nota' => (int) $l->nota,
                 'nota_relevancia' => self::inteiroOuNulo($l->nota_relevancia),
                 'total' => (int) $l->total,
@@ -164,7 +164,7 @@ class IndicadoresService
     public function sugestoes(IndicadoresFiltroDTO $filtro, int $limite, int $pagina = 1): array
     {
         return $this->baseComentarios($filtro)
-            ->select(['av.id', 'av.comentario', 'av.created_at', 't.titulo', 't.tipo', 't.versao', 'c.nome as curso'])
+            ->select(['av.id', 'av.comentario', 'av.created_at', 't.titulo', 't.modalidade', 't.versao', 'c.nome as curso'])
             ->orderByDesc('av.created_at')
             ->orderByDesc('av.id')
             ->offset(max(0, $pagina - 1) * $limite)
@@ -176,7 +176,7 @@ class IndicadoresService
                 'data' => self::data($l->created_at),
                 'titulo' => (string) $l->titulo,
                 'curso' => $l->curso,
-                'versao' => self::versao($l->tipo, $l->versao),
+                'versao' => self::versao($l->modalidade, $l->versao),
             ])
             ->all();
     }
@@ -262,9 +262,9 @@ class IndicadoresService
             'municipios' => $municipios,
             'cursos' => $cursos,
             'treinamentos' => $treinamentos,
-            'tipos' => array_map(
-                fn (TipoTreinamento $t) => ['value' => $t->value, 'label' => $t->getLabel()],
-                TipoTreinamento::escolhiveis()
+            'modalidades' => array_map(
+                fn (ModalidadeTreinamento $t) => ['value' => $t->value, 'label' => $t->getLabel()],
+                ModalidadeTreinamento::escolhiveis()
             ),
             'situacoes' => SituacaoParticipacao::toSelectArray(),
         ];
@@ -300,8 +300,8 @@ class IndicadoresService
         if ($filtro->treinamentoId !== null) {
             $consulta->where('t.id', $filtro->treinamentoId);
         }
-        if ($filtro->tipo !== null) {
-            $consulta->where('t.tipo', $filtro->tipo);
+        if ($filtro->modalidade !== null) {
+            $consulta->where('t.modalidade', $filtro->modalidade);
         }
         if ($filtro->filtraSituacao()) {
             $consulta->whereIn(Regras::SITUACAO, $filtro->situacoes);
@@ -376,10 +376,10 @@ class IndicadoresService
         return $valor !== null ? (int) $valor : null;
     }
 
-    /** Rotulo da versao ("v2.0"), so no EAD: e o unico tipo com trilha versionada. */
-    private static function versao(mixed $tipo, mixed $versao): ?string
+    /** Rotulo da versao ("v2.0"), so no EAD: e a unica modalidade com trilha versionada. */
+    private static function versao(mixed $modalidade, mixed $versao): ?string
     {
-        return $tipo === TipoTreinamento::EAD->value && $versao !== null ? "v{$versao}.0" : null;
+        return $modalidade === ModalidadeTreinamento::EAD->value && $versao !== null ? "v{$versao}.0" : null;
     }
 
     private static function data(mixed $valor): ?string
