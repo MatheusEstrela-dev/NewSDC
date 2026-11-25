@@ -76,6 +76,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // Por que nao pode se inscrever (professor do curso, outro publico, fora da lista VIP); null quando pode.
+  motivo_sem_inscricao: {
+    type: String,
+    default: null,
+  },
   // So para quem baixa certificados: { pode_emitir, nome_sugerido, emitidos[] }.
   certificados_instrutor: {
     type: Object,
@@ -83,7 +88,7 @@ const props = defineProps({
   },
 });
 
-useCursosAoVivo(['treinamento', 'minhaInscricao', 'pode_se_inscrever', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
+useCursosAoVivo(['treinamento', 'minhaInscricao', 'pode_se_inscrever', 'motivo_sem_inscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
 
 const { can } = usePermissions();
 const { show: toast } = useToast();
@@ -403,7 +408,7 @@ function copiarLinkPublico() {
             <Button v-else-if="podeInscreverServidor" variant="primary" @click="modalInscricao = true">
               Inscrever-se
             </Button>
-            <Text v-else-if="!destinadoAoUsuario" size="sm" color="muted">Este treinamento é destinado a outro público.</Text>
+            <Text v-else-if="motivo_sem_inscricao" size="sm" color="muted">{{ motivo_sem_inscricao }}</Text>
             <Text v-else size="sm" color="muted">Este treinamento não está recebendo inscrições no momento.</Text>
           </SectionCard>
 
@@ -518,7 +523,7 @@ function copiarLinkPublico() {
                   Inscrever-se
                 </Button>
                 <Text v-else size="sm" color="muted">
-                  {{ destinadoAoUsuario ? 'Este treinamento não está recebendo inscrições no momento.' : 'Destinado a outro público.' }}
+                  {{ motivo_sem_inscricao ?? 'Este treinamento não está recebendo inscrições no momento.' }}
                 </Text>
                 <div v-if="can('treinamento.inscricoes.view') || can('treinamento.certificados.view')" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <Button

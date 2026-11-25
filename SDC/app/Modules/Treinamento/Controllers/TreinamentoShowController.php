@@ -52,10 +52,12 @@ class TreinamentoShowController extends Controller
             ->first();
 
         $atalho = $this->atalhoDeVersao->para($treinamento, $user);
+        $motivoSemInscricao = $this->motivoSemInscricao($treinamento, $user);
 
         return Inertia::render('Treinamento/TreinamentoShow', [
             'treinamento' => (new TreinamentoResource($treinamento))->resolve(),
-            'pode_se_inscrever' => $this->podeSeInscrever($treinamento, $user),
+            'pode_se_inscrever' => $motivoSemInscricao === null,
+            'motivo_sem_inscricao' => $motivoSemInscricao,
             'sexoPadrao' => $this->inscricaoService->sexoDaUltimaInscricao($user)?->value,
             'dataNascimentoPadrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($user),
             'professores' => $treinamento->isEad() ? $this->professorService->listar($treinamento) : [],
@@ -75,12 +77,18 @@ class TreinamentoShowController extends Controller
         ]);
     }
 
-    /** Mesma regra da inscricao (InscricaoService): o botao nunca promete o que o envio recusa. */
-    private function podeSeInscrever(Treinamento $treinamento, User $user): bool
+    /**
+     * Por que o usuario nao pode se inscrever; null quando pode. Mesma regra da
+     * inscricao (InscricaoService): o botao nunca promete o que o envio recusa.
+     */
+    private function motivoSemInscricao(Treinamento $treinamento, User $user): ?string
     {
-        return VisibilidadeDoCurso::podeVer($treinamento, $user, PublicoAlvo::de($user))
-            && VisibilidadeDoCurso::listaPermiteInscricao($treinamento, $user)
-            && ! $this->professorService->leciona((int) $user->getKey(), $treinamento);
+        return match (true) {
+            $this->professorService->leciona((int) $user->getKey(), $treinamento) => 'Professor do curso não pode se inscrever como aluno.',
+            ! VisibilidadeDoCurso::podeVer($treinamento, $user, PublicoAlvo::de($user)) => 'Este treinamento é destinado a outro público.',
+            ! VisibilidadeDoCurso::listaPermiteInscricao($treinamento, $user) => 'Só quem está na lista VIP deste curso pode se inscrever.',
+            default => null,
+        };
     }
 
     /**
