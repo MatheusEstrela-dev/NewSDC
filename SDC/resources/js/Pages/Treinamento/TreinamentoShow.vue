@@ -138,12 +138,23 @@ const formatDate = (dateValue) => {
 };
 
 // Sem toast de sucesso: o resultado (sucesso ou recusa) vem no aviso do servidor.
+// Uma acao por vez: o segundo clique espera a resposta da primeira.
+const acaoEmCurso = ref(null);
+const acaoOcupada = (url) => acaoEmCurso.value === url;
+
 function postAction(url, data = {}) {
+  if (acaoEmCurso.value !== null) return;
+
+  acaoEmCurso.value = url;
   router.post(route(url, props.treinamento.id), data, {
     preserveScroll: true,
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível concluir a ação.', 'error'),
+    onFinish: () => { acaoEmCurso.value = null; },
   });
 }
+
+// O servidor so libera presenca de treinamento em andamento: o botao explica em vez de recusar depois.
+const podeLiberarPresenca = computed(() => props.treinamento.status === 'EM_ANDAMENTO');
 
 const modalInscricao = ref(false);
 const inscreverSe = (perfil) => {
@@ -164,11 +175,11 @@ const bloquearPresenca = () => postAction('treinamentos.bloquear-presenca');
 const transicionar = (status) => postAction('treinamentos.status', { status });
 
 const confirmarFinalizar = () => pedirConfirmacao({
-  title: 'Finalizar treinamento',
-  message: `Finalizar "${props.treinamento.titulo}"?`,
-  description: 'O treinamento passa a Concluído e deixa de receber inscrições e presenças.',
+  title: 'Concluir treinamento',
+  message: `Concluir "${props.treinamento.titulo}"?`,
+  description: 'O treinamento passa a Concluído: deixa de receber inscrições e presenças, e os certificados de instrutor podem ser emitidos.',
   variant: 'warning',
-  confirmText: 'Finalizar',
+  confirmText: 'Concluir',
   cancelText: 'Voltar',
 }, () => transicionar('CONCLUIDO'));
 
@@ -187,6 +198,9 @@ const ehEad = computed(() => props.treinamento.modalidade === 'EAD');
 const publicoCidadao = computed(() => props.treinamento.publico_alvo === 'CIDADAOS');
 
 const podeTransicionarPara = (status) => (props.treinamento.status_transicoes || []).includes(status);
+// Mesma regra da rota (transicao.status.curso): cancelar pede cursos.cancelar; as demais, cursos.edit.
+const podeMudarStatusPara = (status) => podeTransicionarPara(status)
+  && can(status === 'CANCELADO' ? 'treinamento.cursos.cancelar' : 'treinamento.cursos.edit');
 
 // Certificados de instrutor: professor designado (EAD) ou nome do instrutor (presencial).
 const nomeInstrutor = ref(props.certificados_instrutor?.nome_sugerido ?? '');
@@ -299,21 +313,13 @@ function copiarLinkPublico() {
         </Link>
       </div>
 
-      <!-- Ações de fluxo (admin) -->
-      <div class="mb-6 flex flex-wrap items-center gap-2">
-        <template v-if="can('treinamento.cursos.configurar') && !treinamento.esta_publicado">
-          <Link v-if="ehEad" :href="route('treinamentos.professor.conteudo', treinamento.id)">
-            <Button variant="secondary" size="sm">Publicar pelo conteúdo do curso</Button>
-          </Link>
-          <Button v-else variant="secondary" size="sm" @click="publicar">
-            Publicar no Portal
-          </Button>
-        </template>
-        <Button v-if="treinamento.usa_controle_presenca && can('treinamento.presencas.registrar') && !treinamento.presenca_liberada" variant="secondary" size="sm" @click="liberarPresenca">
-          Liberar Presença (check-in)
-        </Button>
-        <Button v-if="treinamento.usa_controle_presenca && can('treinamento.presencas.registrar') && treinamento.presenca_liberada" variant="secondary" size="sm" @click="bloquearPresenca">
-          Bloquear Presença
+      <!-- Publicacao (as demais acoes ficam no resumo da turma) -->
+      <div v-if="can('treinamento.cursos.configurar') && !treinamento.esta_publicado" class="mb-6 flex flex-wrap items-center gap-2">
+        <Link v-if="ehEad" :href="route('treinamentos.professor.conteudo', treinamento.id)">
+          <Button variant="secondary" size="sm">Publicar pelo conteúdo do curso</Button>
+        </Link>
+        <Button v-else variant="secondary" size="sm" :loading="acaoOcupada('treinamentos.publicar')" @click="publicar">
+          Publicar no Portal
         </Button>
       </div>
 
@@ -519,24 +525,38 @@ function copiarLinkPublico() {
           </SectionCard>
         </div>
 
-        <!-- Lateral: resumo da turma -->
-        <aside class="min-w-0">
+        <!-- Lateral: resumo da turma. No celular sobe para cima na aba Detalhes, com as acoes a mao. -->
+        <aside class="min-w-0" :class="tabs.activeTab.value === 'detalhes' ? 'order-first lg:order-none' : ''">
           <div class="lg:sticky lg:top-4">
             <CursoResumoTurma :treinamento="treinamento">
               <template #acao>
                 <div class="space-y-3">
                   <Button
-                    v-if="can('treinamento.cursos.configurar') && podeTransicionarPara('EM_ANDAMENTO')"
+                    v-if="podeMudarStatusPara('EM_ANDAMENTO')"
                     variant="success"
                     full-width
+                    class="min-h-[44px] lg:min-h-0"
+                    :loading="acaoOcupada('treinamentos.status')"
                     @click="transicionar('EM_ANDAMENTO')"
                   >
                     Iniciar Treinamento
+                  </Button>
+                  <!-- Concluir libera os certificados de instrutor (curso concluido). -->
+                  <Button
+                    v-if="podeMudarStatusPara('CONCLUIDO')"
+                    variant="success"
+                    full-width
+                    class="min-h-[44px] lg:min-h-0"
+                    :loading="acaoOcupada('treinamentos.status')"
+                    @click="confirmarFinalizar"
+                  >
+                    Concluir treinamento
                   </Button>
                   <Button
                     v-if="can('treinamento.inscricoes.view')"
                     variant="primary"
                     full-width
+                    class="min-h-[44px] lg:min-h-0"
                     :href="route('treinamentos.inscricoes.index', treinamento.id)"
                     :icon="ChevronRightIcon"
                     icon-position="right"
@@ -553,6 +573,35 @@ function copiarLinkPublico() {
                   <Text v-else size="sm" color="muted">
                     {{ motivo_sem_inscricao ?? 'Este treinamento não está recebendo inscrições no momento.' }}
                   </Text>
+
+                  <!-- Check-in (presencial e evento): so com o treinamento em andamento -->
+                  <template v-if="treinamento.usa_controle_presenca && can('treinamento.presencas.registrar')">
+                    <Button
+                      v-if="treinamento.presenca_liberada"
+                      variant="secondary"
+                      full-width
+                      class="min-h-[44px] lg:min-h-0"
+                      :loading="acaoOcupada('treinamentos.bloquear-presenca')"
+                      @click="bloquearPresenca"
+                    >
+                      Bloquear presença
+                    </Button>
+                    <template v-else>
+                      <Button
+                        variant="secondary"
+                        full-width
+                        class="min-h-[44px] lg:min-h-0"
+                        :disabled="!podeLiberarPresenca"
+                        :loading="acaoOcupada('treinamentos.liberar-presenca')"
+                        @click="liberarPresenca"
+                      >
+                        Liberar presença (check-in)
+                      </Button>
+                      <Text v-if="!podeLiberarPresenca" size="xs" color="muted">
+                        Disponível depois de iniciar o treinamento.
+                      </Text>
+                    </template>
+                  </template>
                 </div>
               </template>
             </CursoResumoTurma>
