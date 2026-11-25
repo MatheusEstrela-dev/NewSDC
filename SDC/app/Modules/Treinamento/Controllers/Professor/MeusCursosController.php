@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\CertificadoInstrutorService;
 use App\Modules\Treinamento\Services\PastaService;
 use App\Modules\Treinamento\Services\ProfessorService;
+use App\Modules\Treinamento\Support\VersoesDoCurso;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,9 +32,13 @@ class MeusCursosController extends Controller
         // na raiz (sem pasta) so as pastas aparecem, dentro de uma pasta so os cursos dela.
         $todos = $this->professores->cursosDe($usuario);
 
-        $cursos = $todos
+        $daPasta = $todos
             ->filter(fn (Treinamento $t) => $pasta !== null && $t->pasta_id === $pasta->id)
-            ->loadCount('inscricoesAprovadas')
+            ->loadCount('inscricoesAprovadas');
+        // Mesmo selo de acesso e rotulo de versao do card do aluno (CursoEadCard le os dois).
+        $rotulos = VersoesDoCurso::rotulos($daPasta);
+
+        $cursos = $daPasta
             ->map(fn (Treinamento $t) => [
                 'id' => $t->id,
                 'titulo' => $t->titulo,
@@ -49,6 +54,8 @@ class MeusCursosController extends Controller
                 'publicado' => $t->estaPublicado(),
                 'situacao' => $t->situacaoEfetiva()->value,
                 'situacao_label' => $t->situacaoEfetiva()->getLabel(),
+                'modo_acesso' => $t->modo_acesso->value,
+                'versao_rotulo' => $rotulos[$t->id] ?? null,
                 'alunos' => (int) $t->inscricoes_aprovadas_count,
                 // Presencial, semipresencial, online e evento nao tem Area do Gestor propria: o card abre o detalhe e os inscritos.
                 'eh_ead' => $t->isEad(),
