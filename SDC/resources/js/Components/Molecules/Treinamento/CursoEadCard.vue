@@ -5,6 +5,8 @@ import {
   ClockIcon, ExclamationTriangleIcon, UserGroupIcon,
 } from '@heroicons/vue/24/outline';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import { situacaoDoCurso } from '@/Support/situacaoDoCurso';
+import { semAcento } from '@/Support/texto';
 import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 
 /*
@@ -42,8 +44,6 @@ const TEMAS = [
   { termos: ['plantao', 'turno', 'servico'], icone: ClockIcon },
 ];
 
-const semAcento = (texto) => String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 const capaClasse = computed(() => CAPAS[Math.abs(Number(props.curso.id) || 0) % CAPAS.length]);
 
 const icone = computed(() => {
@@ -56,11 +56,10 @@ const novaVersao = computed(() => (props.modo === 'inscrito' ? props.curso.nova_
 
 const capa = computed(() => props.capaUrl ?? props.curso.capa_url ?? null);
 
-// Concluido vem do backend (a avaliacao do curso e a etapa final: 100% da
-// trilha sem avaliar nao e concluido); o percentual fica de reserva.
-const concluido = computed(() => props.modo === 'inscrito' && props.curso.aprovada
-  && (props.curso.concluido ?? Math.round(props.curso.percentual) >= 100));
-const avaliacaoPendente = computed(() => props.modo === 'inscrito' && props.curso.avaliacao_pendente === true);
+// O selo e o filtro das listas usam a mesma regra (Support/situacaoDoCurso).
+const situacao = computed(() => situacaoDoCurso(props.curso, props.modo));
+const concluido = computed(() => situacao.value.chave === 'concluido');
+const avaliacaoPendente = computed(() => situacao.value.chave === 'avaliacao');
 
 // O card tambem mostra presencial/semipresencial: a modalidade vem do
 // backend (eh_ead/modalidade_label) em vez do "EAD" fixo; a natureza e o tipo da capacitacao.
@@ -68,25 +67,7 @@ const temSala = computed(() => props.curso.eh_ead !== false);
 const modalidade = computed(() => (props.curso.eh_ead === false ? (props.curso.modalidade_label || 'Presencial') : 'EAD'));
 const natureza = computed(() => (props.curso.tipo_label || 'Capacitação'));
 
-const selo = computed(() => {
-  if (concluido.value) return { texto: 'Concluído', classe: 'bg-emerald-500 text-white' };
-  if (avaliacaoPendente.value) return { texto: 'Avaliação pendente', classe: 'bg-amber-400 text-slate-900' };
-  if (props.curso.situacao === 'PAUSADO') return { texto: 'Pausado', classe: 'bg-amber-400 text-slate-900' };
-  if (props.curso.situacao === 'DESATIVADO') return { texto: 'Encerrado', classe: 'bg-slate-500 text-white' };
-  if (props.modo === 'professor') {
-    // Presencial/evento nao tem rascunho de conteudo: o selo e o status da turma.
-    if (props.curso.eh_ead === false) {
-      return { texto: props.curso.status_label || 'Planejado', classe: 'bg-sky-500 text-white' };
-    }
-    return props.curso.publicado
-      ? { texto: 'Publicado', classe: 'bg-emerald-500 text-white' }
-      : { texto: 'Rascunho', classe: 'bg-slate-500 text-white' };
-  }
-  if (props.modo === 'disponivel') return { texto: 'Inscrições abertas', classe: 'bg-emerald-500 text-white' };
-  if (!props.curso.aprovada) return { texto: props.curso.status_label || 'Pendente', classe: 'bg-amber-400 text-slate-900' };
-  if (!temSala.value) return { texto: 'Inscrito', classe: 'bg-sky-500 text-white' };
-  return { texto: 'Em andamento', classe: 'bg-sky-500 text-white' };
-});
+const selo = computed(() => situacao.value);
 </script>
 
 <template>
