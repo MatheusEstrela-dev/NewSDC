@@ -49,7 +49,7 @@ const props = defineProps({
   },
   filterOptions: {
     type: Object,
-    default: () => ({ tipos: [], status: [], categorias: [] }),
+    default: () => ({ tipos: [], modalidades: [], status: [] }),
   },
   canCreate: {
     type: Boolean,
@@ -79,7 +79,7 @@ const viewMode = ref('table');
 const localFilters = ref({ ...props.filters });
 
 // Card de estatistica como filtro rapido: recebe o status ('' = Total, limpa o status)
-// e preserva os demais filtros ativos (search, tipo).
+// e preserva os demais filtros ativos (search, modalidade).
 const handleStatFilter = (status) => {
   const merged = { ...localFilters.value, status: status || undefined };
   localFilters.value = merged;
@@ -196,6 +196,7 @@ function handleExportCsv(params) {
           <tr>
             <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Título</th>
             <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Tipo</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Modalidade</th>
             <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Status</th>
             <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Instrutor</th>
             <th class="px-4 py-3 text-left text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Período</th>
@@ -208,9 +209,10 @@ function handleExportCsv(params) {
               <div class="text-sm font-medium text-slate-900 dark:text-white">{{ treinamento.titulo }}</div>
               <div class="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs">{{ treinamento.descricao }}</div>
             </td>
+            <td class="px-4 py-3 text-sm text-slate-700 dark:text-slate-300">{{ treinamento.tipo_label || '—' }}</td>
             <td class="px-4 py-3">
               <span class="inline-flex px-2 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-                {{ treinamento.tipo_label || treinamento.tipo }}
+                {{ treinamento.modalidade_label || treinamento.modalidade }}
               </span>
             </td>
             <td class="px-4 py-3">
@@ -237,7 +239,7 @@ function handleExportCsv(params) {
             </td>
           </tr>
           <tr v-if="!treinamentos || treinamentos.length === 0">
-            <td colspan="6" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+            <td colspan="7" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
               Nenhum treinamento encontrado
             </td>
           </tr>

@@ -72,10 +72,10 @@ const props = defineProps({
     type: Number,
     default: null,
   },
-  // Publico do usuario logado (SERVIDORES ou CIDADAOS; cargo citizen = CIDADAOS).
-  publico_do_usuario: {
-    type: String,
-    default: null,
+  // Regra do servidor: publico, modo de acesso, lista VIP e professor do curso.
+  pode_se_inscrever: {
+    type: Boolean,
+    default: false,
   },
   // So para quem baixa certificados: { pode_emitir, nome_sugerido, emitidos[] }.
   certificados_instrutor: {
@@ -84,7 +84,7 @@ const props = defineProps({
   },
 });
 
-useCursosAoVivo(['treinamento', 'minhaInscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
+useCursosAoVivo(['treinamento', 'minhaInscricao', 'pode_se_inscrever', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
 
 const { can } = usePermissions();
 const { show: toast } = useToast();
@@ -97,12 +97,10 @@ const tabConfig = computed(() => [
   { id: 'inscricao', label: 'Inscrições', icon: UsersIcon },
 ]);
 
-// Quem ve o curso se inscreve se o publico bate ou se e lista VIP; EAD ainda nao publicado nao aceita inscricao.
-const destinadoAoUsuario = computed(() => props.treinamento.publico_alvo === props.publico_do_usuario
-  || props.treinamento.modo_acesso === 'LISTA_VIP');
-const podeInscreverServidor = computed(() => destinadoAoUsuario.value
+// EAD ainda nao publicado nao aceita inscricao.
+const podeInscreverServidor = computed(() => props.pode_se_inscrever
   && props.treinamento.pode_receber_inscricao
-  && (props.treinamento.tipo !== 'EAD' || props.treinamento.esta_publicado));
+  && (props.treinamento.modalidade !== 'EAD' || props.treinamento.esta_publicado));
 
 const formatDate = (dateValue) => {
   if (!dateValue) return null;
@@ -160,7 +158,7 @@ const confirmarCancelar = () => pedirConfirmacao({
 }, () => transicionar('CANCELADO'));
 
 // O EAD publica pelo conteúdo do curso (item, prova e notas da versão são conferidos lá).
-const ehEad = computed(() => props.treinamento.tipo === 'EAD');
+const ehEad = computed(() => props.treinamento.modalidade === 'EAD');
 // Link e selo do Portal do Cidadão só fazem sentido em curso de cidadãos (o de servidores não tem página pública).
 const publicoCidadao = computed(() => props.treinamento.publico_alvo === 'CIDADAOS');
 
@@ -286,11 +284,11 @@ function copiarLinkPublico() {
           v-if="can('treinamento.gestor.acessar')"
           variant="primary"
           size="sm"
-          :href="route(treinamento.tipo === 'EAD' ? 'treinamentos.professor.gestao' : 'treinamentos.gestor.show', treinamento.id)"
+          :href="route(treinamento.modalidade === 'EAD' ? 'treinamentos.professor.gestao' : 'treinamentos.gestor.show', treinamento.id)"
         >
           Gestão do curso
         </Button>
-        <template v-if="treinamento.tipo === 'EAD' && can('treinamento.cursos.configurar')">
+        <template v-if="treinamento.modalidade === 'EAD' && can('treinamento.cursos.configurar')">
           <CursoSelos :publicado="treinamento.esta_publicado" :situacao="treinamento.situacao" :situacao-label="treinamento.situacao_label" />
           <AcoesCicloCurso :curso="treinamento" />
         </template>
@@ -403,7 +401,7 @@ function copiarLinkPublico() {
                 {{ minhaInscricao.status_label }}
               </Badge>
               <Button
-                v-if="treinamento.usa_controle_presenca && minhaInscricao.status === 'APROVADA' && (treinamento.tipo === 'ONLINE' || treinamento.presenca_autoconfirmavel) && treinamento.presenca_liberada"
+                v-if="treinamento.usa_controle_presenca && minhaInscricao.status === 'APROVADA' && (treinamento.modalidade === 'ONLINE' || treinamento.presenca_autoconfirmavel) && treinamento.presenca_liberada"
                 variant="success"
                 size="sm"
                 @click="confirmarPresenca"
@@ -411,7 +409,7 @@ function copiarLinkPublico() {
                 Confirmar minha presença
               </Button>
               <Link
-                v-if="treinamento.tipo === 'EAD' && minhaInscricao.status === 'APROVADA'"
+                v-if="treinamento.modalidade === 'EAD' && minhaInscricao.status === 'APROVADA'"
                 :href="route('treinamentos.aluno.sala', treinamento.id)"
                 class="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
               >
@@ -434,7 +432,7 @@ function copiarLinkPublico() {
           </SectionCard>
 
           <!-- Professores (EAD) -->
-          <SectionCard v-if="treinamento.tipo === 'EAD'">
+          <SectionCard v-if="treinamento.modalidade === 'EAD'">
             <div class="space-y-3">
               <Heading :level="3" class="text-lg font-semibold">Professores</Heading>
               <Text size="xs" color="muted">

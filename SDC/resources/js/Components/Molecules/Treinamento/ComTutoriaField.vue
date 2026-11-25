@@ -4,14 +4,14 @@ import { admiteTutoria } from '@/Support/categoriaOferta';
 
 /*
  * Opcao "Com tutoria" do cadastro/edicao da capacitacao. So aparece para EAD fora
- * da categoria Evento (admiteTutoria). Online e semipresencial ja sao "com
+ * de evento (admiteTutoria). Online e semipresencial ja sao "com
  * tutoria" por natureza, e o backend grava false nos demais casos de qualquer forma.
  */
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
+  modalidade: { type: String, default: null },
   tipo: { type: String, default: null },
-  categoria: { type: String, default: null },
   erro: { type: String, default: null },
 });
 
@@ -32,7 +32,7 @@ const visivel = computed(() => admiteTutoria(props));
       <span>
         Com tutoria (turmas com período e tutor)
         <span class="block text-xs text-slate-500 dark:text-slate-400">
-          Aparece em "Capacitações com tutoria". Sem isso, fica em "Capacitações livres", feita direto no ritmo do aluno.
+          Turma com período e tutor definidos. Sem isso, o aluno faz no próprio ritmo e a inscrição é aprovada na hora.
         </span>
       </span>
     </label>

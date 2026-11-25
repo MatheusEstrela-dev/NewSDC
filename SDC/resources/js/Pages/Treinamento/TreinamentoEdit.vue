@@ -11,7 +11,7 @@ defineProps({
   },
   filterOptions: {
     type: Object,
-    default: () => ({ tipos: [], categorias: [] }),
+    default: () => ({ tipos: [], modalidades: [] }),
   },
   publicos: {
     type: Array,
@@ -21,7 +21,7 @@ defineProps({
     type: Array,
     default: () => [],
   },
-  cursos: {
+  pastas: {
     type: Array,
     default: () => [],
   },
@@ -41,5 +41,5 @@ defineProps({
 </script>
 
 <template>
-  <TreinamentoEditTemplate :cursos="cursos" :treinamento="treinamento" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :modo-options="modoOptions" :redec-options="redecOptions" :lista_vip_total="lista_vip_total" />
+  <TreinamentoEditTemplate :pastas="pastas" :treinamento="treinamento" :filter-options="filterOptions" :publicos="publicos" :municipios="municipios" :modo-options="modoOptions" :redec-options="redecOptions" :lista_vip_total="lista_vip_total" />
 </template>

@@ -22,7 +22,7 @@
         <div class="mt-2 flex items-center gap-2 flex-wrap">
           <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">{{ treinamento.tipo_label }}</span>
           <span class="text-slate-300 dark:text-slate-600">·</span>
-          <span class="text-sm text-slate-600 dark:text-slate-300">{{ treinamento.categoria_label }}</span>
+          <span class="text-sm text-slate-600 dark:text-slate-300">{{ treinamento.tipo_label }}</span>
           <span class="text-slate-300 dark:text-slate-600">·</span>
           <span class="text-sm text-slate-600 dark:text-slate-300">{{ treinamento.carga_horaria }}h</span>
         </div>

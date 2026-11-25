@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Modules\Treinamento\Enums\SituacaoCurso;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\TipoEventoCurso;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Curso;
 use App\Modules\Treinamento\Models\ListaVip;
 use App\Modules\Treinamento\Models\Treinamento;
@@ -33,7 +33,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 class NovaVersaoDoCursoService
 {
     private const CAMPOS_COPIADOS = [
-        'titulo', 'descricao', 'carga_horaria', 'categoria', 'tipo', 'publico_alvo',
+        'titulo', 'descricao', 'carga_horaria', 'tipo', 'modalidade', 'pasta_id', 'publico_alvo',
         'inscricao_aprovacao_automatica', 'percentual_frequencia_minimo',
     ];
 
@@ -48,7 +48,7 @@ class NovaVersaoDoCursoService
     {
         return Treinamento::query()
             ->where('curso_id', $cursoId)
-            ->where('tipo', TipoTreinamento::EAD->value)
+            ->where('modalidade', ModalidadeTreinamento::EAD->value)
             ->whereNull('publicado_em')
             ->orderByDesc('versao')
             ->first();
@@ -56,7 +56,7 @@ class NovaVersaoDoCursoService
 
     public function criar(Treinamento $vigente, User $autor): ResultadoNovaVersao
     {
-        if ($vigente->tipo !== TipoTreinamento::EAD) {
+        if ($vigente->modalidade !== ModalidadeTreinamento::EAD) {
             throw new DomainException('So cursos EAD podem ter nova versao.');
         }
         if ($vigente->publicado_em === null) {
@@ -112,16 +112,11 @@ class NovaVersaoDoCursoService
 
     private function vincularAoCatalogo(Treinamento $vigente, User $autor): Curso
     {
-        $chave = CatalogoService::normalizarNome($vigente->titulo);
+        $curso = $this->catalogo->doTitulo($vigente->titulo, $autor->id);
 
-        $curso = Curso::query()->get(['id', 'nome'])
-            ->first(fn (Curso $c) => CatalogoService::normalizarNome($c->nome) === $chave);
-
-        if ($curso !== null && $this->catalogo->cursoTemEad($curso->id, $vigente->id)) {
-            throw new DomainException("O curso \"{$curso->nome}\" do catalogo ja tem outro EAD. Vincule esta turma ao curso correto antes de criar a nova versao.");
+        if ($this->catalogo->cursoTemEad($curso->id, $vigente->id)) {
+            throw new DomainException("Já existe outro EAD com o título \"{$curso->nome}\". Ajuste o título desta turma antes de criar a nova versão.");
         }
-
-        $curso ??= $this->catalogo->criar(['nome' => $vigente->titulo], $autor->id);
 
         $vigente->update(['curso_id' => $curso->id]);
 

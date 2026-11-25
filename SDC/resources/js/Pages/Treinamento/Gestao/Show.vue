@@ -31,7 +31,7 @@ const rotuloListaVip = computed(() => (props.lista_vip?.modo === 'LISTA_VIP' ? `
   <div class="w-full space-y-6 pb-8">
     <PageHeader
       :title="curso.titulo"
-      :description="`Gestão do curso · ${curso.tipo_label}`"
+      :description="`Gestão do curso · ${curso.modalidade_label}`"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     >

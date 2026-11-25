@@ -97,7 +97,7 @@ const abertas = computed(() => Boolean(props.treinamento.pode_receber_inscricao)
         <AcademicCapIcon class="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
         <div>
           <dt class="text-xs text-slate-500 dark:text-slate-400">Modalidade</dt>
-          <dd class="text-sm font-semibold text-slate-900 dark:text-white">{{ treinamento.tipo_label }}</dd>
+          <dd class="text-sm font-semibold text-slate-900 dark:text-white">{{ treinamento.modalidade_label }}</dd>
         </div>
       </div>
     </dl>

@@ -29,7 +29,7 @@ const props = defineProps({
   },
   filterOptions: {
     type: Object,
-    default: () => ({}),
+    default: () => ({ tipos: [], modalidades: [] }),
   },
 });
 

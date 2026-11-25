@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services;
 
-use App\Modules\Treinamento\Enums\CategoriaTreinamento;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Support\DataPorExtenso;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
@@ -34,7 +33,7 @@ class ImpressaoDeCertificado
     ): array {
         $versao = VersoesDoCurso::rotuloDe($treinamento);
         $urlValidacao = route('certificados.validar', $codigo);
-        $evento = $treinamento->categoria === CategoriaTreinamento::EVENTO;
+        $evento = $treinamento->tipo?->ehEvento() ?? false;
 
         return [
             'papel' => $papel,

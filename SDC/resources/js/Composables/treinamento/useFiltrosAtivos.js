@@ -13,7 +13,7 @@ const DEFINICOES = [
   { chave: 'municipio_id', rotulo: 'Município', texto: (v, o) => achar(o.municipios, 'id', v, 'nome') },
   { chave: 'curso_id', rotulo: 'Curso', texto: (v, o) => achar(o.cursos, 'id', v, 'nome') },
   { chave: 'treinamento_id', rotulo: 'Turma', texto: (v, o) => achar(o.treinamentos, 'id', v, 'titulo') },
-  { chave: 'tipo', rotulo: 'Tipo', texto: (v, o) => achar(o.tipos, 'value', v, 'label') },
+  { chave: 'modalidade', rotulo: 'Modalidade', texto: (v, o) => achar(o.modalidades, 'value', v, 'label') },
   { chave: 'situacoes', rotulo: 'Situação', texto: nomesDasSituacoes },
 ];
 

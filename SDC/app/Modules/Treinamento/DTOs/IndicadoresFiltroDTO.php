@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\DTOs;
 
 use App\Modules\Treinamento\Enums\SituacaoParticipacao;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 
 /**
  * Filtros do painel de indicadores das Capacitacoes. Imutavel: uma instancia
@@ -34,7 +34,7 @@ final readonly class IndicadoresFiltroDTO
         public ?int $redecId = null,
         public ?int $municipioId = null,
         public ?int $treinamentoId = null,
-        public ?string $tipo = null,
+        public ?string $modalidade = null,
         public ?int $cursoId = null,
         array $situacoes = [],
     ) {
@@ -54,7 +54,7 @@ final readonly class IndicadoresFiltroDTO
             redecId: self::inteiroPositivo($query['redec_id'] ?? null),
             municipioId: self::inteiroPositivo($query['municipio_id'] ?? null),
             treinamentoId: self::inteiroPositivo($query['treinamento_id'] ?? null),
-            tipo: TipoTreinamento::tryFrom((string) ($query['tipo'] ?? ''))?->value,
+            modalidade: ModalidadeTreinamento::tryFrom((string) ($query['modalidade'] ?? ''))?->value,
             cursoId: self::inteiroPositivo($query['curso_id'] ?? null),
             situacoes: is_array($situacoes) ? array_values($situacoes) : [$situacoes],
         );
@@ -63,7 +63,7 @@ final readonly class IndicadoresFiltroDTO
     /** Mesma selecao sem o ano: a serie historica por ano precisa de todos os anos. */
     public function semAno(): self
     {
-        return new self(null, $this->redecId, $this->municipioId, $this->treinamentoId, $this->tipo, $this->cursoId, $this->situacoes);
+        return new self(null, $this->redecId, $this->municipioId, $this->treinamentoId, $this->modalidade, $this->cursoId, $this->situacoes);
     }
 
     /**
@@ -72,7 +72,7 @@ final readonly class IndicadoresFiltroDTO
      */
     public function soConcluidos(): self
     {
-        return new self($this->ano, $this->redecId, $this->municipioId, $this->treinamentoId, $this->tipo, $this->cursoId, [SituacaoParticipacao::CONCLUIDO->value]);
+        return new self($this->ano, $this->redecId, $this->municipioId, $this->treinamentoId, $this->modalidade, $this->cursoId, [SituacaoParticipacao::CONCLUIDO->value]);
     }
 
     /** Ha recorte por situacao (menos que as tres marcadas)? */
@@ -87,12 +87,12 @@ final readonly class IndicadoresFiltroDTO
         return $this->cursoId !== null || $this->treinamentoId !== null;
     }
 
-    /** @return array{ano: ?int, tipo: ?string, redec_id: ?int, municipio_id: ?int, curso_id: ?int, treinamento_id: ?int, situacoes: list<string>} */
+    /** @return array{ano: ?int, modalidade: ?string, redec_id: ?int, municipio_id: ?int, curso_id: ?int, treinamento_id: ?int, situacoes: list<string>} */
     public function toArray(): array
     {
         return [
             'ano' => $this->ano,
-            'tipo' => $this->tipo,
+            'modalidade' => $this->modalidade,
             'redec_id' => $this->redecId,
             'municipio_id' => $this->municipioId,
             'curso_id' => $this->cursoId,

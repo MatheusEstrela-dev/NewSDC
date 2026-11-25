@@ -9,21 +9,21 @@
     />
 
     <FilterField
-      label="Categoria"
-      type="select"
-      :model-value="filters.categoria || ''"
-      :options="categoriaOptions"
-      placeholder="Todas"
-      @update:model-value="updateFilter('categoria', $event)"
-    />
-
-    <FilterField
       label="Tipo"
       type="select"
       :model-value="filters.tipo || ''"
       :options="tipoOptions"
       placeholder="Todos"
       @update:model-value="updateFilter('tipo', $event)"
+    />
+
+    <FilterField
+      label="Modalidade"
+      type="select"
+      :model-value="filters.modalidade || ''"
+      :options="modalidadeOptions"
+      placeholder="Todas"
+      @update:model-value="updateFilter('modalidade', $event)"
     />
 
     <FilterField
@@ -54,15 +54,15 @@ const props = defineProps({
   },
   filterOptions: {
     type: Object,
-    default: () => ({ tipos: [], status: [], categorias: [] }),
+    default: () => ({ tipos: [], modalidades: [], status: [] }),
   },
 });
 
 const emit = defineEmits(['filter-change', 'filter-reset']);
 
-const tipoOptions = computed(() => [
-  { value: '', label: 'Todos' },
-  ...(props.filterOptions.tipos || []).map((t) => ({ value: t.value, label: t.label })),
+const modalidadeOptions = computed(() => [
+  { value: '', label: 'Todas' },
+  ...(props.filterOptions.modalidades || []).map((m) => ({ value: m.value, label: m.label })),
 ]);
 
 const statusOptions = computed(() => [
@@ -70,9 +70,9 @@ const statusOptions = computed(() => [
   ...(props.filterOptions.status || []).map((s) => ({ value: s.value, label: s.label })),
 ]);
 
-const categoriaOptions = computed(() => [
-  { value: '', label: 'Todas' },
-  ...(props.filterOptions.categorias || []).map((c) => ({ value: c.value, label: c.label })),
+const tipoOptions = computed(() => [
+  { value: '', label: 'Todos' },
+  ...(props.filterOptions.tipos || []).map((t) => ({ value: t.value, label: t.label })),
 ]);
 
 function updateFilter(key, value) {

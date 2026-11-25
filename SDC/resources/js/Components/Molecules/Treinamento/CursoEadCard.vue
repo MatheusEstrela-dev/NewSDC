@@ -8,7 +8,7 @@ import Button from '@/Components/Atoms/Button/Button.vue';
 import SeloAcessoCurso from '@/Components/Molecules/Treinamento/SeloAcessoCurso.vue';
 
 /*
- * Card de curso EAD no estilo catalogo: capa, selo de situacao, categoria,
+ * Card de curso no estilo catalogo: capa, selo de situacao, tipo,
  * titulo, descricao e carga horaria. Sem `capaUrl`, a capa e gerada (degrade +
  * icone pelo tema do titulo) ate o curso ganhar imagem propria.
  */
@@ -62,10 +62,11 @@ const concluido = computed(() => props.modo === 'inscrito' && props.curso.aprova
   && (props.curso.concluido ?? Math.round(props.curso.percentual) >= 100));
 const avaliacaoPendente = computed(() => props.modo === 'inscrito' && props.curso.avaliacao_pendente === true);
 
-// O card tambem mostra presencial/semipresencial/online/evento (Area do Gestor):
-// a modalidade vem do backend (eh_ead/tipo_label) em vez do "EAD" fixo.
-const modalidade = computed(() => (props.curso.eh_ead === false ? (props.curso.tipo_label || 'Presencial') : 'EAD'));
-const natureza = computed(() => (props.curso.categoria_oferta === 'EVENTO' ? 'Evento' : 'Capacitação'));
+// O card tambem mostra presencial/semipresencial: a modalidade vem do
+// backend (eh_ead/modalidade_label) em vez do "EAD" fixo; a natureza e o tipo da capacitacao.
+const temSala = computed(() => props.curso.eh_ead !== false);
+const modalidade = computed(() => (props.curso.eh_ead === false ? (props.curso.modalidade_label || 'Presencial') : 'EAD'));
+const natureza = computed(() => (props.curso.tipo_label || 'Capacitação'));
 
 const selo = computed(() => {
   if (concluido.value) return { texto: 'Concluído', classe: 'bg-emerald-500 text-white' };
@@ -83,6 +84,7 @@ const selo = computed(() => {
   }
   if (props.modo === 'disponivel') return { texto: 'Inscrições abertas', classe: 'bg-emerald-500 text-white' };
   if (!props.curso.aprovada) return { texto: props.curso.status_label || 'Pendente', classe: 'bg-amber-400 text-slate-900' };
+  if (!temSala.value) return { texto: 'Inscrito', classe: 'bg-sky-500 text-white' };
   return { texto: 'Em andamento', classe: 'bg-sky-500 text-white' };
 });
 </script>
@@ -139,7 +141,7 @@ const selo = computed(() => {
       </div>
 
       <div v-else class="mt-auto pt-4">
-        <div v-if="modo === 'inscrito' && curso.aprovada" class="mb-3">
+        <div v-if="modo === 'inscrito' && curso.aprovada && temSala" class="mb-3">
           <div class="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
             <div :class="['h-full rounded-full transition-all', concluido ? 'bg-emerald-500' : 'bg-amber-500']" :style="{ width: `${Math.min(100, curso.percentual)}%` }" />
           </div>
@@ -162,6 +164,9 @@ const selo = computed(() => {
 
           <span v-if="modo === 'disponivel' && curso.pausado" class="text-xs text-slate-500 dark:text-slate-400">Inscrições suspensas</span>
           <Button v-else-if="modo === 'disponivel'" size="sm" :loading="loading" @click="emit('inscrever', curso)">Inscrever-se</Button>
+          <div v-else-if="!temSala" class="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" :href="curso.detalhe_url">Ver curso</Button>
+          </div>
           <div v-else-if="curso.aprovada" class="flex flex-wrap items-center gap-2">
             <Button v-if="curso.sala_url" size="sm" :variant="novaVersao ? 'outline' : 'primary'" :href="curso.sala_url">{{ concluido ? 'Revisar' : avaliacaoPendente ? 'Avaliar curso' : 'Continuar' }}</Button>
             <span v-else class="text-xs text-slate-500 dark:text-slate-400">{{ curso.situacao === 'DESATIVADO' ? 'Curso encerrado' : 'Curso pausado pelo professor' }}</span>

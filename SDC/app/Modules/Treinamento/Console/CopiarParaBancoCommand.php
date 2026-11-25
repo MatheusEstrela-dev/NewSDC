@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  * janela curta, so com o delta (--desde). Idempotente por PK: repetir nao
  * duplica. As tabelas do sdc nao sao tocadas, o rollback e tirar a env.
  *
+ * treinamento.treinamentos de uma origem no formato antigo (tipo = modalidade,
+ * categoria CURSO|EVENTO) e traduzida na copia; ver TraducaoDeTreinamentos.
+ *
  * Limite do delta: linha apagada no sdc depois da copia nao e apagada no
  * destino; o --verificar acusa a diferenca de contagem.
  */
@@ -144,7 +147,7 @@ class CopiarParaBancoCommand extends Command
             $curta = substr($tabela, (int) strpos($tabela, '.') + 1);
 
             if ($pedidas === [] || in_array($tabela, $pedidas, true) || in_array($curta, $pedidas, true)) {
-                $copias[] = new CopiaDeTabela($tabela, $pk);
+                $copias[] = CopiaDeTabela::de($tabela, $pk);
             }
         }
 
@@ -189,9 +192,7 @@ class CopiarParaBancoCommand extends Command
         $divergentes = 0;
 
         foreach ($copias as $copia) {
-            $colunas = $copia->colunas($origem);
-            $a = $copia->resumo($origem, $colunas);
-            $b = $copia->resumo($destino, $colunas);
+            [$a, $b] = $copia->resumos($origem, $destino);
             $ok = $a === $b;
 
             $divergentes += $ok ? 0 : 1;

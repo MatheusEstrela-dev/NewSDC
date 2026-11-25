@@ -7,18 +7,19 @@ import TextInput from '@/Components/Atoms/Input/TextInput.vue';
 import SelectInput from '@/Components/Atoms/Input/SelectInput.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import MunicipioBuscaSelect from '@/Components/Molecules/Treinamento/MunicipioBuscaSelect.vue';
-import CursoBuscaSelect from '@/Components/Molecules/Treinamento/CursoBuscaSelect.vue';
-import CursoFormModal from '@/Components/Organisms/Treinamento/Catalogo/CursoFormModal.vue';
+import PastaBuscaSelect from '@/Components/Molecules/Treinamento/PastaBuscaSelect.vue';
+import PastaFormModal from '@/Components/Organisms/Treinamento/Pastas/PastaFormModal.vue';
 import ComTutoriaField from '@/Components/Molecules/Treinamento/ComTutoriaField.vue';
 import AprovacaoAutomaticaField from '@/Components/Molecules/Treinamento/AprovacaoAutomaticaField.vue';
 import AcessoAoCursoField from '@/Components/Molecules/Treinamento/AcessoAoCursoField.vue';
 import { moduleIcon } from '@/Support/moduleIcons';
+import { ehEvento } from '@/Support/categoriaOferta';
 import { useToast } from '@/Composables/useToast';
 
 const props = defineProps({
   filterOptions: {
     type: Object,
-    default: () => ({ tipos: [], categorias: [] }),
+    default: () => ({ tipos: [], modalidades: [] }),
   },
   padroes: {
     type: Object,
@@ -32,7 +33,7 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  cursos: {
+  pastas: {
     type: Array,
     default: () => [],
   },
@@ -52,13 +53,13 @@ const form = useForm({
   titulo: '',
   descricao: '',
   carga_horaria: '',
-  categoria: props.padroes.categoria ?? 'CURSO',
-  tipo: props.padroes.tipo ?? 'PRESENCIAL',
+  tipo: props.padroes.tipo ?? 'CURSO',
+  modalidade: props.padroes.modalidade ?? 'PRESENCIAL',
   publico_alvo: '',
   inscricao_aprovacao_automatica: false,
   instrutor: '',
   local: '',
-  curso_id: null,
+  pasta_id: null,
   municipio_id: null,
   data_inicio: '',
   data_fim: '',
@@ -72,15 +73,15 @@ const form = useForm({
   com_tutoria: false,
 });
 
-// Mesma regra do backend (usaControleDePresenca): o EAD nao tem presenca, exceto na categoria Evento.
-const usaPresenca = computed(() => form.tipo !== 'EAD' || form.categoria === 'EVENTO');
+// Mesma regra do backend (usaControleDePresenca): o EAD nao tem presenca, exceto nos tipos de evento.
+const usaPresenca = computed(() => form.modalidade !== 'EAD' || ehEvento(form.tipo));
 
-const cursosLista = ref([...props.cursos]);
-const modalCurso = ref(false);
+const pastasLista = ref([...props.pastas]);
+const modalPasta = ref(false);
 
-function cursoCriado(curso) {
-  cursosLista.value = [...cursosLista.value, curso].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  form.curso_id = curso.id;
+function pastaCriada(pasta) {
+  pastasLista.value = [...pastasLista.value, pasta].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  form.pasta_id = pasta.id;
 }
 
 function salvar() {
@@ -126,23 +127,15 @@ function cancelar() {
         </div>
 
         <div>
-          <label class="field-label">Curso do catálogo <span class="req">*</span></label>
-          <CursoBuscaSelect v-model="form.curso_id" :cursos="cursosLista" @novo="modalCurso = true" />
+          <label class="field-label">Pasta <span class="req">*</span></label>
+          <PastaBuscaSelect v-model="form.pasta_id" :pastas="pastasLista" @novo="modalPasta = true" />
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            O curso agrupa as turmas e vale para a regra de inscrições e a consulta para edital.
+            Em que pasta de Meus cursos e do portal a capacitação aparece.
           </p>
-          <p v-if="form.errors.curso_id" class="field-error">{{ form.errors.curso_id }}</p>
+          <p v-if="form.errors.pasta_id" class="field-error">{{ form.errors.pasta_id }}</p>
         </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-          <div>
-            <label class="field-label">Categoria <span class="req">*</span></label>
-            <SelectInput
-              v-model="form.categoria"
-              :options="(filterOptions.categorias || []).map(c => ({ value: c.value, label: c.label }))"
-              placeholder=""
-            />
-          </div>
           <div>
             <label class="field-label">Tipo <span class="req">*</span></label>
             <SelectInput
@@ -150,6 +143,16 @@ function cancelar() {
               :options="(filterOptions.tipos || []).map(t => ({ value: t.value, label: t.label }))"
               placeholder=""
             />
+            <p v-if="form.errors.tipo" class="field-error">{{ form.errors.tipo }}</p>
+          </div>
+          <div>
+            <label class="field-label">Modalidade <span class="req">*</span></label>
+            <SelectInput
+              v-model="form.modalidade"
+              :options="(filterOptions.modalidades || []).map(m => ({ value: m.value, label: m.label }))"
+              placeholder=""
+            />
+            <p v-if="form.errors.modalidade" class="field-error">{{ form.errors.modalidade }}</p>
           </div>
           <div>
             <label class="field-label">Público <span class="req">*</span></label>
@@ -180,8 +183,8 @@ function cancelar() {
 
         <ComTutoriaField
           v-model="form.com_tutoria"
+          :modalidade="form.modalidade"
           :tipo="form.tipo"
-          :categoria="form.categoria"
           :erro="form.errors.com_tutoria"
         />
 
@@ -237,8 +240,8 @@ function cancelar() {
 
         <AprovacaoAutomaticaField
           v-model="form.inscricao_aprovacao_automatica"
+          :modalidade="form.modalidade"
           :tipo="form.tipo"
-          :categoria="form.categoria"
           :com-tutoria="form.com_tutoria"
         />
 
@@ -255,13 +258,13 @@ function cancelar() {
 
       <footer class="mt-6 flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700/50">
         <Button variant="secondary" size="sm" type="button" @click="cancelar">Cancelar</Button>
-        <Button variant="success" size="sm" :loading="form.processing" :disabled="!form.titulo.trim() || !form.curso_id || form.processing" @click="salvar">
+        <Button variant="success" size="sm" :loading="form.processing" :disabled="!form.titulo.trim() || !form.pasta_id || form.processing" @click="salvar">
           Cadastrar
         </Button>
       </footer>
     </CardBase>
 
-    <CursoFormModal :show="modalCurso" rapido @fechar="modalCurso = false" @criado="cursoCriado" />
+    <PastaFormModal :show="modalPasta" @fechar="modalPasta = false" @criado="pastaCriada" />
   </div>
 </template>
 

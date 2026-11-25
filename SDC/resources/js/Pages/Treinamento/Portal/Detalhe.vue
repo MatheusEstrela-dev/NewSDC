@@ -84,7 +84,7 @@ function confirmarPresenca() {
       <div class="flex items-start justify-between mb-3 gap-3">
         <Heading :level="1" class="text-2xl font-bold text-slate-800 dark:text-slate-100">{{ treinamento.titulo }}</Heading>
         <div class="flex shrink-0 flex-wrap items-center gap-2">
-          <Badge :color="treinamento.tipo_color">{{ treinamento.tipo_label }}</Badge>
+          <Badge :color="treinamento.modalidade_color">{{ treinamento.modalidade_label }}</Badge>
           <SeloAcessoCurso :modo="treinamento.modo_acesso" />
         </div>
       </div>
@@ -131,13 +131,13 @@ function confirmarPresenca() {
             </Badge>
           </div>
 
-          <div v-if="minhaInscricao.status === 'APROVADA' && ['PRESENCIAL', 'SEMI_PRESENCIAL'].includes(treinamento.tipo)" class="text-center">
+          <div v-if="minhaInscricao.status === 'APROVADA' && ['PRESENCIAL', 'SEMI_PRESENCIAL'].includes(treinamento.modalidade)" class="text-center">
             <Text size="sm" color="muted" class="mb-2">Apresente este QR Code no dia do evento/curso para confirmar sua presença.</Text>
             <canvas ref="qrCanvas" class="mx-auto rounded-lg border border-slate-200 dark:border-slate-700"></canvas>
           </div>
 
           <Button
-            v-if="minhaInscricao.status === 'APROVADA' && treinamento.tipo === 'EAD'"
+            v-if="minhaInscricao.status === 'APROVADA' && treinamento.modalidade === 'EAD'"
             variant="primary"
             :href="route('portal.treinamento.cursos.sala', treinamento.link_publico_slug)"
           >
@@ -145,7 +145,7 @@ function confirmarPresenca() {
           </Button>
 
           <Button
-            v-if="minhaInscricao.status === 'APROVADA' && (treinamento.tipo === 'ONLINE' || treinamento.presenca_autoconfirmavel) && treinamento.presenca_liberada"
+            v-if="minhaInscricao.status === 'APROVADA' && (treinamento.modalidade === 'ONLINE' || treinamento.presenca_autoconfirmavel) && treinamento.presenca_liberada"
             variant="success"
             @click="confirmarPresenca"
           >

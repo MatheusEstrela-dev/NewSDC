@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Treinamento\Enums\CategoriaTreinamento;
+use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Resources\TreinamentoListResource;
 use App\Modules\Treinamento\Services\TreinamentoService;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,7 +23,7 @@ class TreinamentoIndexController extends Controller
 
     public function __invoke(Request $request): Response
     {
-        $filters = $request->only(['search', 'status', 'tipo', 'categoria']);
+        $filters = $request->only(['search', 'status', 'modalidade', 'tipo']);
         $treinamentos = $this->treinamentoService->list($filters, 15, $request->user());
         $statistics = $this->treinamentoService->getStatistics($request->user());
 
@@ -33,8 +33,8 @@ class TreinamentoIndexController extends Controller
             'filters' => $filters,
             'filterOptions' => [
                 'status' => StatusTreinamento::toSelectArray(),
+                'modalidades' => ModalidadeTreinamento::toSelectArray(),
                 'tipos' => TipoTreinamento::toSelectArray(),
-                'categorias' => CategoriaTreinamento::toSelectArray(),
             ],
         ]);
     }

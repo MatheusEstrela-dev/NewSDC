@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers\Categoria;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Treinamento\Enums\CategoriaOferta;
+use App\Modules\Treinamento\Models\Pasta;
 use App\Modules\Treinamento\Services\CapaDeCategoriaService;
 use Illuminate\Http\RedirectResponse;
 
@@ -14,10 +14,10 @@ class CapaDeCategoriaDestroyController extends Controller
 {
     public function __construct(private readonly CapaDeCategoriaService $capas) {}
 
-    public function __invoke(CategoriaOferta $categoria): RedirectResponse
+    public function __invoke(Pasta $pasta): RedirectResponse
     {
-        $this->capas->remover($categoria);
+        $this->capas->remover($pasta);
 
-        return back()->with('success', "Capa de {$categoria->getLabel()} removida.");
+        return back()->with('success', "Capa de {$pasta->nome} removida.");
     }
 }

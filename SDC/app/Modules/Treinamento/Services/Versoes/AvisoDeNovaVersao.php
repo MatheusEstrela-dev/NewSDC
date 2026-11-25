@@ -6,7 +6,7 @@ namespace App\Modules\Treinamento\Services\Versoes;
 
 use App\Models\User;
 use App\Modules\Treinamento\Enums\ModoAcesso;
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Mail\NovaVersaoDisponivelMail;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
@@ -58,7 +58,7 @@ class AvisoDeNovaVersao
     }
 
     /**
-     * Uma consulta para as inscricoes; o morphTo carrega um lote por tipo de
+     * Uma consulta para as inscricoes; o morphTo carrega um lote por modalidade de
      * inscrito, nunca uma consulta por pessoa.
      *
      * @return Collection<int, Inscricao>
@@ -67,7 +67,7 @@ class AvisoDeNovaVersao
     {
         $anteriores = Treinamento::query()
             ->where('curso_id', $nova->curso_id)
-            ->where('tipo', TipoTreinamento::EAD->value)
+            ->where('modalidade', ModalidadeTreinamento::EAD->value)
             ->where('versao', '<', $nova->versao)
             ->select('id');
 

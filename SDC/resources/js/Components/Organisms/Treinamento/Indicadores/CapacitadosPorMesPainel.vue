@@ -6,7 +6,7 @@
           <SeletorCompacto rotulo="Ano" ocultar-rotulo :model-value="valor('ano')" :opcoes="opcoesAno" @update:model-value="$emit('alterar', { chave: 'ano', valor: $event })" />
         </div>
         <div class="w-32">
-          <SeletorCompacto rotulo="Tipo" ocultar-rotulo :model-value="valor('tipo')" :opcoes="opcoesTipo" @update:model-value="$emit('alterar', { chave: 'tipo', valor: $event })" />
+          <SeletorCompacto rotulo="Modalidade" ocultar-rotulo :model-value="valor('modalidade')" :opcoes="opcoesModalidade" @update:model-value="$emit('alterar', { chave: 'modalidade', valor: $event })" />
         </div>
       </div>
     </template>
@@ -52,7 +52,7 @@
  * - linha tracejada de capacitacoes (turmas distintas no mes), no eixo direito;
  * - linha de referencia na media mensal de concluidos ponderada pelas
  *   capacitacoes do mes (mes sem participacao tem peso 0).
- * Ano e tipo ficam no cabecalho do painel. Clicar num mes emite
+ * Ano e modalidade ficam no cabecalho do painel. Clicar num mes emite
  * `selecionar-mes`; a Index pede a prop lazy detalheMes e devolve aqui.
  */
 import { computed } from 'vue';
@@ -84,7 +84,7 @@ const { tema } = useTemaGrafico();
 const valor = (chave) => (props.filtros[chave] ? String(props.filtros[chave]) : '');
 
 const opcoesAno = computed(() => [{ value: '', label: 'Todos os anos' }, ...(props.opcoes.anos ?? []).map((a) => ({ value: String(a), label: String(a) }))]);
-const opcoesTipo = computed(() => [{ value: '', label: 'Todos os tipos' }, ...(props.opcoes.tipos ?? []).map((t) => ({ value: t.value, label: t.label }))]);
+const opcoesModalidade = computed(() => [{ value: '', label: 'Todas as modalidades' }, ...(props.opcoes.modalidades ?? []).map((t) => ({ value: t.value, label: t.label }))]);
 
 const semDados = computed(() => props.porMes.every((m) => !m.participantes));
 

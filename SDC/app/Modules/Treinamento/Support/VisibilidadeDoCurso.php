@@ -14,6 +14,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
 use App\Modules\Treinamento\Models\TreinamentoRedec;
 use App\Modules\Treinamento\Services\ProfessorService;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -30,6 +31,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  *  (r) modo REDECS, publico da pessoa e (CEDEC central ou REDEC do curso);
  *  (d) modo LISTA_VIP e CPF da pessoa na lista do curso.
  * A gestao so levanta restricoes; nunca muda o filtro de publico do curso ABERTO.
+ * Ver nao e se inscrever: no LISTA_VIP so a lista se inscreve, nem a gestao escapa.
  */
 final class VisibilidadeDoCurso
 {
@@ -123,12 +125,7 @@ final class VisibilidadeDoCurso
             if ($cpf !== '') {
                 $regra->orWhere(function (Builder $lista) use ($tabela, $modo, $cpf) {
                     $lista->where($modo, ModoAcesso::LISTA_VIP->value)
-                        ->whereExists(function (QueryBuilder $sub) use ($tabela, $cpf) {
-                            $vip = (new ListaVip)->getTable();
-                            $sub->selectRaw('1')->from($vip)
-                                ->whereColumn("{$vip}.treinamento_id", "{$tabela}.id")
-                                ->where("{$vip}.cpf", $cpf);
-                        });
+                        ->whereExists(self::cpfNaLista($tabela, $cpf));
                 });
             }
         });
@@ -150,11 +147,43 @@ final class VisibilidadeDoCurso
         return self::restringir(Treinamento::query()->whereKey($curso->getKey()), $pessoa, $publico)->exists();
     }
 
+    /** Cursos em que a lista VIP nao barra a inscricao da pessoa (os demais modos passam). */
+    public static function restringirAInscritiveis(Builder $query, ?Model $pessoa): Builder
+    {
+        $tabela = $query->getModel()->getTable();
+        $cpf = $pessoa !== null ? PessoaPorCpf::cpfDe($pessoa) : '';
+
+        return $query->where(function (Builder $regra) use ($tabela, $cpf) {
+            $regra->where("{$tabela}.modo_acesso", '<>', ModoAcesso::LISTA_VIP->value);
+
+            if ($cpf !== '') {
+                $regra->orWhereExists(self::cpfNaLista($tabela, $cpf));
+            }
+        });
+    }
+
+    /** Fora da lista VIP ninguem se inscreve, nem quem gerencia o curso. */
+    public static function listaPermiteInscricao(Treinamento $curso, ?Model $pessoa): bool
+    {
+        return $curso->modo_acesso !== ModoAcesso::LISTA_VIP
+            || self::restringirAInscritiveis(Treinamento::query()->whereKey($curso->getKey()), $pessoa)->exists();
+    }
+
     /** Fora da regra a resposta e 404, para nao revelar o curso. */
     public static function exigir(Treinamento $curso, ?Model $pessoa, ?PublicoAlvo $publico = null): void
     {
         if (! self::podeVer($curso, $pessoa, $publico)) {
             abort(404);
         }
+    }
+
+    private static function cpfNaLista(string $tabela, string $cpf): Closure
+    {
+        return function (QueryBuilder $sub) use ($tabela, $cpf) {
+            $vip = (new ListaVip)->getTable();
+            $sub->selectRaw('1')->from($vip)
+                ->whereColumn("{$vip}.treinamento_id", "{$tabela}.id")
+                ->where("{$vip}.cpf", $cpf);
+        };
     }
 }

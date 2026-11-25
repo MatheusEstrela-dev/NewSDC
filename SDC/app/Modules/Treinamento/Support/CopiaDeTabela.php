@@ -12,6 +12,10 @@ use Illuminate\Database\Query\Builder;
  * (keyset), com upsert: rodar de novo, ou rodar o delta, nao duplica nada.
  *
  * Sem estado de conexao entre chamadas: origem e destino vem por parametro.
+ *
+ * Tabela cujo formato mudou entre os bancos leva uma TraducaoDeLinha: a copia e a
+ * conferencia passam por ela, e as colunas que ela marca como so-na-insercao nao
+ * sao regravadas em linha que ja existe no destino.
  */
 final class CopiaDeTabela
 {
@@ -25,7 +29,14 @@ final class CopiaDeTabela
     public function __construct(
         private readonly string $tabela,
         private readonly string $pk,
+        private readonly ?TraducaoDeLinha $traducao = null,
     ) {}
+
+    /** Copia da tabela com a traducao que ela pede, se pedir. */
+    public static function de(string $tabela, string $pk): self
+    {
+        return new self($tabela, $pk, $tabela === 'treinamento.treinamentos' ? new TraducaoDeTreinamentos : null);
+    }
 
     /**
      * Uma copia por tabela de cada schema, com a PK lida do catalogo: quem
@@ -56,7 +67,7 @@ final class CopiaDeTabela
                     throw new \RuntimeException("{$schema}.{$t->tabela} nao tem chave primaria");
                 }
 
-                $copias[] = new self($schema.'.'.$t->tabela, (string) $t->pk);
+                $copias[] = self::de($schema.'.'.$t->tabela, (string) $t->pk);
             }
         }
 
@@ -66,9 +77,26 @@ final class CopiaDeTabela
     /** Contagem e hash do conteudo diferem entre origem e destino. */
     public function divergente(Connection $origem, Connection $destino): bool
     {
-        $colunas = $this->colunas($origem);
+        [$daOrigem, $doDestino] = $this->resumos($origem, $destino);
 
-        return $this->resumo($origem, $colunas) !== $this->resumo($destino, $colunas);
+        return $daOrigem !== $doDestino;
+    }
+
+    /**
+     * Resumo de cada lado, com as colunas que a traducao (se houver) torna comparaveis.
+     *
+     * @return array{0: array{contagem: int, hash: string}, 1: array{contagem: int, hash: string}}
+     */
+    public function resumos(Connection $origem, Connection $destino): array
+    {
+        $this->traducao?->preparar($origem, $destino);
+        $colunas = $this->colunas($origem);
+        $conferencia = $this->traducao?->colunasDeConferencia($colunas) ?? ['origem' => $colunas, 'destino' => $colunas];
+
+        return [
+            $this->resumo($origem, $conferencia['origem']),
+            $this->resumo($destino, $conferencia['destino']),
+        ];
     }
 
     public function tabela(): string
@@ -107,7 +135,9 @@ final class CopiaDeTabela
      */
     public function copiar(Connection $origem, Connection $destino, int $lote, ?string $desde, bool $simular): int
     {
+        $this->traducao?->preparar($origem, $destino);
         $colunas = $this->colunas($origem);
+        $colunas = $this->traducao?->colunasDoDestino($colunas) ?? $colunas;
         $lote = max(1, min($lote, intdiv(self::MAX_PARAMETROS, max(1, count($colunas)))));
 
         $total = 0;
@@ -130,7 +160,7 @@ final class CopiaDeTabela
             $total += $linhas->count();
 
             if (! $simular) {
-                $this->gravar($destino, $linhas->map(static fn (object $l): array => (array) $l)->all(), $colunas);
+                $this->gravar($destino, $linhas->map(fn (object $l): array => $this->traducao?->traduzir((array) $l) ?? (array) $l)->all(), $colunas);
             }
         } while ($linhas->count() === $lote);
 
@@ -177,7 +207,7 @@ final class CopiaDeTabela
      */
     private function gravar(Connection $destino, array $linhas, array $colunas): void
     {
-        $atualizar = array_values(array_diff($colunas, [$this->pk]));
+        $atualizar = array_values(array_diff($colunas, [$this->pk], $this->traducao?->soNaInsercao() ?? []));
 
         $destino->table($this->tabela)->upsert($linhas, [$this->pk], $atualizar);
     }

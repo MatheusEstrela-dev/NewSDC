@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  *   prova_questoes, prova_alternativas, prova_tentativas, prova_respostas,
  *   prova_liberacoes; do acesso ao curso: lista_vip (CPFs do modo LISTA_VIP) e
  *   treinamento_redecs (REDECs do modo REDECS), com treinamentos.modo_acesso
- *   escolhendo o modo (ABERTO, REDECS ou LISTA_VIP).
+ *   escolhendo o modo (ABERTO, REDECS ou LISTA_VIP); das vitrines: pastas.
  *
  * POR QUE NAO HA FK PARA users
  * users vive no sdc (outro banco). treinamentos.created_by,
@@ -71,6 +71,7 @@ return new class extends Migration
         $this->exec('CREATE SCHEMA IF NOT EXISTS cadastro');
         $this->exec('CREATE SCHEMA IF NOT EXISTS treinamento');
 
+        $this->renomearTipoEModalidade();
         $this->criarCadastro();
         $this->criarTreinamento();
         $this->criarEad();
@@ -86,6 +87,7 @@ return new class extends Migration
         $this->criarCertificadoInstrutor();
         $this->criarAvaliacaoDoCurso();
         $this->criarAcessoDoCurso();
+        $this->criarPastas();
     }
 
     public function down(): void
@@ -164,7 +166,7 @@ return new class extends Migration
                 titulo varchar(255) NOT NULL,
                 descricao text,
                 carga_horaria integer NOT NULL,
-                tipo varchar(255) NOT NULL DEFAULT 'PRESENCIAL',
+                modalidade varchar(255) NOT NULL DEFAULT 'PRESENCIAL',
                 status varchar(255) NOT NULL DEFAULT 'PLANEJADO',
                 instrutor varchar(255),
                 local varchar(255),
@@ -176,7 +178,7 @@ return new class extends Migration
                 created_at timestamp(0),
                 updated_at timestamp(0),
                 deleted_at timestamp(0),
-                categoria varchar(20) NOT NULL DEFAULT 'CURSO',
+                tipo varchar(20) NOT NULL DEFAULT 'CURSO',
                 link_publico_slug varchar(255),
                 publicado_em timestamp(0),
                 presenca_liberada boolean NOT NULL DEFAULT false,
@@ -187,19 +189,19 @@ return new class extends Migration
                 presenca_autoconfirmavel boolean NOT NULL DEFAULT false,
                 CONSTRAINT treinamentos_link_publico_slug_unique UNIQUE (link_publico_slug),
                 CONSTRAINT treinamentos_status_check CHECK (status IN ('PLANEJADO', 'EM_ANDAMENTO', 'CONCLUIDO', 'CANCELADO')),
-                CONSTRAINT treinamentos_tipo_check CHECK (tipo IN ('PRESENCIAL', 'ONLINE'))
+                CONSTRAINT treinamentos_modalidade_check CHECK (modalidade IN ('PRESENCIAL', 'ONLINE'))
             )
             SQL);
         $this->exec("COMMENT ON COLUMN treinamento.treinamentos.carga_horaria IS 'Carga horaria total em horas'");
         $this->exec("COMMENT ON COLUMN treinamento.treinamentos.local IS 'Local fisico ou link para EAD'");
         $this->exec("COMMENT ON COLUMN treinamento.treinamentos.numero_vagas IS 'NULL = ilimitado'");
         $this->indices('treinamento.treinamentos', [
-            'treinamentos_categoria_index' => 'categoria',
             'treinamentos_created_at_index' => 'created_at',
             'treinamentos_created_by_fkidx' => 'created_by',
             'treinamentos_presenca_liberada_por_fkidx' => 'presenca_liberada_por',
             'treinamentos_status_data_inicio_index' => 'status, data_inicio',
             'treinamentos_status_index' => 'status',
+            'treinamentos_modalidade_index' => 'modalidade',
             'treinamentos_tipo_index' => 'tipo',
         ]);
 
@@ -503,8 +505,11 @@ return new class extends Migration
         $this->exec('ALTER TABLE treinamento.treinamentos DROP CONSTRAINT IF EXISTS treinamentos_publico_alvo_check');
         $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_publico_alvo_check CHECK (publico_alvo IN ('SERVIDORES', 'CIDADAOS'))");
 
+        $this->exec('ALTER TABLE treinamento.treinamentos DROP CONSTRAINT IF EXISTS treinamentos_modalidade_check');
+        $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_modalidade_check CHECK (modalidade IN ('PRESENCIAL', 'SEMI_PRESENCIAL', 'ONLINE', 'EAD'))");
+
         $this->exec('ALTER TABLE treinamento.treinamentos DROP CONSTRAINT IF EXISTS treinamentos_tipo_check');
-        $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_tipo_check CHECK (tipo IN ('PRESENCIAL', 'SEMI_PRESENCIAL', 'ONLINE', 'EAD'))");
+        $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_tipo_check CHECK (tipo IN ('TREINAMENTO', 'SEMINARIO', 'CURSO', 'SIMULADO', 'WORKSHOP', 'WEBINARIO'))");
 
         $this->exec('ALTER TABLE treinamento.modulos ADD COLUMN IF NOT EXISTS deleted_at timestamp(0)');
     }
@@ -710,7 +715,7 @@ return new class extends Migration
         // Categoria de oferta: EAD com tutoria abre e fecha turmas com periodo e
         // tutor; sem tutoria e capacitacao livre (o aluno faz direto). So vale para
         // EAD: online e semipresencial sao sempre "com tutoria", e presencial e
-        // evento se classificam pelo tipo/categoria (ver ClassificacaoDeOferta).
+        // evento se classificam pelo tipo e pela modalidade (ver ClassificacaoDeOferta).
         $this->exec('ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS com_tutoria boolean NOT NULL DEFAULT false');
         // Capa do curso: caminho da imagem no disco privado `treinamentos`.
         // NULL = sem imagem propria, a tela gera uma capa pelo titulo.
@@ -857,7 +862,7 @@ return new class extends Migration
      *
      * autor_id (users.id no sdc) fica como bigint indexado, sem FK, como
      * treinamentos.created_by. SEMI_PRESENCIAL entra no CHECK de
-     * treinamentos.tipo em ajustarTabelasExistentes().
+     * treinamentos.modalidade em ajustarTabelasExistentes().
      */
     private function criarAreaDoGestor(): void
     {
@@ -1088,8 +1093,99 @@ return new class extends Migration
         ]);
     }
 
+    /**
+     * Pastas das vitrines (Meus cursos, Area do Gestor e portal), escolhidas no
+     * cadastro da capacitacao. As cinco primeiras nascem aqui; reaplicar nao
+     * desfaz nome ou descricao mudados depois. A chave vai na URL e na capa.
+     *
+     * Turma ja existente recebe a pasta em que aparecia quando ela era calculada
+     * (mesma regra de ClassificacaoDeOferta::chavePadrao).
+     */
+    private function criarPastas(): void
+    {
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.pastas (
+                id bigserial PRIMARY KEY,
+                chave varchar(40) NOT NULL,
+                nome varchar(120) NOT NULL,
+                descricao varchar(255),
+                icone varchar(40) NOT NULL,
+                cor varchar(20) NOT NULL,
+                ordem integer NOT NULL DEFAULT 0,
+                em_breve boolean NOT NULL DEFAULT false,
+                created_by bigint,
+                created_at timestamp(0),
+                updated_at timestamp(0),
+                CONSTRAINT pastas_chave_unique UNIQUE (chave)
+            )
+            SQL);
+        $this->exec('CREATE UNIQUE INDEX IF NOT EXISTS pastas_nome_unico ON treinamento.pastas (lower(nome))');
+        $this->indices('treinamento.pastas', ['pastas_created_by_fkidx' => 'created_by']);
+
+        $this->exec(<<<'SQL'
+            INSERT INTO treinamento.pastas (chave, nome, descricao, icone, cor, ordem, em_breve, created_at, updated_at) VALUES
+                ('LIVRE', 'Capacitações livres', 'Disponíveis direto, sem tutoria: você faz no seu ritmo', 'computer-desktop', 'sky', 10, false, now(), now()),
+                ('TUTORIA', 'Capacitações com tutoria', 'Turmas com período e tutor definidos, incluindo as online e semipresenciais', 'academic-cap', 'indigo', 20, false, now(), now()),
+                ('PRESENCIAL', 'Presencial', 'Capacitação inteiramente presencial', 'users', 'emerald', 30, false, now(), now()),
+                ('EVENTO', 'Eventos', 'Seminários, workshops, lives e webinários', 'calendar', 'amber', 40, false, now(), now()),
+                ('INTEGRACAO_SABERES', 'Integração de Saberes / Biblioteca', 'Biblioteca de materiais e conteúdos de apoio', 'book-open', 'slate', 50, true, now(), now())
+            ON CONFLICT (chave) DO NOTHING
+            SQL);
+
+        $this->exec('ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS pasta_id bigint');
+        $this->exec(<<<'SQL'
+            UPDATE treinamento.treinamentos t
+            SET pasta_id = p.id
+            FROM treinamento.pastas p
+            WHERE t.pasta_id IS NULL
+              AND p.chave = CASE
+                  WHEN t.tipo IN ('SEMINARIO', 'SIMULADO', 'WORKSHOP', 'WEBINARIO') THEN 'EVENTO'
+                  WHEN t.modalidade = 'PRESENCIAL' THEN 'PRESENCIAL'
+                  WHEN t.modalidade IN ('ONLINE', 'SEMI_PRESENCIAL') OR t.com_tutoria THEN 'TUTORIA'
+                  ELSE 'LIVRE'
+              END
+            SQL);
+        $this->exec('ALTER TABLE treinamento.treinamentos ALTER COLUMN pasta_id SET NOT NULL');
+        $this->chaveEstrangeira('treinamento.treinamentos', 'treinamentos_pasta_id_foreign', 'pasta_id', 'treinamento.pastas', 'RESTRICT');
+        $this->indices('treinamento.treinamentos', ['treinamentos_pasta_id_fkidx' => 'pasta_id']);
+    }
+
+    /**
+     * Banco anterior ao desmembramento (2026-11-25): `tipo` guardava a modalidade
+     * e `categoria` (CURSO ou EVENTO), o tipo. Roda antes do resto porque a DDL
+     * abaixo ja usa os nomes novos. O evento vira o tipo que o titulo indica;
+     * sem indicacao, seminario.
+     */
+    private function renomearTipoEModalidade(): void
+    {
+        $antiga = $this->conexao()->selectOne(
+            "SELECT 1 FROM information_schema.columns WHERE table_schema = 'treinamento' AND table_name = 'treinamentos' AND column_name = 'categoria'",
+        );
+
+        if ($antiga === null) {
+            return;
+        }
+
+        $this->exec('ALTER TABLE treinamento.treinamentos DROP CONSTRAINT IF EXISTS treinamentos_tipo_check');
+        $this->exec('ALTER TABLE treinamento.treinamentos RENAME COLUMN tipo TO modalidade');
+        $this->exec('ALTER TABLE treinamento.treinamentos RENAME COLUMN categoria TO tipo');
+        $this->exec('ALTER INDEX IF EXISTS treinamento.treinamentos_tipo_index RENAME TO treinamentos_modalidade_index');
+        $this->exec('ALTER INDEX IF EXISTS treinamento.treinamentos_categoria_index RENAME TO treinamentos_tipo_index');
+
+        $this->exec(<<<'SQL'
+            UPDATE treinamento.treinamentos
+            SET tipo = CASE
+                WHEN titulo ILIKE '%simulado%' THEN 'SIMULADO'
+                WHEN titulo ILIKE '%webin%' THEN 'WEBINARIO'
+                WHEN titulo ILIKE '%workshop%' THEN 'WORKSHOP'
+                ELSE 'SEMINARIO'
+            END
+            WHERE tipo = 'EVENTO'
+            SQL);
+    }
+
     /** Cria a FK so se ela ainda nao existe: reaplicar nao revalida nem trava as tabelas. */
-    private function chaveEstrangeira(string $tabela, string $nome, string $coluna, string $referencia): void
+    private function chaveEstrangeira(string $tabela, string $nome, string $coluna, string $referencia, string $aoExcluir = 'SET NULL'): void
     {
         $existe = $this->conexao()->selectOne(
             'SELECT 1 FROM pg_constraint WHERE conname = ? AND conrelid = ?::regclass',
@@ -1097,7 +1193,7 @@ return new class extends Migration
         );
 
         if ($existe === null) {
-            $this->exec("ALTER TABLE {$tabela} ADD CONSTRAINT {$nome} FOREIGN KEY ({$coluna}) REFERENCES {$referencia} (id) ON DELETE SET NULL");
+            $this->exec("ALTER TABLE {$tabela} ADD CONSTRAINT {$nome} FOREIGN KEY ({$coluna}) REFERENCES {$referencia} (id) ON DELETE {$aoExcluir}");
         }
     }
 
@@ -1122,7 +1218,7 @@ return new class extends Migration
             WITH numerados AS (
                 SELECT id, row_number() OVER (PARTITION BY curso_id ORDER BY created_at, id) AS numero
                 FROM treinamento.treinamentos
-                WHERE curso_id IS NOT NULL AND tipo = 'EAD' AND deleted_at IS NULL
+                WHERE curso_id IS NOT NULL AND modalidade = 'EAD' AND deleted_at IS NULL
             )
             UPDATE treinamento.treinamentos t
             SET versao = n.numero
@@ -1130,14 +1226,14 @@ return new class extends Migration
             WHERE t.id = n.id
               AND t.curso_id IN (
                   SELECT curso_id FROM treinamento.treinamentos
-                  WHERE curso_id IS NOT NULL AND tipo = 'EAD' AND deleted_at IS NULL
+                  WHERE curso_id IS NOT NULL AND modalidade = 'EAD' AND deleted_at IS NULL
                   GROUP BY curso_id, versao HAVING count(*) > 1
               )
               AND t.versao <> n.numero
             SQL);
 
         $this->exec("DROP INDEX IF EXISTS treinamento.{$nome}");
-        $this->exec("CREATE UNIQUE INDEX {$nome} ON treinamento.treinamentos (curso_id, versao) WHERE curso_id IS NOT NULL AND tipo = 'EAD' AND deleted_at IS NULL");
+        $this->exec("CREATE UNIQUE INDEX {$nome} ON treinamento.treinamentos (curso_id, versao) WHERE curso_id IS NOT NULL AND modalidade = 'EAD' AND deleted_at IS NULL");
     }
 
     /**

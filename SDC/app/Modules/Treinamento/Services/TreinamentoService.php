@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Jobs\EmitirCertificadosTreinamentoJob;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Rules\CursoSemOutroEad;
 use App\Modules\Shared\BaseService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Database\Eloquent\Model;
@@ -35,12 +36,12 @@ class TreinamentoService extends BaseService
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['tipo'])) {
-            $query->where('tipo', $filters['tipo']);
+        if (!empty($filters['modalidade'])) {
+            $query->where('modalidade', $filters['modalidade']);
         }
 
-        if (!empty($filters['categoria'])) {
-            $query->where('categoria', $filters['categoria']);
+        if (!empty($filters['tipo'])) {
+            $query->where('tipo', $filters['tipo']);
         }
 
         return $query->orderBy('created_at', 'desc')->paginate($perPage);
@@ -65,20 +66,25 @@ class TreinamentoService extends BaseService
     {
         // Sem `inscricoes`: a tela do curso nao lista inscritos (LGPD e N+1); quem
         // precisa deles usa a pagina de inscricoes, que exige treinamento.inscricoes.view.
-        return Treinamento::with(['curso', 'modulos'])
+        return Treinamento::with(['curso', 'pasta', 'modulos'])
             ->withCount(['inscricoes', 'inscricoesAprovadas'])
             ->find($id);
     }
 
-    public function create(array $data): Treinamento
+    /** Sem curso informado, a capacitacao se liga ao curso do catalogo de mesmo titulo (ou cria um). */
+    public function create(array $data, ?int $userId = null): Treinamento
     {
+        if (empty($data['curso_id'])) {
+            $data['curso_id'] = app(CatalogoService::class)->doTitulo((string) $data['titulo'], $userId)->id;
+        }
+
         $treinamento = $this->semColisaoDeVersao(fn () => Treinamento::create($data));
 
         app(HistoricoDoCursoService::class)->registrar(
             (int) $treinamento->id,
             TipoEventoCurso::CURSO_CRIADO,
             'Curso criado.',
-            ['titulo' => $treinamento->titulo, 'tipo' => $treinamento->tipo?->value],
+            ['titulo' => $treinamento->titulo, 'modalidade' => $treinamento->modalidade?->value],
         );
 
         return $treinamento;
@@ -116,7 +122,7 @@ class TreinamentoService extends BaseService
         try {
             return $grava();
         } catch (UniqueConstraintViolationException) {
-            throw new \DomainException('Este curso do catalogo ja tem um EAD. Para uma nova edicao, use "Nova versao" na tela do curso.');
+            throw new \DomainException(CursoSemOutroEad::MENSAGEM);
         }
     }
 

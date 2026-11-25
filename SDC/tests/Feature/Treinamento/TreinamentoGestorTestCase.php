@@ -8,9 +8,9 @@ use App\Http\Middleware\VerifyCsrfToken;
 use App\Models\Municipio;
 use App\Models\Role;
 use App\Models\User;
-use App\Modules\Treinamento\Enums\CategoriaTreinamento;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Enums\TipoTreinamento;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
@@ -105,8 +105,8 @@ abstract class TreinamentoGestorTestCase extends TestCase
             'titulo' => 'Curso de teste '.Str::random(8),
             'descricao' => 'Descricao do curso de teste.',
             'carga_horaria' => 20,
-            'categoria' => CategoriaTreinamento::CURSO->value,
-            'tipo' => TipoTreinamento::PRESENCIAL->value,
+            'tipo' => TipoTreinamento::CURSO->value,
+            'modalidade' => ModalidadeTreinamento::PRESENCIAL->value,
             'publico_alvo' => PublicoAlvo::SERVIDORES->value,
             'status' => StatusTreinamento::PLANEJADO->value,
             'inscricao_aprovacao_automatica' => false,
@@ -115,7 +115,7 @@ abstract class TreinamentoGestorTestCase extends TestCase
 
     protected function criarCursoEad(array $overrides = []): Treinamento
     {
-        return $this->criarCurso(array_merge(['tipo' => TipoTreinamento::EAD->value], $overrides));
+        return $this->criarCurso(array_merge(['modalidade' => ModalidadeTreinamento::EAD->value], $overrides));
     }
 
     protected function designarProfessor(Treinamento $curso, User $professor): TreinamentoProfessor

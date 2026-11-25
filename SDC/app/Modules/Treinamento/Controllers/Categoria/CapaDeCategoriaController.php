@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers\Categoria;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Treinamento\Enums\CategoriaOferta;
+use App\Modules\Treinamento\Models\Pasta;
 use App\Modules\Treinamento\Services\CapaDeCategoriaService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,8 +18,8 @@ class CapaDeCategoriaController extends Controller
 {
     public function __construct(private readonly CapaDeCategoriaService $capas) {}
 
-    public function __invoke(CategoriaOferta $categoria): Response
+    public function __invoke(Pasta $pasta): Response
     {
-        return $this->capas->responder($categoria);
+        return $this->capas->responder($pasta);
     }
 }

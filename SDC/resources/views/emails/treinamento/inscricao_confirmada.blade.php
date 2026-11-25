@@ -15,7 +15,7 @@
             <p style="margin:0 0 12px;">Olá, {{ $nomeInscrito }}!</p>
 
             <p style="margin:0 0 16px;">
-                Sua inscrição no {{ $treinamento->categoria->value === 'EVENTO' ? 'evento' : 'curso' }}
+                Sua inscrição no {{ $treinamento->tipo?->ehEvento() ? 'evento' : 'curso' }}
                 <strong>&ldquo;{{ $treinamento->titulo }}&rdquo;</strong> foi registrada com sucesso.
             </p>
 

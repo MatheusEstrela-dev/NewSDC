@@ -9,8 +9,8 @@ import { ehCapacitacaoLivre } from '@/Support/categoriaOferta';
  */
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
+  modalidade: { type: String, default: null },
   tipo: { type: String, default: null },
-  categoria: { type: String, default: null },
   comTutoria: { type: Boolean, default: false },
 });
 

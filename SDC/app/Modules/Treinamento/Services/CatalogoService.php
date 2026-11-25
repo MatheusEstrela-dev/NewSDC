@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services;
 
-use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Curso;
 use App\Modules\Treinamento\Models\Treinamento;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -42,25 +42,19 @@ class CatalogoService
         return $query->orderBy('nome')->paginate($porPagina)->withQueryString();
     }
 
-    /**
-     * Cursos ativos para o select da turma. `$incluirId` mantem o curso atual
-     * da turma na lista mesmo que ele tenha sido inativado depois.
-     *
-     * @return list<array{id: int, nome: string, sigla: ?string}>
-     */
-    public function opcoesAtivas(?int $incluirId = null): array
+    /** Curso do catalogo com o mesmo titulo (normalizado), se houver. */
+    public function cursoPorTitulo(string $titulo): ?Curso
     {
-        return Curso::query()
-            ->where(function ($q) use ($incluirId) {
-                $q->where('ativo', true);
-                if ($incluirId !== null) {
-                    $q->orWhere('id', $incluirId);
-                }
-            })
-            ->orderBy('nome')
-            ->get(['id', 'nome', 'sigla'])
-            ->map(fn (Curso $c) => ['id' => $c->id, 'nome' => $c->nome, 'sigla' => $c->sigla])
-            ->all();
+        $chave = self::normalizarNome($titulo);
+
+        return Curso::query()->get(['id', 'nome'])
+            ->first(fn (Curso $c) => self::normalizarNome($c->nome) === $chave);
+    }
+
+    /** Curso do catalogo do titulo: o existente ou um novo (ponto unico da ligacao automatica). */
+    public function doTitulo(string $titulo, ?int $userId = null): Curso
+    {
+        return $this->cursoPorTitulo($titulo) ?? $this->criar(['nome' => $titulo], $userId);
     }
 
     public function criar(array $dados, ?int $userId = null): Curso
@@ -117,7 +111,7 @@ class CatalogoService
      */
     public function vincularPorTitulo(bool $simular): array
     {
-        $turmas = Treinamento::query()->whereNull('curso_id')->get(['id', 'titulo', 'tipo']);
+        $turmas = Treinamento::query()->whereNull('curso_id')->get(['id', 'titulo', 'modalidade']);
         $porChave = $turmas->groupBy(fn (Treinamento $t) => self::normalizarNome((string) $t->titulo))
             ->reject(fn ($grupo, $chave) => $chave === '');
 
@@ -167,7 +161,7 @@ class CatalogoService
      */
     private function separarEadQueColidem(Collection $grupo, ?int $cursoId): array
     {
-        $ead = $grupo->filter(fn (Treinamento $t) => $t->tipo === TipoTreinamento::EAD)->sortBy('id')->values();
+        $ead = $grupo->filter(fn (Treinamento $t) => $t->modalidade === ModalidadeTreinamento::EAD)->sortBy('id')->values();
         $permitidos = $cursoId !== null && $this->cursoTemEad($cursoId) ? collect() : $ead->take(1);
         $ignoradas = $ead->diff($permitidos)->values();
 
@@ -179,7 +173,7 @@ class CatalogoService
     {
         return Treinamento::query()
             ->where('curso_id', $cursoId)
-            ->where('tipo', TipoTreinamento::EAD->value)
+            ->where('modalidade', ModalidadeTreinamento::EAD->value)
             ->when($ignorarTreinamentoId !== null, fn ($q) => $q->where('id', '<>', $ignorarTreinamentoId))
             ->exists();
     }

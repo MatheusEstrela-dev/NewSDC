@@ -67,7 +67,7 @@ function abrirCertificado(url) {
       variant="gradient"
     >
       <template v-if="pode_abrir" #actions>
-        <Button size="sm" :href="route('treinamentos.create', { categoria: 'CURSO', tipo: 'EAD' })">Abrir curso</Button>
+        <Button size="sm" :href="route('treinamentos.create', { tipo: 'CURSO', modalidade: 'EAD' })">Abrir curso</Button>
       </template>
     </PageHeader>
 
@@ -88,7 +88,7 @@ function abrirCertificado(url) {
 
           <template #corpo>
             <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <Badge v-if="!curso.eh_ead" variant="info">{{ curso.tipo_label }}</Badge>
+              <Badge v-if="!curso.eh_ead" variant="info">{{ curso.modalidade_label }}</Badge>
               <span>Público: {{ curso.publico_alvo_label }}</span>
               <span v-if="!curso.eh_ead && periodoDe(curso)">{{ periodoDe(curso) }}</span>
               <span v-if="!curso.eh_ead && curso.local" class="min-w-0 break-words">{{ curso.local }}</span>

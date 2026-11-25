@@ -35,8 +35,8 @@ class CapacitacoesDemoSeederTest extends TreinamentoGestorTestCase
 
         $this->assertGreaterThanOrEqual(12, $c['cursos']);
         $this->assertLessThanOrEqual(25, $c['cursos']);
-        foreach (['EAD', 'PRESENCIAL', 'ONLINE', 'SEMI_PRESENCIAL'] as $tipo) {
-            $this->assertArrayHasKey($tipo, $c['cursos_por_tipo']);
+        foreach (['EAD', 'PRESENCIAL', 'ONLINE', 'SEMI_PRESENCIAL'] as $modalidade) {
+            $this->assertArrayHasKey($modalidade, $c['cursos_por_modalidade']);
         }
         foreach (['PLANEJADO', 'EM_ANDAMENTO', 'CONCLUIDO', 'CANCELADO'] as $status) {
             $this->assertArrayHasKey($status, $c['cursos_por_status']);
@@ -47,8 +47,9 @@ class CapacitacoesDemoSeederTest extends TreinamentoGestorTestCase
         foreach (PublicoAlvo::cases() as $publico) {
             $this->assertArrayHasKey($publico->value, $c['cursos_por_publico']);
         }
-        $this->assertArrayHasKey('EVENTO', $c['cursos_por_categoria']);
-        $this->assertArrayHasKey('CURSO', $c['cursos_por_categoria']);
+        $this->assertArrayHasKey('SEMINARIO', $c['cursos_por_tipo']);
+        $this->assertArrayHasKey('WEBINARIO', $c['cursos_por_tipo']);
+        $this->assertArrayHasKey('CURSO', $c['cursos_por_tipo']);
         $this->assertGreaterThan(0, $c['cursos_publicados']);
         $this->assertLessThan($c['cursos'], $c['cursos_publicados'], 'Precisa haver curso nao publicado.');
 

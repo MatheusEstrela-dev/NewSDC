@@ -44,7 +44,7 @@ const resumo = computed(() => [
   { rotulo: 'Pendentes', valor: props.curso.inscricoes_pendentes },
   { rotulo: 'Vagas ocupadas', valor: props.curso.vagas_ocupadas },
   { rotulo: 'Vagas restantes', valor: props.curso.vagas_restantes ?? '∞' },
-  { rotulo: 'Modalidade', valor: props.curso.tipo_label },
+  { rotulo: 'Modalidade', valor: props.curso.modalidade_label },
 ]);
 
 function recarregar(campos) {
