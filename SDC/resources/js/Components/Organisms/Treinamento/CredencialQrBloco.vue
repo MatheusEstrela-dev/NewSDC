@@ -35,7 +35,6 @@ function enviarRegeracao() {
   regerando.value = true;
   router.post(route('treinamentos.aluno.credencial.regerar'), {}, {
     preserveScroll: true,
-    onSuccess: () => toast('Novo QR gerado. O anterior não vale mais.', 'success'),
     onError: () => toast('Não foi possível gerar um novo QR.', 'error'),
     onFinish: () => { regerando.value = false; },
   });

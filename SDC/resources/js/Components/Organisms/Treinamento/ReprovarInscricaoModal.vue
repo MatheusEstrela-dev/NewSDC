@@ -43,10 +43,7 @@ function confirmar() {
     .post(route('treinamentos.inscricoes.reprovar', props.inscricao.id), {
       preserveScroll: true,
       ...props.opcoes,
-      onSuccess: () => {
-        toast('Inscrição reprovada.', 'success');
-        emit('fechar');
-      },
+      onSuccess: () => emit('fechar'),
       onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível reprovar.', 'error'),
     });
 }

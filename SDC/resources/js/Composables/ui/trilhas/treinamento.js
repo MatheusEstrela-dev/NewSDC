@@ -73,7 +73,8 @@ const trilhas = {
     'Treinamento/Inscricoes/Index': (props) => [inicio, capacitacoes, detalhes(props), aqui('Inscrições')],
     'Treinamento/Certificados/Index': (props) => [inicio, capacitacoes, detalhes(props), aqui('Certificados')],
     'Treinamento/Gestao/Show': (props) => [inicio, capacitacoes, detalhes(props), aqui('Gestão')],
-    'Treinamento/Gestao/ListaVip': (props) => [inicio, capacitacoes, detalhes(props), aqui('Lista VIP')],
+    // Curso EAD: a Lista VIP e aba da Area do Gestor; nos demais, sub-pagina do detalhe.
+    'Treinamento/Gestao/ListaVip': (props) => [inicio, capacitacoes, props?.curso?.ead ? areaDoGestor : detalhes(props), aqui('Lista VIP')],
 
     'Treinamento/Aluno/MeusCursos': (props) => comPasta([inicio, capacitacoes], meusCursos, props),
     'Treinamento/Aluno/SalaDeAula': () => [inicio, capacitacoes, meusCursos, aqui('Sala de aula')],

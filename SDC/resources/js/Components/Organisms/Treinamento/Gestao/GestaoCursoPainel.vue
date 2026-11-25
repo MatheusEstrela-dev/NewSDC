@@ -64,7 +64,6 @@ function salvarVagas() {
   const valor = vagasForm.value.trim();
   router.put(route('treinamentos.gestor.vagas.update', props.curso.id), { numero_vagas: valor === '' ? null : valor }, {
     preserveScroll: true,
-    onSuccess: () => toast('Vagas do curso atualizadas.', 'success'),
     onError: (errors) => avisarErro(errors, 'Não foi possível atualizar as vagas.'),
   });
 }
@@ -73,7 +72,6 @@ const periodoForm = ref({ data_inicio: props.curso.data_inicio ?? '', data_fim: 
 function salvarPeriodo() {
   router.put(route('treinamentos.gestor.periodo.update', props.curso.id), { ...periodoForm.value }, {
     preserveScroll: true,
-    onSuccess: () => toast('Período do curso atualizado.', 'success'),
     onError: (errors) => avisarErro(errors, 'Não foi possível atualizar o período.'),
   });
 }

@@ -59,7 +59,6 @@ function executarRemocao() {
   enviando.value = true;
   router.delete(props.urlRemover, {
     preserveScroll: true,
-    onSuccess: () => toast('Imagem de capa removida.', 'success'),
     onError: (errors) => toast(errors.capa || 'Não foi possível remover a imagem.', 'error'),
     onFinish: () => { enviando.value = false; },
   });

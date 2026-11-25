@@ -137,33 +137,31 @@ const formatDate = (dateValue) => {
   return d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 };
 
-// successMessage null = sem toast local (o flash do servidor já informa o resultado).
-function postAction(url, data = {}, successMessage = 'Feito.') {
+// Sem toast de sucesso: o resultado (sucesso ou recusa) vem no aviso do servidor.
+function postAction(url, data = {}) {
   router.post(route(url, props.treinamento.id), data, {
     preserveScroll: true,
-    onSuccess: () => { if (successMessage) toast(successMessage, 'success'); },
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível concluir a ação.', 'error'),
   });
 }
 
 const modalInscricao = ref(false);
 const inscreverSe = (perfil) => {
-  postAction('treinamentos.inscrever', perfil, null);
+  postAction('treinamentos.inscrever', perfil);
   modalInscricao.value = false;
 };
 
 const confirmarPresenca = () => {
   router.post(route('treinamentos.inscricoes.autoconfirmar', props.minhaInscricao.id), {}, {
     preserveScroll: true,
-    onSuccess: () => toast('Presença confirmada com sucesso!', 'success'),
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível confirmar a presença.', 'error'),
   });
 };
-const criarVersao = () => postAction('treinamentos.versoes.store', {}, 'Nova versão criada.');
-const publicar = () => postAction('treinamentos.publicar', {}, 'Treinamento publicado no Portal do Cidadão!');
-const liberarPresenca = () => postAction('treinamentos.liberar-presenca', {}, 'Presenca liberada.');
-const bloquearPresenca = () => postAction('treinamentos.bloquear-presenca', {}, 'Presenca bloqueada.');
-const transicionar = (status) => postAction('treinamentos.status', { status }, 'Status atualizado.');
+const criarVersao = () => postAction('treinamentos.versoes.store');
+const publicar = () => postAction('treinamentos.publicar');
+const liberarPresenca = () => postAction('treinamentos.liberar-presenca');
+const bloquearPresenca = () => postAction('treinamentos.bloquear-presenca');
+const transicionar = (status) => postAction('treinamentos.status', { status });
 
 const confirmarFinalizar = () => pedirConfirmacao({
   title: 'Finalizar treinamento',
@@ -237,10 +235,7 @@ watch(buscaProfessor, (valor) => {
 function adicionarProfessor(userId) {
   router.post(route('treinamentos.professores.store', props.treinamento.id), { user_id: userId }, {
     preserveScroll: true,
-    onSuccess: () => {
-      toast('Professor designado.', 'success');
-      buscaProfessor.value = '';
-    },
+    onSuccess: () => { buscaProfessor.value = ''; },
     onError: (errors) => toast(Object.values(errors)[0] || 'Nao foi possivel designar o professor.', 'error'),
   });
 }
@@ -259,7 +254,6 @@ function removerProfessor(professor) {
 function removerProfessorConfirmado(userId) {
   router.delete(route('treinamentos.professores.destroy', [props.treinamento.id, userId]), {
     preserveScroll: true,
-    onSuccess: () => toast('Professor removido.', 'success'),
   });
 }
 

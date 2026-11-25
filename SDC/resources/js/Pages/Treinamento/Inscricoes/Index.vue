@@ -60,7 +60,6 @@ function irParaPagina(page) {
 function aprovar(inscricao) {
   router.post(route('treinamentos.inscricoes.aprovar', inscricao.id), {}, {
     preserveScroll: true,
-    onSuccess: () => toast('Inscrição aprovada.', 'success'),
     onError: (errors) => toast(Object.values(errors)[0] || 'Não foi possível aprovar.', 'error'),
   });
 }

@@ -34,7 +34,6 @@ function irParaPagina(page) {
 function reemitir(certificado) {
   router.post(route('treinamentos.certificados.reemitir', certificado.id), {}, {
     preserveScroll: true,
-    onSuccess: () => toast('Certificado reemitido.', 'success'),
     onError: () => toast('Não foi possível reemitir o certificado.', 'error'),
   });
 }

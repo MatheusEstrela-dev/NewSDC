@@ -105,10 +105,7 @@ function removerItem(item) {
     confirmText: 'Remover',
   }, () => router.delete(route('treinamentos.gestor.cronograma.destroy', [props.treinamentoId, item.id]), {
     preserveScroll: true,
-    onSuccess: () => {
-      toast('Item removido.', 'success');
-      carregar(competencia.value);
-    },
+    onSuccess: () => carregar(competencia.value),
   }));
 }
 </script>
