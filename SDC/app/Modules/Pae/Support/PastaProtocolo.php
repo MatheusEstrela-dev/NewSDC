@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Support;
 
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
 
 /**
  * Dados do protocolo que toda tela da pasta (relatorio, ficha, DCO, evacuacao,
- * simulados e anexos) recebe, incluindo as versoes do mesmo processo.
+ * simulados, anexos e checklist) recebe, incluindo as versoes do mesmo processo
+ * e o andamento do checklist.
  *
  * Versoes compartilham o prefixo dd.mm.aaaa-NNNN de num_protocolo e mudam so o
  * sufixo -VVV (ver PaeProtocoloService::relacionar e CicloProtocolo).
@@ -30,6 +32,7 @@ final class PastaProtocolo
             'arquivado' => (bool) $protocolo->arquivado,
             ...$extras,
             'versoes' => self::versoes($protocolo),
+            'checklist' => ProgressoChecklist::doProtocolo($protocolo),
         ];
     }
 

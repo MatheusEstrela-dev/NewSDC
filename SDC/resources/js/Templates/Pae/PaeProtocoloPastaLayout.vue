@@ -1,5 +1,5 @@
 <template>
-  <div :class="isMobile ? 'flex min-w-0 flex-col gap-4' : 'grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-6'">
+  <div :class="isMobile ? 'flex min-w-0 flex-col gap-4' : 'grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-6 xl:grid-cols-[17rem_minmax(0,1fr)]'">
     <PaeProtocoloPasta
       :protocolo="protocolo"
       :atual="atual"
