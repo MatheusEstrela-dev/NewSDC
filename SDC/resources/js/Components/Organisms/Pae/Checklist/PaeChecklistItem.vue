@@ -7,7 +7,6 @@
         </p>
         <p class="break-words text-xs text-slate-500 dark:text-slate-400">Base: {{ item.base }}</p>
       </div>
-      <span v-if="gravidade" class="shrink-0 self-start rounded-md px-2 py-0.5 text-xs font-semibold" :class="gravidade.classe" :title="item.artigos || ''">{{ gravidade.rotulo }}</span>
     </div>
 
     <div v-if="item.tipo !== 'texto'" class="flex flex-wrap items-center gap-2">
@@ -70,17 +69,7 @@ const OPCOES = [
   { valor: 'nao_aplicavel', rotulo: 'Não se aplica', ativo: 'bg-slate-600 text-white dark:bg-slate-500' },
 ];
 
-const GRAVIDADES = {
-  sumaria: { rotulo: 'Reprovação sumária', classe: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300' },
-  reprovacao: { rotulo: 'Reprovação', classe: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300' },
-  ccpae: { rotulo: 'Bloqueia CCPAE', classe: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
-};
-
 const abrirObservacao = ref(false);
-const gravidade = computed(() => {
-  const g = GRAVIDADES[props.item.gravidade];
-  return g ? { ...g, rotulo: props.item.artigos ? `${g.rotulo} · ${props.item.artigos}` : g.rotulo } : null;
-});
 const observacaoAberta = computed(() => props.item.tipo === 'texto'
   || abrirObservacao.value
   || props.modelValue.resposta === 'nao'
