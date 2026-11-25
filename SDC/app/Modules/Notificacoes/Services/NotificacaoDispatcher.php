@@ -67,6 +67,7 @@ class NotificacaoDispatcher
         // Canais de rede acumulam destinatarios e saem em lote depois do loop.
         $emLote = [WebPushChannel::class => [], EmailNotificacaoChannel::class => []];
         $chunk = max(1, (int) config('notificacoes.entrega.chunk_destinatarios', 200));
+        $permitidos = $this->canaisPermitidos($spec);
 
         foreach ($usuarios->chunk($chunk) as $lote) {
             foreach ($lote as $usuario) {
@@ -76,6 +77,12 @@ class NotificacaoDispatcher
                     ?? UserNotificationPreference::padrao($id, $spec->modulo);
 
                 $canais = GeneralNotification::canaisPara($pref);
+
+                // O filtro da spec so tira canal: o que a preferencia desligou
+                // continua desligado.
+                if ($permitidos !== null) {
+                    $canais = array_values(array_intersect($canais, $permitidos));
+                }
 
                 if ($canais === []) {
                     continue;
@@ -163,6 +170,27 @@ class NotificacaoDispatcher
     public function enviarPara(NotificacaoSpec $spec, Model|int|string $destinatario): bool
     {
         return $this->enviar($spec, [$destinatario]) === 1;
+    }
+
+    /**
+     * Filtro de canais da spec traduzido pela MESMA regra da preferencia
+     * (GeneralNotification::canaisPara), uma vez por envio: canal_sistema leva o
+     * broadcast junto e o filtro nunca diverge da tela de preferencias.
+     * Null = sem filtro.
+     *
+     * @return list<string>|null
+     */
+    private function canaisPermitidos(NotificacaoSpec $spec): ?array
+    {
+        $filtro = $spec->filtroDeCanais();
+
+        if ($filtro === null) {
+            return null;
+        }
+
+        return GeneralNotification::canaisPara(
+            new UserNotificationPreference(array_fill_keys($filtro, true))
+        );
     }
 
     /**
