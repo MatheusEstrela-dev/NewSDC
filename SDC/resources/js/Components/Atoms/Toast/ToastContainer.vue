@@ -3,17 +3,31 @@ import { ref, onMounted, onUnmounted } from 'vue';
 
 const toasts = ref([]);
 let idCounter = 0;
+const temporizadores = new Map();
 
-function addToast({ message, type = 'info', duration = 4000, noIcon = false }) {
-    const id = ++idCounter;
-    toasts.value.push({ id, message, type, duration, noIcon });
-
+function agendarRemocao({ id, duration }) {
+    clearTimeout(temporizadores.get(id));
     if (duration > 0) {
-        setTimeout(() => removeToast(id), duration);
+        temporizadores.set(id, setTimeout(() => removeToast(id), duration));
     }
 }
 
+function addToast({ message, type = 'info', duration = 4000, noIcon = false }) {
+    // Aviso igual ainda na tela (acao repetida): renova o tempo dele em vez de empilhar outro.
+    const igual = toasts.value.find((t) => t.message === message && t.type === type);
+    if (igual) {
+        agendarRemocao(igual);
+        return;
+    }
+
+    const toast = { id: ++idCounter, message, type, duration, noIcon };
+    toasts.value.push(toast);
+    agendarRemocao(toast);
+}
+
 function removeToast(id) {
+    clearTimeout(temporizadores.get(id));
+    temporizadores.delete(id);
     const idx = toasts.value.findIndex((t) => t.id === id);
     if (idx !== -1) toasts.value.splice(idx, 1);
 }

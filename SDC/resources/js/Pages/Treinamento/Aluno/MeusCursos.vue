@@ -7,7 +7,7 @@ import CertificadoItem from '@/Components/Molecules/Treinamento/CertificadoItem.
 import AvaliacaoCursoCard from '@/Components/Organisms/Treinamento/AvaliacaoCursoCard.vue';
 import InscricaoSexoModal from '@/Components/Organisms/Treinamento/InscricaoSexoModal.vue';
 import PastasDeCategoria from '@/Components/Organisms/Treinamento/PastasDeCategoria.vue';
-import CabecalhoDaPasta from '@/Components/Molecules/Treinamento/CabecalhoDaPasta.vue';
+import BarraDaPasta from '@/Components/Molecules/Treinamento/BarraDaPasta.vue';
 import CursoEadCard from '@/Components/Molecules/Treinamento/CursoEadCard.vue';
 import SecaoRecolhivel from '@/Components/Molecules/Treinamento/SecaoRecolhivel.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
@@ -17,6 +17,7 @@ import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { useToast } from '@/Composables/useToast';
 import { useCursosAoVivo } from '@/Composables/treinamento/useCursosAoVivo';
+import { useFiltroDeCursos } from '@/Composables/treinamento/useFiltroDeCursos';
 
 defineOptions({ layout: AuthenticatedLayout });
 
@@ -40,6 +41,14 @@ const props = defineProps({
 useCursosAoVivo(['continuar', 'meus_cursos', 'disponiveis', 'categorias', 'certificados', 'avaliacoes_pendentes', 'credencial']);
 
 const categoriaAtiva = computed(() => props.categorias.find((c) => c.ativa) ?? null);
+
+// Busca e situacao dentro da pasta: os cursos ja estao na tela, entao filtra aqui.
+const { busca, situacao, opcoes, filtrados, outrosFiltrados } = useFiltroDeCursos(
+  () => props.meus_cursos,
+  'inscrito',
+  () => props.disponiveis,
+  () => categoriaAtiva.value?.valor,
+);
 
 // Abrir/fechar a pasta e navegar (?categoria=), sem replace: o "voltar" do navegador retorna as pastas.
 function abrirPasta(valor) {
@@ -80,7 +89,7 @@ function inscrever(perfil) {
   <div class="pb-8">
     <PageHeader
       title="Meus cursos"
-      description="Seus cursos e os abertos para inscrição, organizados por categoria"
+      :description="categoriaAtiva?.descricao || 'Seus cursos e os abertos para inscrição, organizados por categoria'"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     />
@@ -142,16 +151,17 @@ function inscrever(perfil) {
     </template>
 
     <section v-else class="mt-6">
-      <CabecalhoDaPasta :categoria="categoriaAtiva" @voltar="abrirPasta(null)" />
+      <!-- Voltar para as pastas fica na trilha do topo; aqui so busca e filtro. -->
+      <BarraDaPasta v-model:busca="busca" v-model:situacao="situacao" :opcoes="opcoes" :total="categoriaAtiva.total_rotulo" />
 
-      <SecaoRecolhivel titulo="Minhas capacitações nesta categoria" :total="meus_cursos.length" namespace="treinamento-aluno" secao-id="meus-cursos">
-        <CardBase v-if="meus_cursos.length === 0">
-          <Text color="muted">Você ainda não tem capacitações nesta categoria.</Text>
+      <SecaoRecolhivel titulo="Minhas capacitações nesta categoria" :total="filtrados.length" namespace="treinamento-aluno" secao-id="meus-cursos">
+        <CardBase v-if="filtrados.length === 0">
+          <Text color="muted">{{ meus_cursos.length === 0 ? 'Você ainda não tem capacitações nesta categoria.' : 'Nenhuma capacitação sua combina com o filtro.' }}</Text>
         </CardBase>
 
         <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           <CursoEadCard
-            v-for="curso in meus_cursos"
+            v-for="curso in filtrados"
             :key="curso.id"
             :curso="curso"
             modo="inscrito"
@@ -161,14 +171,14 @@ function inscrever(perfil) {
         </div>
       </SecaoRecolhivel>
 
-      <SecaoRecolhivel class="mt-8" titulo="Disponíveis para inscrição" :total="disponiveis.length" namespace="treinamento-aluno" secao-id="disponiveis">
-        <CardBase v-if="disponiveis.length === 0">
-          <Text color="muted">Nenhuma capacitação aberta para inscrição nesta categoria.</Text>
+      <SecaoRecolhivel class="mt-8" titulo="Disponíveis para inscrição" :total="outrosFiltrados.length" namespace="treinamento-aluno" secao-id="disponiveis">
+        <CardBase v-if="outrosFiltrados.length === 0">
+          <Text color="muted">{{ disponiveis.length === 0 ? 'Nenhuma capacitação aberta para inscrição nesta categoria.' : 'Nenhuma capacitação aberta combina com a busca.' }}</Text>
         </CardBase>
 
         <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           <CursoEadCard
-            v-for="curso in disponiveis"
+            v-for="curso in outrosFiltrados"
             :key="curso.id"
             :curso="curso"
             modo="disponivel"

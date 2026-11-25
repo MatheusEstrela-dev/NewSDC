@@ -201,7 +201,8 @@ onBeforeUnmount(enviarPendente);
       Pré-visualização: o progresso não é salvo
     </div>
 
-    <div class="grid min-h-[520px] grid-cols-1 lg:grid-cols-[300px_1fr]">
+    <!-- Tela estreita: a linha do botao da trilha fica com a altura dele e o conteudo ocupa o resto (sem faixa vazia). -->
+    <div class="grid min-h-[520px] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[300px_1fr] lg:grid-rows-none">
       <div class="min-w-0">
         <button
           type="button"

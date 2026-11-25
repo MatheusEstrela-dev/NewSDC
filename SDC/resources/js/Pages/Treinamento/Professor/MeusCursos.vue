@@ -11,9 +11,10 @@ import CursoEadCard from '@/Components/Molecules/Treinamento/CursoEadCard.vue';
 import CapaCursoUpload from '@/Components/Molecules/Treinamento/CapaCursoUpload.vue';
 import AcoesCicloCurso from '@/Components/Organisms/Treinamento/Professor/AcoesCicloCurso.vue';
 import PastasDeCategoria from '@/Components/Organisms/Treinamento/PastasDeCategoria.vue';
-import CabecalhoDaPasta from '@/Components/Molecules/Treinamento/CabecalhoDaPasta.vue';
+import BarraDaPasta from '@/Components/Molecules/Treinamento/BarraDaPasta.vue';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { useCursosAoVivo } from '@/Composables/treinamento/useCursosAoVivo';
+import { useFiltroDeCursos } from '@/Composables/treinamento/useFiltroDeCursos';
 
 defineOptions({ layout: AuthenticatedLayout });
 
@@ -32,6 +33,14 @@ const props = defineProps({
 useCursosAoVivo(['cursos', 'pode_abrir', 'categorias'], { professor: true });
 
 const categoriaAtiva = computed(() => props.categorias.find((c) => c.ativa) ?? null);
+
+// Busca e situacao dentro da pasta: os cursos ja estao na tela, entao filtra aqui.
+const { busca, situacao, opcoes, filtrados } = useFiltroDeCursos(
+  () => props.cursos,
+  'professor',
+  null,
+  () => categoriaAtiva.value?.valor,
+);
 
 // Abrir/fechar a pasta e navegar (?categoria=), sem replace: o "voltar" do navegador retorna as pastas.
 function abrirPasta(valor) {
@@ -62,7 +71,7 @@ function abrirCertificado(url) {
   <div class="pb-8">
     <PageHeader
       title="Meus cursos"
-      :description="pode_abrir ? 'Todos os cursos e eventos' : 'Cursos em que você foi designado como professor'"
+      :description="categoriaAtiva?.descricao || (pode_abrir ? 'Todos os cursos e eventos' : 'Cursos em que você foi designado como professor')"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     >
@@ -74,14 +83,15 @@ function abrirCertificado(url) {
     <PastasDeCategoria v-if="!categoriaAtiva" class="mt-6" :categorias="categorias" :pode-editar-capa="pode_editar_capa" @abrir="abrirPasta" />
 
     <section v-else class="mt-6">
-      <CabecalhoDaPasta :categoria="categoriaAtiva" @voltar="abrirPasta(null)" />
+      <!-- Voltar para as pastas fica na trilha do topo; aqui so busca e filtro. -->
+      <BarraDaPasta v-model:busca="busca" v-model:situacao="situacao" :opcoes="opcoes" :total="categoriaAtiva.total_rotulo" />
 
-      <CardBase v-if="cursos.length === 0">
-        <Text color="muted">Nenhuma capacitação nesta categoria ainda.</Text>
+      <CardBase v-if="filtrados.length === 0">
+        <Text color="muted">{{ cursos.length === 0 ? 'Nenhuma capacitação nesta categoria ainda.' : 'Nenhuma capacitação combina com o filtro.' }}</Text>
       </CardBase>
 
       <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <CursoEadCard v-for="curso in cursos" :key="curso.id" :curso="curso" modo="professor">
+        <CursoEadCard v-for="curso in filtrados" :key="curso.id" :curso="curso" modo="professor">
           <template v-if="curso.eh_ead" #capa-acoes>
             <CapaCursoUpload :curso="curso" />
           </template>

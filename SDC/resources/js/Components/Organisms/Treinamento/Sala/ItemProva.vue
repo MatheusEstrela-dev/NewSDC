@@ -40,10 +40,6 @@ const ehUltima = computed(() => indice.value === total.value - 1);
 const emTentativa = computed(() => tentativa.value !== null && resultado.value === null);
 const temAberta = computed(() => situacao.value?.tentativa_aberta_id != null);
 
-const numeroTentativa = computed(() => (tentativa.value
-  ? tentativa.value.numero
-  : (situacao.value?.tentativas_enviadas ?? 0) + 1));
-
 const motivoBloqueio = computed(() => {
   if (!props.item.liberado) return 'Conclua antes os demais itens obrigatórios desta pasta para liberar a prova.';
   if (situacao.value?.aprovada) return null;
@@ -200,9 +196,10 @@ onMounted(() => {
             <dd class="text-lg font-bold text-slate-800 dark:text-slate-100">{{ formatarNota(situacao.nota_minima, situacao.escala_nota) }}</dd>
           </div>
           <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-            <dt class="text-xs text-slate-500 dark:text-slate-400">Tentativa</dt>
+            <!-- Conta as tentativas ja enviadas (antes mostrava o numero da proxima, mesmo com o aluno aprovado). -->
+            <dt class="text-xs text-slate-500 dark:text-slate-400">Tentativas usadas</dt>
             <dd class="text-lg font-bold text-slate-800 dark:text-slate-100">
-              {{ Math.min(numeroTentativa, situacao.tentativas_permitidas) }} de {{ situacao.tentativas_permitidas }}
+              {{ Math.min(situacao.tentativas_enviadas ?? 0, situacao.tentativas_permitidas) }} de {{ situacao.tentativas_permitidas }}
             </dd>
           </div>
           <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
