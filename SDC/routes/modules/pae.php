@@ -11,7 +11,6 @@ use App\Modules\Pae\Controllers\PaeEvacuacaoController;
 use App\Modules\Pae\Controllers\PaeNotificacaoController;
 use App\Modules\Pae\Controllers\PaeProtocoloController;
 use App\Modules\Pae\Controllers\PaeSimuladoController;
-use App\Modules\Pae\Support\Checklist\ChecklistGmg83;
 
 Route::prefix('pae')->name('pae.')->group(function () {
 
@@ -150,13 +149,13 @@ Route::prefix('pae')->name('pae.')->group(function () {
         ->name('protocolo.simulados.relatorios.download')
         ->middleware('can:pae.protocolos.view');
 
-    Route::get('/protocolo/{paeProtocolo}/checklist/{secao}', [PaeChecklistController::class, 'show'])
-        ->whereIn('secao', array_keys(ChecklistGmg83::SECOES))
+    Route::get('/protocolo/{paeProtocolo}/checklist/{pasta:slug}', [PaeChecklistController::class, 'show'])
+        ->withoutScopedBindings()
         ->name('protocolo.checklist.show')
         ->middleware('can:pae.protocolos.view');
 
-    Route::put('/protocolo/{paeProtocolo}/checklist/{secao}', [PaeChecklistController::class, 'salvar'])
-        ->whereIn('secao', array_keys(ChecklistGmg83::SECOES))
+    Route::put('/protocolo/{paeProtocolo}/checklist/{pasta:slug}', [PaeChecklistController::class, 'salvar'])
+        ->withoutScopedBindings()
         ->name('protocolo.checklist.salvar')
         ->middleware('can:pae.protocolos.edit');
 

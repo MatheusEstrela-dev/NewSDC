@@ -5,115 +5,117 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Services;
 
 use App\Models\User;
+use App\Modules\Pae\Enums\RespostaChecklist;
+use App\Modules\Pae\Models\PaeChecklistItem;
+use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeChecklistResposta;
 use App\Modules\Pae\Models\PaeProtocolo;
-use App\Modules\Pae\Support\Checklist\ChecklistGmg83;
 use App\Modules\Pae\Support\TimelinePae;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Checklist de analise GMG 83 por secao da pasta do protocolo.
+ * Checklist de analise GMG 83 por pasta da lista do protocolo.
  * Respostas sao mutaveis (uma linha por item); o historico fica na timeline.
  */
 final class PaeChecklistService
 {
-    private const SECAO_CONSOLIDADA = 'relatorio';
-
     /** @return array<string, mixed> */
-    public function secao(PaeProtocolo $protocolo, string $secao): array
+    public function pasta(PaeProtocolo $protocolo, PaeChecklistPasta $pasta): array
     {
-        $itens = ChecklistGmg83::daSecao($secao);
-        $respostas = $this->respostas($protocolo, array_keys($itens));
+        $grupos = $pasta->itens()
+            ->visiveisNo($protocolo)
+            ->with(['respostas' => static fn (HasMany $q) => $q->where('protocolo_id', $protocolo->id)->with('atualizador:id,name')])
+            ->orderBy('ordem')
+            ->get()
+            ->groupBy('grupo')
+            ->map(fn (Collection $itens, string $titulo): array => [
+                'titulo' => $titulo,
+                'itens' => $itens->map($this->paraTela(...))->values()->all(),
+            ])
+            ->values()
+            ->all();
 
-        $grupos = [];
-        foreach ($itens as $codigo => $item) {
-            $grupos[$item['grupo']][] = $this->paraTela($codigo, $item, $respostas->get($codigo));
-        }
-
-        $dados = [
-            'secao' => $secao,
-            'titulo' => ChecklistGmg83::SECOES[$secao],
-            'catalogo_versao' => ChecklistGmg83::VERSAO,
-            'grupos' => array_map(
-                static fn (string $titulo, array $lista): array => ['titulo' => $titulo, 'itens' => $lista],
-                array_keys($grupos),
-                array_values($grupos),
-            ),
-            'resumo' => $this->resumo($itens, $respostas),
+        return [
+            'slug' => $pasta->slug,
+            'nome' => $pasta->nome,
+            'titulo' => $pasta->titulo,
+            'grupos' => $grupos,
+            'pendencias' => $pasta->consolidaPendencias() ? $this->pendencias($protocolo) : null,
         ];
-
-        if ($secao === self::SECAO_CONSOLIDADA) {
-            $dados['pendencias'] = $this->pendencias($protocolo);
-        }
-
-        return $dados;
     }
 
     /**
      * @param  list<array{codigo: string, resposta?: ?string, observacao?: ?string}>  $respostas
      */
-    public function salvar(PaeProtocolo $protocolo, string $secao, array $respostas, User $user): void
+    public function salvar(PaeProtocolo $protocolo, PaeChecklistPasta $pasta, array $respostas, User $user): void
     {
-        $itens = ChecklistGmg83::daSecao($secao);
+        $itens = $pasta->itens()
+            ->visiveisNo($protocolo)
+            ->whereIn('codigo', array_column($respostas, 'codigo'))
+            ->get()
+            ->keyBy('codigo');
         $this->validar($itens, $respostas);
 
-        DB::transaction(function () use ($protocolo, $secao, $respostas, $user): void {
+        DB::transaction(static function () use ($protocolo, $pasta, $itens, $respostas, $user): void {
             $locked = PaeProtocolo::query()->whereKey($protocolo->id)->lockForUpdate()->firstOrFail();
             if ($locked->arquivado) {
                 throw ValidationException::withMessages(['protocolo' => 'Protocolo arquivado: o checklist está disponível só para consulta.']);
             }
 
+            $preenchidas = [];
+            $vazias = [];
             foreach ($respostas as $resposta) {
-                $observacao = trim((string) ($resposta['observacao'] ?? '')) ?: null;
+                $itemId = $itens->get($resposta['codigo'])->id;
                 $valor = $resposta['resposta'] ?? null;
-                $chave = ['codigo' => $resposta['codigo']];
+                $observacao = trim((string) ($resposta['observacao'] ?? ''));
 
-                if ($valor === null && $observacao === null) {
-                    $locked->checklistRespostas()->where($chave)->delete();
+                if ($valor === null && $observacao === '') {
+                    $vazias[] = $itemId;
                     continue;
                 }
 
-                $locked->checklistRespostas()->updateOrCreate($chave, [
+                $preenchidas[] = [
+                    'protocolo_id' => $locked->id,
+                    'item_id' => $itemId,
                     'resposta' => $valor,
-                    'observacao' => $observacao,
-                    'catalogo_versao' => ChecklistGmg83::VERSAO,
+                    'observacao' => $observacao === '' ? null : $observacao,
                     'updated_by' => $user->id,
-                ]);
+                ];
             }
+
+            $locked->checklistRespostas()->whereIn('item_id', $vazias)->delete();
+            PaeChecklistResposta::query()->upsert($preenchidas, ['protocolo_id', 'item_id'], ['resposta', 'observacao', 'updated_by']);
 
             TimelinePae::registrar(
                 $locked,
                 'checklist_gmg83',
-                sprintf('Checklist GMG 83 atualizado: %s (%d item(ns)).', ChecklistGmg83::SECOES[$secao], count($respostas)),
+                sprintf('Checklist GMG 83 atualizado: %s (%d item(ns)).', $pasta->nome, count($respostas)),
                 $user,
             );
         });
     }
 
     /**
-     * Itens marcados "Nao" em todas as secoes: base dos apontamentos ao empreendedor.
+     * Itens marcados "Nao" em todas as pastas: base dos apontamentos ao empreendedor.
      *
      * @return list<array<string, mixed>>
      */
-    public function pendencias(PaeProtocolo $protocolo): array
+    private function pendencias(PaeProtocolo $protocolo): array
     {
-        $catalogo = ChecklistGmg83::ITENS;
-        $ordem = array_flip(array_keys($catalogo));
-
         return $protocolo->checklistRespostas()
-            ->where('resposta', 'nao')
-            ->get(['codigo', 'observacao'])
-            ->filter(static fn (PaeChecklistResposta $r): bool => isset($catalogo[$r->codigo]))
-            ->sortBy(static fn (PaeChecklistResposta $r): int => $ordem[$r->codigo])
+            ->where('resposta', RespostaChecklist::Nao)
+            ->with('item.pasta')
+            ->get()
+            ->sortBy(static fn (PaeChecklistResposta $r): array => [$r->item->pasta->ordem, $r->item->ordem])
             ->map(static fn (PaeChecklistResposta $r): array => [
-                'codigo' => $r->codigo,
-                'texto' => $catalogo[$r->codigo]['texto'],
-                'secao' => $catalogo[$r->codigo]['secao'],
-                'secao_titulo' => ChecklistGmg83::SECOES[$catalogo[$r->codigo]['secao']],
-                'gravidade' => $catalogo[$r->codigo]['gravidade'],
-                'artigos' => $catalogo[$r->codigo]['artigos'],
+                'codigo' => $r->item->codigo,
+                'texto' => $r->item->texto,
+                'pasta' => $r->item->pasta->nome,
+                'gravidade' => $r->item->gravidade,
+                'artigos' => $r->item->artigos,
                 'observacao' => $r->observacao,
             ])
             ->values()
@@ -121,28 +123,21 @@ final class PaeChecklistService
     }
 
     /**
-     * @param  array<string, array<string, mixed>>  $itens
+     * @param  Collection<string, PaeChecklistItem>  $itens
      * @param  list<array<string, mixed>>  $respostas
      */
-    private function validar(array $itens, array $respostas): void
+    private function validar(Collection $itens, array $respostas): void
     {
         $erros = [];
         foreach ($respostas as $indice => $resposta) {
-            $codigo = $resposta['codigo'] ?? null;
-            $item = $itens[$codigo] ?? null;
+            $item = $itens->get($resposta['codigo']);
             if ($item === null) {
-                $erros["respostas.{$indice}.codigo"] = 'Item que não pertence a esta seção do checklist.';
+                $erros["respostas.{$indice}.codigo"] = 'Item que não pertence a esta pasta do checklist.';
                 continue;
             }
 
-            $valor = $resposta['resposta'] ?? null;
-            $permitidos = match ($item['tipo']) {
-                'marcacao' => ['sim'],
-                'texto' => [],
-                default => ChecklistGmg83::RESPOSTAS,
-            };
-            if ($valor !== null && ! in_array($valor, $permitidos, true)) {
-                $erros["respostas.{$indice}.resposta"] = "Resposta inválida para o item {$codigo}.";
+            if (! $item->tipo->aceita(RespostaChecklist::tryFrom((string) ($resposta['resposta'] ?? '')))) {
+                $erros["respostas.{$indice}.resposta"] = "Resposta inválida para o item {$item->codigo}.";
             }
         }
 
@@ -151,56 +146,22 @@ final class PaeChecklistService
         }
     }
 
-    /**
-     * @param  list<string>  $codigos
-     * @return Collection<string, PaeChecklistResposta>
-     */
-    private function respostas(PaeProtocolo $protocolo, array $codigos): Collection
+    /** @return array<string, mixed> */
+    private function paraTela(PaeChecklistItem $item): array
     {
-        return $protocolo->checklistRespostas()
-            ->whereIn('codigo', $codigos)
-            ->with('atualizador:id,name')
-            ->get()
-            ->keyBy('codigo');
-    }
+        $resposta = $item->respostas->first();
 
-    /**
-     * @param  array<string, mixed>  $item
-     * @return array<string, mixed>
-     */
-    private function paraTela(string $codigo, array $item, ?PaeChecklistResposta $resposta): array
-    {
         return [
-            'codigo' => $codigo,
-            'texto' => $item['texto'],
-            'base' => $item['base'],
-            'gravidade' => $item['gravidade'],
-            'artigos' => $item['artigos'],
-            'tipo' => $item['tipo'],
-            'resposta' => $resposta?->resposta,
+            'codigo' => $item->codigo,
+            'texto' => $item->texto,
+            'base' => $item->base_legal,
+            'gravidade' => $item->gravidade,
+            'artigos' => $item->artigos,
+            'tipo' => $item->tipo->value,
+            'resposta' => $resposta?->resposta?->value,
             'observacao' => $resposta?->observacao,
             'atualizado_em' => $resposta?->updated_at?->toIso8601String(),
             'atualizado_por' => $resposta?->atualizador?->name,
-        ];
-    }
-
-    /**
-     * @param  array<string, array<string, mixed>>  $itens
-     * @param  Collection<string, PaeChecklistResposta>  $respostas
-     * @return array{total: int, respondidos: int, nao: int}
-     */
-    private function resumo(array $itens, Collection $respostas): array
-    {
-        // Os codigos tem ponto (B.1); Collection::only os leria como chave aninhada.
-        $avaliaveis = array_filter($itens, static fn (array $item): bool => $item['tipo'] === 'resposta');
-        $respondidas = $respostas->filter(
-            static fn (PaeChecklistResposta $r): bool => isset($avaliaveis[$r->codigo]) && $r->resposta !== null,
-        );
-
-        return [
-            'total' => count($avaliaveis),
-            'respondidos' => $respondidas->count(),
-            'nao' => $respondidas->where('resposta', 'nao')->count(),
         ];
     }
 }

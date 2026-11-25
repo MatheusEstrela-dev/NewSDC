@@ -1,35 +1,35 @@
-import axios from 'axios';
-import { computed, reactive, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 
-// Checklist GMG 83 de uma secao da pasta: carrega, guarda o rascunho local e
-// envia so os itens alterados.
-export function usePaeChecklist(protocoloId, secao) {
-  const dados = ref(null);
-  const carregando = ref(false);
+// Checklist GMG 83 de uma pasta: guarda o rascunho local e envia so os itens
+// alterados. `checklist` e um getter da prop do Inertia.
+export function usePaeChecklist(protocoloId, checklist) {
   const salvando = ref(false);
-  const erroGeral = ref('');
   const erros = ref({});
   const rascunho = reactive({});
-  let original = {};
+  const original = shallowRef({});
 
-  const itens = computed(() => (dados.value?.grupos ?? []).flatMap((grupo) => grupo.itens));
-
-  function aplicar(resposta) {
-    dados.value = resposta;
-    original = {};
-    Object.keys(rascunho).forEach((codigo) => delete rascunho[codigo]);
-    itens.value.forEach((item) => {
-      original[item.codigo] = { resposta: item.resposta ?? null, observacao: item.observacao ?? '' };
-      rascunho[item.codigo] = { ...original[item.codigo] };
-    });
-    erros.value = {};
-  }
+  const itens = computed(() => checklist().grupos.flatMap((grupo) => grupo.itens));
 
   const alterados = computed(() => Object.keys(rascunho).filter((codigo) => {
     const atual = rascunho[codigo];
-    const base = original[codigo];
-    return atual.resposta !== base.resposta || atual.observacao.trim() !== base.observacao.trim();
+    const base = original.value[codigo];
+    return base && (atual.resposta !== base.resposta || atual.observacao.trim() !== base.observacao.trim());
   }));
+
+  // Dados novos do servidor nao apagam o que o analista ainda nao salvou: depois
+  // de um erro de validacao o Inertia tambem reenvia as props.
+  watch(checklist, () => {
+    const emEdicao = new Set(alterados.value);
+    original.value = Object.fromEntries(itens.value.map((item) => [
+      item.codigo,
+      { resposta: item.resposta ?? null, observacao: item.observacao ?? '' },
+    ]));
+    Object.keys(rascunho).filter((codigo) => !original.value[codigo]).forEach((codigo) => delete rascunho[codigo]);
+    Object.entries(original.value).forEach(([codigo, base]) => {
+      if (!emEdicao.has(codigo)) rascunho[codigo] = { ...base };
+    });
+  }, { immediate: true });
 
   const resumo = computed(() => {
     const avaliaveis = itens.value.filter((item) => item.tipo === 'resposta');
@@ -41,51 +41,36 @@ export function usePaeChecklist(protocoloId, secao) {
     };
   });
 
-  async function carregar() {
-    carregando.value = true;
-    erroGeral.value = '';
-    try {
-      const { data } = await axios.get(route('pae.protocolo.checklist.show', [protocoloId, secao]));
-      aplicar(data);
-    } catch {
-      erroGeral.value = 'Não foi possível carregar o checklist. Recarregue a página.';
-    } finally {
-      carregando.value = false;
-    }
-  }
+  const erroGeral = computed(() => {
+    const chaves = Object.keys(erros.value);
+    if (!chaves.length) return '';
+    return chaves.some((chave) => rascunho[chave]) ? 'Corrija os itens destacados.' : erros.value[chaves[0]];
+  });
 
-  async function salvar() {
+  function salvar() {
     const codigos = alterados.value;
-    if (!codigos.length) return false;
+    if (!codigos.length || salvando.value) return;
 
-    salvando.value = true;
-    erroGeral.value = '';
-    try {
-      const respostas = codigos.map((codigo) => ({ codigo, ...rascunho[codigo] }));
-      const { data } = await axios.put(route('pae.protocolo.checklist.salvar', [protocoloId, secao]), { respostas });
-      aplicar(data);
-      return true;
-    } catch (erro) {
-      const errosServidor = erro.response?.status === 422 ? erro.response.data.errors ?? {} : null;
-      if (!errosServidor) {
-        erroGeral.value = 'Não foi possível salvar o checklist. Tente novamente.';
-        return false;
-      }
-      erros.value = Object.fromEntries(Object.entries(errosServidor).map(([campo, mensagens]) => {
-        const indice = campo.match(/^respostas\.(\d+)\./)?.[1];
-        return [indice !== undefined ? codigos[Number(indice)] : campo, mensagens[0]];
-      }));
-      erroGeral.value = erros.value.protocolo ?? 'Corrija os itens destacados.';
-      return false;
-    } finally {
-      salvando.value = false;
-    }
+    const respostas = codigos.map((codigo) => ({ codigo, ...rascunho[codigo] }));
+    router.put(route('pae.protocolo.checklist.salvar', [protocoloId, checklist().slug]), { respostas }, {
+      preserveScroll: true,
+      preserveState: true,
+      onStart: () => { salvando.value = true; },
+      onSuccess: () => { erros.value = {}; },
+      onError: (recebidos) => {
+        erros.value = Object.fromEntries(Object.entries(recebidos).map(([campo, mensagem]) => {
+          const indice = campo.match(/^respostas\.(\d+)\./)?.[1];
+          return [indice !== undefined ? codigos[Number(indice)] : campo, mensagem];
+        }));
+      },
+      onFinish: () => { salvando.value = false; },
+    });
   }
 
   function descartar() {
-    Object.keys(original).forEach((codigo) => { rascunho[codigo] = { ...original[codigo] }; });
+    Object.entries(original.value).forEach(([codigo, base]) => { rascunho[codigo] = { ...base }; });
     erros.value = {};
   }
 
-  return { dados, itens, rascunho, alterados, resumo, carregando, salvando, erroGeral, erros, carregar, salvar, descartar };
+  return { rascunho, alterados, resumo, salvando, erroGeral, erros, salvar, descartar };
 }

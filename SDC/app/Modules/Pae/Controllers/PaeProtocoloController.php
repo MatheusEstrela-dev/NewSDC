@@ -140,6 +140,7 @@ class PaeProtocoloController extends Controller
             'prazo'            => ['tipo' => 'edicao',      'titulo' => 'Prazo Atualizado'],
             'ccpae'            => ['tipo' => 'analise',     'titulo' => 'CCPAE Emitido'],
             'ficha_anexo_b'    => ['tipo' => 'edicao',      'titulo' => 'Ficha cadastral atualizada'],
+            'checklist_gmg83'  => ['tipo' => 'edicao',      'titulo' => 'Checklist GMG 83 atualizado'],
             'dco_avaliacao'    => ['tipo' => 'analise',     'titulo' => 'Aplicabilidade da DCO avaliada'],
             'dco_documento'    => ['tipo' => 'analise',     'titulo' => 'DCO registrada'],
             'evacuacao_conferencia' => ['tipo' => 'analise',     'titulo' => 'Conferência de evacuação registrada'],

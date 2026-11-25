@@ -455,6 +455,7 @@ export function useBreadcrumb() {
 
         const trilhas = {
             PaeProtocolosIndex: [inicio, aqui('PAE')],
+            PaeChecklist: [inicio, pae, protocolo, aqui(props?.checklist?.nome ?? 'Checklist')],
             PaeDco: [inicio, pae, protocolo, aqui('DCO')],
             PaeEvacuacao: [inicio, pae, protocolo, aqui('Evacuação')],
             PaeFichaAnexoB: [inicio, pae, protocolo, aqui('Ficha cadastral')],
