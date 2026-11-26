@@ -30,6 +30,9 @@ use Illuminate\Support\Collection;
  */
 class TrilhaService
 {
+    /** Tipos que seguem em ordem dentro da pasta: o seguinte so abre com eles concluidos. */
+    private const TIPOS_EM_ORDEM = [TipoItem::PDF, TipoItem::VIDEO];
+
     public function __construct(private readonly SituacaoProvaService $provas) {}
 
     /**
@@ -355,24 +358,39 @@ class TrilhaService
     }
 
     /**
-     * Ponto unico de liberacao de um item dentro da pasta. Item comum abre com
-     * a pasta; a PROVA so abre depois dos demais itens obrigatorios da pasta
-     * concluidos (projeto so conta aprovado, spec 8.2). A pasta seguinte so
-     * abre com a prova aprovada porque a prova e obrigatoria e so conclui ao
-     * aprovar. Pasta ja gravada como concluida, ou prova ja concluida, nao volta
-     * a travar quando um item obrigatorio novo entra depois.
+     * Ponto unico de liberacao de um item dentro da pasta (trilha, botao Proximo,
+     * arquivo, progresso e prova passam por aqui):
+     * - leitura (PDF) e video obrigatorios seguem em ordem: o item so abre com os
+     *   anteriores desses tipos concluidos, senao o tempo minimo de leitura seria
+     *   pulado pela trilha;
+     * - projeto nao segura o que vem depois (a correcao do professor demora); item
+     *   opcional nunca segura;
+     * - a PROVA so abre com todos os demais obrigatorios da pasta concluidos
+     *   (projeto so conta aprovado, spec 8.2). A pasta seguinte so abre com a prova
+     *   aprovada porque a prova e obrigatoria e so conclui ao aprovar.
+     * Pasta ja gravada como concluida, ou item ja concluido, nao volta a travar
+     * quando um item obrigatorio novo entra depois.
      *
-     * @param  Collection<int, ModuloItem>  $itensDaPasta
+     * @param  Collection<int, ModuloItem>  $itensDaPasta  na ordem da pasta
      * @param  Collection<int, ProgressoItem>  $progressos  por modulo_item_id
      */
     private function itemAbertoNaPasta(ModuloItem $item, Collection $itensDaPasta, Collection $progressos, bool $pastaLiberada, bool $pastaGravada): bool
     {
-        if (! $pastaLiberada || $item->tipo !== TipoItem::PROVA || $pastaGravada || $progressos->get($item->id)?->status === StatusProgresso::CONCLUIDO) {
+        $concluido = fn (ModuloItem $i): bool => $progressos->get($i->id)?->status === StatusProgresso::CONCLUIDO;
+
+        if (! $pastaLiberada || $pastaGravada || $concluido($item)) {
             return $pastaLiberada;
         }
 
+        if ($item->tipo === TipoItem::PROVA) {
+            return ! $itensDaPasta
+                ->filter(fn (ModuloItem $i) => $i->obrigatorio && $i->tipo !== TipoItem::PROVA)
+                ->contains(fn (ModuloItem $i) => ! $concluido($i));
+        }
+
         return ! $itensDaPasta
-            ->filter(fn (ModuloItem $i) => $i->obrigatorio && $i->tipo !== TipoItem::PROVA)
-            ->contains(fn (ModuloItem $i) => $progressos->get($i->id)?->status !== StatusProgresso::CONCLUIDO);
+            ->takeUntil(fn (ModuloItem $i) => $i->is($item))
+            ->filter(fn (ModuloItem $i) => $i->obrigatorio && in_array($i->tipo, self::TIPOS_EM_ORDEM, true))
+            ->contains(fn (ModuloItem $i) => ! $concluido($i));
     }
 }
