@@ -75,6 +75,16 @@ class ModuloItem extends Model
         return $this->hasOne(Prova::class);
     }
 
+    /**
+     * O PDF de leitura so e exibido dentro da sala, onde o tempo minimo de leitura
+     * conta: para quem cursa ele nunca sai como download nem abre fora dela. Os
+     * demais arquivos (anexo do projeto) podem ser baixados.
+     */
+    public function soExibidoNaSala(): bool
+    {
+        return $this->tipo === TipoItem::PDF;
+    }
+
     public function temArquivo(): bool
     {
         return $this->arquivo_path !== null && $this->arquivo_path !== '';

@@ -204,7 +204,7 @@ onBeforeUnmount(() => {
 
     <div class="relative flex min-h-[420px] flex-1 justify-center overflow-auto bg-slate-500 p-4 dark:bg-slate-900">
       <p v-if="carregando" class="self-center text-sm text-white">Carregando o PDF...</p>
-      <p v-else-if="erro" class="self-center text-sm text-white">Nao foi possivel exibir este PDF. Use o botao Baixar PDF.</p>
+      <p v-else-if="erro" class="self-center text-sm text-white">Não foi possível exibir este PDF. Recarregue a página; se continuar, fale com o gestor do curso.</p>
       <canvas v-show="!carregando && !erro" ref="canvas" class="h-fit bg-white shadow-lg" />
     </div>
   </div>

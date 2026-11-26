@@ -6,6 +6,7 @@ namespace App\Modules\Treinamento\Services;
 
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -70,5 +71,23 @@ class ArquivoCursoService
         $inline = ! $download && ($mime ?? $disk->mimeType($path)) === 'application/pdf';
 
         return $disk->response($path, $nome, ['X-Content-Type-Options' => 'nosniff'], $inline ? 'inline' : 'attachment');
+    }
+
+    /**
+     * Arquivo de um item para quem cursa (servidor e cidadao). O PDF de leitura nunca
+     * sai como download e nao abre direto numa aba, onde o leitor do navegador
+     * ofereceria baixar: a sala busca o arquivo por requisicao interna do pdf.js
+     * (Sec-Fetch-Dest: empty). Sem o cabecalho (navegador antigo) o arquivo segue
+     * exibido. O anexo do projeto continua baixavel.
+     */
+    public function responderAoAluno(Request $request, ModuloItem $item): StreamedResponse
+    {
+        abort_unless($item->temArquivo(), 404);
+
+        $soNaSala = $item->soExibidoNaSala();
+        $destino = $request->headers->get('Sec-Fetch-Dest');
+        abort_if($soNaSala && $destino !== null && $destino !== 'empty', 403);
+
+        return $this->responder($item->arquivo_path, $item->arquivo_nome ?? 'arquivo', $request->boolean('download') && ! $soNaSala);
     }
 }
