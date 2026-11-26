@@ -2,6 +2,8 @@
 
 use App\Modules\Treinamento\Controllers\CertificadoImprimirController;
 use App\Modules\Treinamento\Controllers\Portal\AuthenticatedSessionController;
+use App\Modules\Treinamento\Controllers\Portal\BibliotecaArquivoController;
+use App\Modules\Treinamento\Controllers\Portal\BibliotecaController;
 use App\Modules\Treinamento\Controllers\Portal\CapaController;
 use App\Modules\Treinamento\Controllers\Portal\CatalogoController;
 use App\Modules\Treinamento\Controllers\Portal\CertificadoController;
@@ -82,6 +84,19 @@ Route::prefix('portal-treinamento')->name('portal.treinamento.')->middleware(Dis
         Route::get('/capas/{treinamento}', CapaController::class)
             ->whereNumber('treinamento')
             ->name('capa');
+
+        // Biblioteca: so material PUBLICO; o RESTRITO da 404 (BibliotecaService).
+        Route::get('/biblioteca', BibliotecaController::class)->name('biblioteca');
+        Route::get('/biblioteca/{material}/visualizar', [BibliotecaArquivoController::class, 'visualizar'])
+            ->whereNumber('material')
+            ->name('biblioteca.visualizar');
+        Route::get('/biblioteca/{material}/baixar', [BibliotecaArquivoController::class, 'baixar'])
+            ->whereNumber('material')
+            ->middleware('throttle:60,1,biblioteca-baixar')
+            ->name('biblioteca.baixar');
+        Route::get('/biblioteca/{material}/capa', [BibliotecaArquivoController::class, 'capa'])
+            ->whereNumber('material')
+            ->name('biblioteca.capa');
 
         Route::get('/minhas-inscricoes', MinhasInscricoesController::class)->name('inscricoes.index');
         // Sala de aula do EAD (cidadao): o acesso a cada conteudo e decidido no

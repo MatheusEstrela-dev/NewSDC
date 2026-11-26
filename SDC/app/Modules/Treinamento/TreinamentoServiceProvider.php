@@ -6,6 +6,7 @@ namespace App\Modules\Treinamento;
 
 use App\Modules\Treinamento\Console\CopiarParaBancoCommand;
 use App\Modules\Treinamento\Console\GerarCodigosCertificadosCommand;
+use App\Modules\Treinamento\Console\ImportarBibliotecaCommand;
 use App\Modules\Treinamento\Console\PreencherMunicipioInscritoCommand;
 use App\Modules\Treinamento\Console\ReavaliarConclusoesCommand;
 use App\Modules\Treinamento\Console\VincularCatalogoCommand;
@@ -65,6 +66,7 @@ class TreinamentoServiceProvider extends ServiceProvider
                 ReavaliarConclusoesCommand::class,
                 VincularCatalogoCommand::class,
                 PreencherMunicipioInscritoCommand::class,
+                ImportarBibliotecaCommand::class,
             ]);
         }
     }

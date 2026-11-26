@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Resources\PortalTreinamentoListResource;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
 use App\Modules\Treinamento\Resources\TurmaResource;
+use App\Modules\Treinamento\Services\BibliotecaService;
 use App\Modules\Treinamento\Services\InscricaoService;
 use App\Modules\Treinamento\Services\PastaService;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ class CatalogoController extends Controller
     public function __construct(
         private readonly InscricaoService $inscricaoService,
         private readonly PastaService $pastas,
+        private readonly BibliotecaService $biblioteca,
     ) {
     }
 
@@ -44,7 +46,7 @@ class CatalogoController extends Controller
         }
 
         // As pastas contam o catalogo (com a busca), antes do filtro de pasta.
-        $totais = $this->pastas->totais($query);
+        $totais = $this->pastas->comBiblioteca($this->pastas->totais($query), $this->biblioteca->totalNaPastaPara($cidadao));
 
         if ($pasta !== null) {
             $query->daPasta($pasta);

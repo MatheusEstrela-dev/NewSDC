@@ -6,6 +6,7 @@ namespace App\Modules\Treinamento\Controllers\Professor;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Services\BibliotecaService;
 use App\Modules\Treinamento\Services\CertificadoInstrutorService;
 use App\Modules\Treinamento\Services\PastaService;
 use App\Modules\Treinamento\Services\ProfessorService;
@@ -20,6 +21,7 @@ class MeusCursosController extends Controller
         private readonly ProfessorService $professores,
         private readonly CertificadoInstrutorService $certificadosInstrutor,
         private readonly PastaService $pastas,
+        private readonly BibliotecaService $biblioteca,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -76,7 +78,10 @@ class MeusCursosController extends Controller
 
         return Inertia::render('Treinamento/Professor/MeusCursos', [
             'cursos' => $cursos,
-            'categorias' => $this->pastas->mosaico($this->pastas->totaisDe($todos), $pasta),
+            'categorias' => $this->pastas->mosaico(
+                $this->pastas->comBiblioteca($this->pastas->totaisDe($todos), $this->biblioteca->totalNaPastaPara($usuario)),
+                $pasta,
+            ),
             // Abrir curso e so de quem ja cria treinamento (admin); o backend recusa os demais.
             'pode_abrir' => (bool) $request->user()->can('treinamento.cursos.create'),
             // Trocar a foto das pastas de categoria e de quem administra cursos.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Requests\Concerns;
 
 use App\Modules\Treinamento\Enums\TipoTreinamento;
+use App\Modules\Treinamento\Models\Pasta;
 use Illuminate\Validation\Rule;
 
 /** Tipo e pasta da capacitacao (DRY entre os formularios de criar e editar). */
@@ -26,6 +27,7 @@ trait ValidaClassificacaoDoCurso
                 'integer',
                 Rule::exists(config('database.treinamento_connection').'.treinamento.pastas', 'id')
                     ->where(fn ($q) => $q->where(fn ($w) => $w->where('em_breve', false)
+                        ->where('chave', '!=', Pasta::INTEGRACAO_SABERES)
                         ->when($pastaAtual !== null, fn ($o) => $o->orWhere('id', $pastaAtual)))),
             ],
         ];
