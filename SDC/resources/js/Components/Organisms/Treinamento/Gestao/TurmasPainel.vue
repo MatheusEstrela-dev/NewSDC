@@ -99,14 +99,14 @@ function editar(turma) {
             variant="danger"
             size="sm"
             :disabled="!turma.pode_cancelar"
-            :title="turma.pode_cancelar ? undefined : 'Mova os alunos aprovados antes'"
+            :title="turma.pode_cancelar ? undefined : 'Mova os inscritos antes'"
             @click="turmaEmCancelamento = turma"
           >
             Cancelar turma
           </Button>
         </div>
         <Text v-if="podeCancelar && !turma.padrao && !turma.cancelada && !turma.pode_cancelar" size="xs" color="muted" class="mt-1">
-          Mova os alunos aprovados antes.
+          Mova os inscritos para outra turma antes de cancelar.
         </Text>
       </CardBase>
     </div>

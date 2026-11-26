@@ -43,7 +43,7 @@ class TurmaResource extends JsonResource
             'cancelada' => $turma->estaCancelada(),
             'cancelada_em' => $turma->cancelada_em?->toIso8601String(),
             'cancelamento_motivo' => $turma->cancelamento_motivo,
-            'pode_cancelar' => ! $turma->padrao && ! $turma->estaCancelada() && $ocupadas === 0,
+            'pode_cancelar' => ! $turma->padrao && ! $turma->estaCancelada() && ! $turma->temInscritosAtivos(),
             'rotulo_aulas' => self::rotuloDasAulas($turma),
             'rotulo_inscricoes' => self::rotuloDasInscricoes($turma),
             'rotulo_vagas' => self::rotuloDasVagas($turma),

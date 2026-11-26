@@ -212,10 +212,7 @@ class TurmaService
 
         $dados = $this->normalizar($dados);
 
-        if (($dados['aulas_inicio'] ?? null) === null || ($dados['aulas_fim'] ?? null) === null) {
-            throw new DomainException('Informe o início e o fim das aulas da turma.');
-        }
-
+        $this->exigirAulasDaTurmaExtra(null, $dados);
         $this->exigirPeriodosValidos($dados);
 
         $turma = ConexaoTreinamento::transacao(function () use ($versao, $dados, $autor): Turma {
@@ -269,7 +266,13 @@ class TurmaService
 
             $antes = $this->valores($turma);
             $fimAntes = $turma->fimDasInscricoes();
-            $this->exigirPeriodosValidos(array_merge($antes, $dados));
+            $this->exigirAulasDaTurmaExtra($turma, array_merge($antes, $dados));
+
+            // So valida o periodo quando alguma data vem na edicao: dado legado
+            // invertido nao pode impedir renomear a turma ou mudar vagas.
+            if (array_intersect(self::CAMPOS_DE_DATA, array_keys($dados)) !== []) {
+                $this->exigirPeriodosValidos(array_merge($antes, $dados));
+            }
             $this->exigirVagasValidas($dados, $ocupadas);
 
             $this->gravar($turma, $dados);
@@ -302,9 +305,10 @@ class TurmaService
     }
 
     /**
-     * Cancela a turma extra. As inscricoes PENDENTES dela viram CANCELADA; com
-     * aluno aprovado o gestor primeiro move os alunos. A padrao nunca cancela:
-     * encerrar a oferta e cancelar o curso.
+     * Cancela a turma extra, que precisa estar sem inscrito ativo (pendente ou
+     * aprovado): o gestor primeiro move os inscritos. Cancelar inscricoes junto
+     * prenderia o aluno, que nao poderia entrar em outra turma da versao. A
+     * padrao nunca cancela: encerrar a oferta e cancelar o curso.
      */
     public function cancelar(Turma $turma, User $autor, ?string $motivo = null): void
     {
@@ -319,14 +323,16 @@ class TurmaService
         $motivo = $motivo === null || trim($motivo) === '' ? null : trim($motivo);
 
         ConexaoTreinamento::transacao(function () use ($turma, $autor, $motivo): void {
-            if (ControleDeVagas::contagemDaTurmaComTrava($turma)['ocupadas'] > 0) {
-                throw new DomainException('Mova os alunos aprovados para outra turma antes de cancelar.');
-            }
+            ControleDeVagas::contagemDaTurmaComTrava($turma);
 
-            $pendentes = Inscricao::query()
+            $temInscritos = Inscricao::query()
                 ->where('turma_id', $turma->getKey())
-                ->where('status', StatusInscricao::PENDENTE->value)
-                ->update(['status' => StatusInscricao::CANCELADA->value]);
+                ->whereIn('status', [StatusInscricao::PENDENTE->value, StatusInscricao::APROVADA->value])
+                ->exists();
+
+            if ($temInscritos) {
+                throw new DomainException('Mova os inscritos para outra turma antes de cancelar.');
+            }
 
             $turma->forceFill([
                 'cancelada_em' => now(),
@@ -338,12 +344,11 @@ class TurmaService
                 (int) $turma->treinamento_id,
                 TipoEventoCurso::TURMA_CANCELADA,
                 'Turma "'.$turma->nome.'" cancelada.',
-                ['turma_id' => $turma->getKey(), 'pendentes_canceladas' => $pendentes, 'motivo' => $motivo],
+                ['turma_id' => $turma->getKey(), 'motivo' => $motivo],
                 (int) $autor->getKey(),
             );
         });
 
-        // O update em lote das pendentes nao passa por observer.
         AvisoDeCursos::avisar();
     }
 
@@ -382,7 +387,14 @@ class TurmaService
             }
 
             $aprovadasQueEntram = $inscricoes->where('status', StatusInscricao::APROVADA)->count();
-            $limite = $vagasTravadas[(int) $destino->getKey()] ?? null;
+            $travadoDestino = $vagasTravadas[(int) $destino->getKey()] ?? null;
+
+            // Destino relido sob a trava: ausente ou cancelado nunca e "ilimitado".
+            if ($travadoDestino === null || $travadoDestino['cancelada']) {
+                throw new DomainException('A turma de destino precisa ser outra turma ativa da mesma versão.');
+            }
+
+            $limite = $travadoDestino['vagas'];
 
             if ($limite !== null) {
                 $ocupadas = Inscricao::query()->where('turma_id', $destino->getKey())->where('status', StatusInscricao::APROVADA->value)->count();
@@ -508,6 +520,23 @@ class TurmaService
         $valores['vagas'] = $turma->vagas;
 
         return $valores;
+    }
+
+    /**
+     * Turma extra sem aulas viraria "sempre aberta": exige inicio e fim. A padrao
+     * segue as datas do treinamento e nao entra aqui.
+     *
+     * @param  array<string, mixed>  $valores
+     */
+    private function exigirAulasDaTurmaExtra(?Turma $turma, array $valores): void
+    {
+        if ($turma?->padrao) {
+            return;
+        }
+
+        if (($valores['aulas_inicio'] ?? null) === null || ($valores['aulas_fim'] ?? null) === null) {
+            throw new DomainException('Informe o início e o fim das aulas da turma.');
+        }
     }
 
     /**

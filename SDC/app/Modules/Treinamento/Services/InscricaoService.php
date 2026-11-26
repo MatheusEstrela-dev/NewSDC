@@ -278,6 +278,19 @@ class InscricaoService extends BaseService
         ConexaoTreinamento::transacao(function () use ($inscricao, $turma, $aprovador, $observacoes) {
             ControleDeVagas::exigirVagaNaTurmaComTrava($turma);
 
+            // Relida sob a trava: a instancia veio de antes dela, e a inscricao
+            // pode ter sido aprovada, reprovada ou movida de turma nesse intervalo.
+            $inscricao->refresh();
+
+            if ($inscricao->status !== StatusInscricao::PENDENTE) {
+                throw new \DomainException('Somente inscricoes pendentes podem ser aprovadas.');
+            }
+
+            // Mudou de turma entre a leitura e a trava: a vaga conferida e de outra turma.
+            if ($inscricao->turma_id !== null && (int) $inscricao->turma_id !== (int) $turma->getKey()) {
+                throw new \DomainException('A inscrição mudou de turma. Atualize a página e tente novamente.');
+            }
+
             $inscricao->update([
                 'status' => StatusInscricao::APROVADA->value,
                 'data_aprovacao' => now(),

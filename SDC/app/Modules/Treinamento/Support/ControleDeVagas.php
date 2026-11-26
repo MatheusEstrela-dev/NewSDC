@@ -48,7 +48,11 @@ final class ControleDeVagas
         $limites = self::travarTurmas((int) $turma->treinamento_id, [$id]);
 
         if (! array_key_exists($id, $limites)) {
-            throw new DomainException('Esta turma nao esta mais disponivel.');
+            throw new DomainException('Esta turma não está mais disponível.');
+        }
+
+        if ($limites[$id]['cancelada']) {
+            throw new DomainException('Esta turma foi cancelada.');
         }
 
         $ocupadas = Inscricao::query()
@@ -56,7 +60,7 @@ final class ControleDeVagas
             ->where('status', StatusInscricao::APROVADA->value)
             ->count();
 
-        $limite = $limites[$id];
+        $limite = $limites[$id]['vagas'];
 
         return [
             'limite' => $limite,
@@ -100,7 +104,8 @@ final class ControleDeVagas
      * Trava o treinamento e depois as turmas, em ordem de id.
      *
      * @param  list<int>  $turmaIds
-     * @return array<int, int|null> id da turma => vagas lidas sob a trava (null = ilimitado)
+     * @return array<int, array{vagas: int|null, cancelada: bool}> id da turma => vagas lidas sob a trava
+     *         (null = ilimitado) e se ja esta cancelada; turma que nao existe mais nao aparece
      */
     public static function travarTurmas(int $treinamentoId, array $turmaIds): array
     {
@@ -113,7 +118,7 @@ final class ControleDeVagas
         );
 
         if ($curso === null) {
-            throw new DomainException('Este treinamento nao esta mais disponivel.');
+            throw new DomainException('Este treinamento não está mais disponível.');
         }
 
         $turmaIds = array_values(array_unique(array_map('intval', $turmaIds)));
@@ -122,11 +127,14 @@ final class ControleDeVagas
 
         $limites = [];
         foreach ($conexao->select(
-            "SELECT id, vagas FROM treinamento.turmas WHERE treinamento_id = ? AND id IN ({$marcadores}) ORDER BY id FOR UPDATE",
+            "SELECT id, vagas, cancelada_em FROM treinamento.turmas WHERE treinamento_id = ? AND id IN ({$marcadores}) ORDER BY id FOR UPDATE",
             [$treinamentoId, ...$turmaIds],
             false,
         ) as $linha) {
-            $limites[(int) $linha->id] = $linha->vagas === null ? null : (int) $linha->vagas;
+            $limites[(int) $linha->id] = [
+                'vagas' => $linha->vagas === null ? null : (int) $linha->vagas,
+                'cancelada' => $linha->cancelada_em !== null,
+            ];
         }
 
         return $limites;

@@ -172,6 +172,16 @@ class Turma extends Model
             : $this->inscricoesAprovadas()->count();
     }
 
+    /** Inscrito ativo = pendente ou aprovado; so sem eles a turma extra pode ser cancelada. */
+    public function temInscritosAtivos(): bool
+    {
+        if ($this->totalDeAprovadas() > 0) {
+            return true;
+        }
+
+        return $this->inscricoes()->where('status', StatusInscricao::PENDENTE->value)->exists();
+    }
+
     /** null = ilimitada. */
     public function vagasRestantes(): ?int
     {

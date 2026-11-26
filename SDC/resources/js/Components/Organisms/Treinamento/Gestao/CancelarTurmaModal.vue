@@ -1,7 +1,7 @@
 <script setup>
 /**
  * Cancelamento de turma pela Area do Gestor. Motivo opcional. A regra (turma
- * padrao e turma com aluno aprovado nao cancelam) e do TurmaService: o erro
+ * padrao e turma com inscrito pendente ou aprovado nao cancelam) e do TurmaService: o erro
  * volta como flash e a janela fica aberta (mesmo padrao do CronogramaTramitacaoPanel).
  */
 import { useForm } from '@inertiajs/vue3';
@@ -38,7 +38,7 @@ function confirmar() {
     <form class="space-y-4 p-6" @submit.prevent="confirmar">
       <Heading :level="3" class="text-lg font-semibold">Cancelar turma</Heading>
       <Text size="sm" color="muted">
-        A {{ turma?.nome }} será cancelada e as inscrições pendentes dela também. Essa ação fica registrada no histórico.
+        A {{ turma?.nome }} será cancelada. Só é possível cancelar turma sem inscritos: mova os alunos para outra turma antes. Essa ação fica registrada no histórico.
       </Text>
 
       <div>
