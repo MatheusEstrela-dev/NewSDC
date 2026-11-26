@@ -25,8 +25,7 @@ class ItemArquivoController extends Controller
         $moduloItem = InscricaoDoAluno::item($treinamento, $item);
 
         abort_unless($this->trilha->itemLiberado($inscricao, $moduloItem), 403);
-        abort_unless($moduloItem->temArquivo(), 404);
 
-        return $this->arquivos->responder($moduloItem->arquivo_path, $moduloItem->arquivo_nome ?? 'arquivo', $request->boolean('download'));
+        return $this->arquivos->responderAoAluno($request, $moduloItem);
     }
 }
