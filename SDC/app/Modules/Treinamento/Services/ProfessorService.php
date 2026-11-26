@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
 use App\Modules\Treinamento\Support\AvisoDeCursos;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class ProfessorService
@@ -88,13 +89,19 @@ class ProfessorService
      */
     public function cursosDe(User $usuario): Collection
     {
+        return $this->consultaDe($usuario)->orderByDesc('created_at')->orderByDesc('id')->get();
+    }
+
+    /** Consulta (sem ordem) dos cursos que o usuario gerencia: todos para o admin, so os designados para os demais. */
+    public function consultaDe(User $usuario): Builder
+    {
         $query = Treinamento::query();
 
         if (!$usuario->can(self::PERMISSAO_ADMIN)) {
             $query->whereIn('id', $this->idsDesignados($usuario));
         }
 
-        return $query->orderByDesc('created_at')->orderByDesc('id')->get();
+        return $query;
     }
 
     /**

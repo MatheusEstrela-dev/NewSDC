@@ -4,6 +4,7 @@ use App\Modules\Treinamento\Controllers\Admin\ProfessorCandidatosController;
 use App\Modules\Treinamento\Controllers\Admin\ProfessorDestroyController;
 use App\Modules\Treinamento\Controllers\Admin\ProfessorStoreController;
 use App\Modules\Treinamento\Controllers\Professor\AlunosController;
+use App\Modules\Treinamento\Controllers\Professor\AreaDoGestorRedirectController;
 use App\Modules\Treinamento\Controllers\Professor\CapaDestroyController;
 use App\Modules\Treinamento\Controllers\Professor\CapaStoreController;
 use App\Modules\Treinamento\Controllers\Professor\ConteudoController;
@@ -20,7 +21,6 @@ use App\Modules\Treinamento\Controllers\Professor\ItemDestroyController;
 use App\Modules\Treinamento\Controllers\Professor\ItemReordenarController;
 use App\Modules\Treinamento\Controllers\Professor\ItemStoreController;
 use App\Modules\Treinamento\Controllers\Professor\ItemUpdateController;
-use App\Modules\Treinamento\Controllers\Professor\MeusCursosController;
 use App\Modules\Treinamento\Controllers\Professor\PastaDestroyController;
 use App\Modules\Treinamento\Controllers\Professor\PastaReordenarController;
 use App\Modules\Treinamento\Controllers\Professor\PastaStoreController;
@@ -57,10 +57,13 @@ use Illuminate\Support\Facades\Route;
 | de routes/modules/treinamento.php, antes do wildcard /{id}.
 */
 
+// Link antigo da Area do Gestor: leva a tela de Capacitacoes para quem entra nela (as 3 permissoes).
+Route::get('professor', AreaDoGestorRedirectController::class)
+    ->middleware('permission:treinamento.cursos.view|treinamento.professor.acessar|treinamento.cursos.edit')
+    ->name('professor.index');
+
 // Entra quem tem o acesso de professor ou quem edita cursos (admin gerencia qualquer curso EAD).
 Route::prefix('professor')->name('professor.')->middleware('permission:treinamento.professor.acessar|treinamento.cursos.edit')->group(function () {
-    Route::get('/', MeusCursosController::class)->name('index');
-
     // Biblioteca de videos: declarada antes das rotas com /{treinamento}.
     Route::get('/videos', VideoIndexController::class)->name('videos.index');
     Route::post('/videos', VideoStoreController::class)->name('videos.store');
