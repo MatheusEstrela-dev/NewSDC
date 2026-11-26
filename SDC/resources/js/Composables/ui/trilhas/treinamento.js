@@ -69,7 +69,6 @@ const trilhas = {
     'Treinamento/Indicadores/Index': () => [inicio, capacitacoes, aqui('Painel')],
     'Treinamento/ValidarParticipante/Index': () => [inicio, capacitacoes, aqui('Validar participante')],
     'Treinamento/Biblioteca/Index': () => [inicio, capacitacoes, aqui('Biblioteca')],
-    'Treinamento/Biblioteca/Indicadores': () => [inicio, capacitacoes, degrau('Biblioteca', 'treinamentos.biblioteca.index'), aqui('Indicadores')],
     'Treinamento/TreinamentoCreate': () => [inicio, capacitacoes, aqui('Nova capacitação')],
     'Treinamento/TreinamentoShow': () => [inicio, capacitacoes, aqui('Detalhes')],
     'Treinamento/TreinamentoEdit': (props) => [inicio, capacitacoes, detalhes(props), aqui('Edição')],

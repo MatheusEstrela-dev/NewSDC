@@ -25,6 +25,7 @@ class BibliotecaIndexController extends Controller
                 $this->biblioteca->visiveisPara($usuario)->get(),
                 'sdc',
                 $usuario->can(MaterialBiblioteca::PERMISSAO_GERENCIAR),
+                $usuario->can('treinamento.indicadores.view') ? route('treinamentos.indicadores').'#biblioteca' : null,
             ),
         ]);
     }

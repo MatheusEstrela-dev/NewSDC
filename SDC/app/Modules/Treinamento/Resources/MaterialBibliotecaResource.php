@@ -12,7 +12,8 @@ use Illuminate\Support\Collection;
 /**
  * Props da vitrine da Biblioteca, iguais para a pagina do SDC e a do portal. O
  * escopo so troca o prefixo das rotas; as URLs de gestao (atualizar, retirar,
- * criar, indicadores) so saem para quem gerencia. Espera `downloads` (withCount)
+ * criar) so saem para quem gerencia; o link dos indicadores (painel principal) so
+ * sai para quem tem a permissao do painel. Espera `downloads` (withCount)
  * no material, como entrega BibliotecaService::visiveisPara.
  */
 class MaterialBibliotecaResource
@@ -26,7 +27,7 @@ class MaterialBibliotecaResource
      * @param  string  $escopo  'sdc' ou 'portal'
      * @return array<string, mixed>
      */
-    public static function pagina(Collection $materiais, string $escopo, bool $gerenciar): array
+    public static function pagina(Collection $materiais, string $escopo, bool $gerenciar, ?string $urlIndicadores = null): array
     {
         return [
             'materiais' => $materiais->map(fn (MaterialBiblioteca $material) => self::item($material, $escopo, $gerenciar))->values()->all(),
@@ -34,7 +35,7 @@ class MaterialBibliotecaResource
             'visibilidades' => $gerenciar ? VisibilidadeMaterial::toSelectArray() : [],
             'gerenciar' => $gerenciar,
             'url_criar' => $gerenciar ? route('treinamentos.biblioteca.store') : null,
-            'url_indicadores' => $gerenciar ? route('treinamentos.biblioteca.indicadores') : null,
+            'url_indicadores' => $urlIndicadores,
         ];
     }
 

@@ -9,7 +9,7 @@
       :espaco-inferior="false"
     >
       <template #actions>
-        <GerarRelatorioMenu :carregando="gerandoRelatorio" @gerar="gerarRelatorio" />
+        <GerarRelatorioMenu :carregando="gerandoRelatorio" :url-biblioteca="biblioteca.url_csv ?? null" @gerar="gerarRelatorio" />
       </template>
     </PageHeader>
 
@@ -95,6 +95,9 @@
           vazio-ajuda="Os participantes do recorte não estão ligados a uma REDEC."
         />
       </div>
+
+      <!-- 7. Biblioteca (Integracao de Saberes): so o ano do painel vale -->
+      <BibliotecaPainel :biblioteca="biblioteca" :ano="filtros.ano ?? null" />
     </div>
 
     <PrintIndicadoresModal :show="pdfAberto" :relatorio="relatorio" :filtros="resumoFiltros" @close="pdfAberto = false" />
@@ -126,6 +129,7 @@ import CoberturaTerritorialPainel from '@/Components/Organisms/Treinamento/Indic
 import MapaTerritorialPainel from '@/Components/Organisms/Treinamento/Indicadores/MapaTerritorialPainel.vue';
 import TabelaDetalhadaPainel from '@/Components/Organisms/Treinamento/Indicadores/TabelaDetalhadaPainel.vue';
 import RankingPainel from '@/Components/Organisms/Treinamento/Indicadores/RankingPainel.vue';
+import BibliotecaPainel from '@/Components/Organisms/Treinamento/Indicadores/BibliotecaPainel.vue';
 import PessoasPorCursoPainel from '@/Components/Organisms/Treinamento/Indicadores/PessoasPorCursoPainel.vue';
 import PessoasPorMunicipioPainel from '@/Components/Organisms/Treinamento/Indicadores/PessoasPorMunicipioPainel.vue';
 import CapacitacoesPorAnoPainel from '@/Components/Organisms/Treinamento/Indicadores/CapacitacoesPorAnoPainel.vue';
@@ -191,6 +195,8 @@ const props = defineProps({
   /** Lazy: so chega quando o botao "Gerar relatorio" pede (visita parcial). */
   relatorio: { type: Object, default: null },
   tabela: { type: Object, default: () => ({ data: [], meta: null }) },
+  /** Resumo da Biblioteca no ano do painel + url_csv (so o periodo vale; os demais filtros nao se aplicam). */
+  biblioteca: { type: Object, default: () => ({ totais: { downloads: 0, visualizacoes: 0, materiais: 0, municipios: 0 }, ranking: [], por_municipio: [], por_tipo: [], url_csv: null }) },
 });
 
 // Fora do reload: `opcoes` e `territorio` nao mudam com o recorte (recarregar
@@ -198,7 +204,7 @@ const props = defineProps({
 // relatorio, comentarios e territorio sao lazy, pedidos so pela propria acao.
 const PROPS_DE_DADOS = [
   'filtros', 'kpis', 'mapa', 'semMunicipio', 'porRedec', 'porMes', 'porAno', 'porSexo', 'porFaixaEtaria',
-  'porCurso', 'satisfacao', 'rankingMunicipios', 'pessoasPorCurso', 'pessoasPorMunicipio', 'tabela',
+  'porCurso', 'satisfacao', 'rankingMunicipios', 'pessoasPorCurso', 'pessoasPorMunicipio', 'tabela', 'biblioteca',
 ];
 
 // Aviso do servidor (RecursoAtualizado, recurso treinamento-indicadores) apos

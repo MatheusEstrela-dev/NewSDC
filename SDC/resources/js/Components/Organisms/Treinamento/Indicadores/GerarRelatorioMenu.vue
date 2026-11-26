@@ -18,23 +18,35 @@
         <DownloadIcon class="h-4 w-4 shrink-0 text-emerald-500" />
         <span>Planilha (CSV)<span class="block text-[11px] text-slate-400">Para abrir no Excel</span></span>
       </button>
+      <a
+        v-if="urlBiblioteca"
+        :href="urlBiblioteca"
+        class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+        @click="aberto = false"
+      >
+        <BookOpenIcon class="h-4 w-4 shrink-0 text-blue-500" />
+        <span>Biblioteca (CSV)<span class="block text-[11px] text-slate-400">Acessos aos materiais, no ano do painel</span></span>
+      </a>
     </div>
   </div>
 </template>
 
 <script setup>
 /**
- * Botao "Gerar relatorio" do cabecalho: abre o menu PDF / CSV e so emite a
- * escolha. Quem busca o dado (prop lazy `relatorio`) e a Index.
+ * Botao "Gerar relatorio" do cabecalho: abre o menu PDF / CSV / Biblioteca; PDF e CSV so emitem a
+ * escolha, a Biblioteca e um link direto para o CSV. Quem busca o dado (prop lazy `relatorio`) e a Index.
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import ChevronDownIcon from '@/Components/Icons/ChevronDownIcon.vue';
 import DocumentTextIcon from '@/Components/Icons/DocumentTextIcon.vue';
+import BookOpenIcon from '@/Components/Icons/BookOpenIcon.vue';
 import DownloadIcon from '@/Components/Icons/DownloadIcon.vue';
 
 defineProps({
   carregando: { type: Boolean, default: false },
+  /** Link do CSV da Biblioteca ja no periodo do painel; sem ele a opcao some. */
+  urlBiblioteca: { type: String, default: null },
 });
 
 const emit = defineEmits(['gerar']);
