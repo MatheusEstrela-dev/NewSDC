@@ -66,6 +66,7 @@ function handleSearch(evt) {
 }
 
 function abrirPasta(valor) {
+  if (valor === 'INTEGRACAO_SABERES') return router.visit(route('portal.treinamento.biblioteca'));
   navegar({ categoria: valor }, { replace: false });
 }
 

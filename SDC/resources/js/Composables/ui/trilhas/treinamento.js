@@ -24,6 +24,7 @@ export const ACESSO_DA_ROTA = {
     'treinamentos.show': ['treinamento.cursos.view'],
     'treinamentos.aluno.index': ['treinamento.cursos.view'],
     'treinamentos.professor.index': ['treinamento.professor.acessar', 'treinamento.cursos.edit'],
+    'treinamentos.biblioteca.index': ['treinamento.biblioteca.view'],
 };
 
 const aqui = (label) => ({ label, route: null });
@@ -67,6 +68,8 @@ const trilhas = {
     'Treinamento/TreinamentoIndex': () => [inicio, aqui('Capacitações')],
     'Treinamento/Indicadores/Index': () => [inicio, capacitacoes, aqui('Painel')],
     'Treinamento/ValidarParticipante/Index': () => [inicio, capacitacoes, aqui('Validar participante')],
+    'Treinamento/Biblioteca/Index': () => [inicio, capacitacoes, aqui('Biblioteca')],
+    'Treinamento/Biblioteca/Indicadores': () => [inicio, capacitacoes, degrau('Biblioteca', 'treinamentos.biblioteca.index'), aqui('Indicadores')],
     'Treinamento/TreinamentoCreate': () => [inicio, capacitacoes, aqui('Nova capacitação')],
     'Treinamento/TreinamentoShow': () => [inicio, capacitacoes, aqui('Detalhes')],
     'Treinamento/TreinamentoEdit': (props) => [inicio, capacitacoes, detalhes(props), aqui('Edição')],
@@ -91,6 +94,7 @@ const trilhas = {
     'Treinamento/Portal/Detalhe': () => [inicioPortal, cursosEEventos, aqui('Detalhes')],
     'Treinamento/Portal/MinhasInscricoes': () => [inicioPortal, aqui('Minhas inscrições')],
     'Treinamento/Portal/Certificados': () => [inicioPortal, aqui('Certificados')],
+    'Treinamento/Portal/Biblioteca': () => [inicioPortal, aqui('Biblioteca')],
     'Treinamento/Portal/SalaDeAula': () => [inicioPortal, minhasInscricoesPortal, aqui('Sala de aula')],
 };
 

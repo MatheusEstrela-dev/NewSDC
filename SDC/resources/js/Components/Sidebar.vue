@@ -891,6 +891,16 @@
         >
           Validar participante
         </NavItem>
+        <NavItem
+          v-if="canSeeTreinamentoBiblioteca && _routes.hasTreinamentoBiblioteca"
+          :href="route('treinamentos.biblioteca.index')"
+          :active="isRouteActive('treinamentos.biblioteca.*')"
+          icon="dot"
+          is-submenu
+          :collapsed="isCollapsed"
+        >
+          Biblioteca
+        </NavItem>
       </div>
     </nav>
 
@@ -1108,6 +1118,7 @@ const _routes = {
   hasTreinamentoProfessor: route().has('treinamentos.professor.index'),
   hasTreinamentoIndicadores: route().has('treinamentos.indicadores'),
   hasTreinamentoValidar: route().has('treinamentos.validar-participante'),
+  hasTreinamentoBiblioteca: route().has('treinamentos.biblioteca.index'),
   hasRanking: route().has('ranking.index'),
   hasPlancon: route().has('plancon.index'),
   hasInmet: route().has('inmet.index'),
@@ -1202,6 +1213,7 @@ const _activeRoutes = computed(() => {
     // 'treinamentos.*' nao acender os dois itens juntos.
     'treinamentos.indicadores': route().current('treinamentos.indicadores'),
     'treinamentos.validar-participante*': route().current('treinamentos.validar-participante*'),
+    'treinamentos.biblioteca.*': route().current('treinamentos.biblioteca.*'),
     'plancon.*': route().current('plancon.*'),
     // isRouteActive so consulta ESTE mapa: sem a linha abaixo o item de
     // Ranking nasceria permanentemente apagado, mesmo dentro do modulo.
@@ -1239,6 +1251,7 @@ const ROTAS_IRMAS_DE_CAPACITACOES = [
   'treinamentos.aluno.*',
   'treinamentos.professor.*',
   'treinamentos.validar-participante*',
+  'treinamentos.biblioteca.*',
 ];
 
 // A Lista VIP de curso EAD e aba da Area do Gestor; a dos demais cursos fica em Capacitacoes.
@@ -1424,6 +1437,9 @@ const canSeeTreinamentoProfessor = computed(() => {
 const canSeeTreinamentoValidar = computed(() => {
   return hasPermission(['treinamento.participantes.validar']);
 });
+const canSeeTreinamentoBiblioteca = computed(() => {
+  return hasPermission(['treinamento.biblioteca.view']);
+});
 const canSeeTreinamentoIndicadores = computed(() => {
   return hasPermission(['treinamento.indicadores.view']);
 });
@@ -1433,7 +1449,8 @@ const canSeeTreinamentoGroup = computed(() => {
     || (canSeeTreinamento.value && _routes.hasTreinamentos)
     || (canSeeTreinamentoAluno.value && _routes.hasTreinamentoAluno)
     || (canSeeTreinamentoProfessor.value && _routes.hasTreinamentoProfessor)
-    || (canSeeTreinamentoValidar.value && _routes.hasTreinamentoValidar);
+    || (canSeeTreinamentoValidar.value && _routes.hasTreinamentoValidar)
+    || (canSeeTreinamentoBiblioteca.value && _routes.hasTreinamentoBiblioteca);
 });
 
 const canSeePlanCon = computed(() => {

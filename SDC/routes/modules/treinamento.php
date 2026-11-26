@@ -73,6 +73,7 @@ Route::prefix('treinamentos')->name('treinamentos.')->group(function () {
 
     require __DIR__ . '/treinamento-aluno.php';
     require __DIR__ . '/treinamento-professor.php';
+    require __DIR__ . '/treinamento-biblioteca.php';
 
     // Cadastro rapido de pasta, usado pelo formulario da capacitacao. Antes do
     // /{id}, como as demais rotas de nome fixo.

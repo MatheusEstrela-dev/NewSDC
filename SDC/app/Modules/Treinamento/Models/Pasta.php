@@ -49,16 +49,23 @@ class Pasta extends Model
         return $query->orderBy('em_breve')->orderBy('ordem')->orderBy('id');
     }
 
-    /** Pasta que recebe capacitacao (fora as "em breve"). */
+    /**
+     * Pasta que recebe capacitacao (fora as "em breve"). A Biblioteca nao recebe
+     * capacitacao: o card dela leva a pagina da Biblioteca.
+     */
     public function scopeEscolhivel(Builder $query): Builder
     {
-        return $query->where('em_breve', false);
+        return $query->where('em_breve', false)->where('chave', '!=', self::INTEGRACAO_SABERES);
     }
 
     /** "1 capacitação", "26 capacitações", "3 eventos". */
     public function rotuloDoTotal(int $total): string
     {
-        [$singular, $plural] = $this->chave === self::EVENTO ? ['evento', 'eventos'] : ['capacitação', 'capacitações'];
+        [$singular, $plural] = match ($this->chave) {
+            self::EVENTO => ['evento', 'eventos'],
+            self::INTEGRACAO_SABERES => ['material', 'materiais'],
+            default => ['capacitação', 'capacitações'],
+        };
 
         return $total.' '.($total === 1 ? $singular : $plural);
     }

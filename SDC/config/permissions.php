@@ -384,6 +384,12 @@ return [
             'Participantes' => [
                 'validar' => 'treinamento.participantes.validar',
             ],
+            // Biblioteca (Integracao de Saberes): view ve e baixa os materiais;
+            // manage cadastra, edita, retira e ve os indicadores.
+            'Biblioteca' => [
+                'view' => 'treinamento.biblioteca.view',
+                'manage' => 'treinamento.biblioteca.manage',
+            ],
         ],
         'PLANTAO' => [
             'Turnos' => [
@@ -883,6 +889,8 @@ return [
             'tdap.historico.view',
             // Treinamento - gestao completa
             'treinamento.cursos.view',
+            'treinamento.biblioteca.view',
+            'treinamento.biblioteca.manage',
             'treinamento.cursos.create',
             'treinamento.cursos.edit',
             'treinamento.cursos.export',
@@ -1154,6 +1162,7 @@ return [
             'tdap.historico.view',
             // Treinamento - view
             'treinamento.cursos.view',
+            'treinamento.biblioteca.view',
             'treinamento.inscricoes.view',
             'treinamento.certificados.view',
             // Plantao - view, create, edit
@@ -1306,6 +1315,7 @@ return [
             'tdap.vistorias.view',
             // Treinamento - view + registro de presenca (operador executa a chamada no dia do evento)
             'treinamento.cursos.view',
+            'treinamento.biblioteca.view',
             'treinamento.inscricoes.view',
             'treinamento.presencas.view',
             'treinamento.presencas.registrar',
@@ -1390,6 +1400,7 @@ return [
             'tdap.vistorias.view',
             'tdap.historico.view',
             'treinamento.cursos.view',
+            'treinamento.biblioteca.view',
             'treinamento.inscricoes.view',
             'plantao.turnos.view',
             'plantao.viaturas.view',
@@ -1427,6 +1438,7 @@ return [
             'demandas.chamados.view',
             'demandas.chamados.create',
             'treinamento.cursos.view',
+            'treinamento.biblioteca.view',
             'plantao.turnos.view',
             'plantao.viaturas.view',
             'plantao.passagem.relatorio',
@@ -1446,6 +1458,7 @@ return [
             // Cargo de governanca de dados - somente leitura do catalogo publico.
             // Nao concede acesso a nenhum outro modulo interno.
             'treinamento.cursos.view',
+            'treinamento.biblioteca.view',
         ],
         'compdec' => [
             // RANKING - o coordenador municipal ve o placar do proprio
