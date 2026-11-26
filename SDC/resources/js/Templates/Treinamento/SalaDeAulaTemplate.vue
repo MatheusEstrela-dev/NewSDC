@@ -174,6 +174,9 @@ const motivoProximo = computed(() => {
   if (podeAvancar.value || itemAtual.value === null) return null;
   if (proximoEhAvaliacao.value) return 'A avaliação do curso abre quando você concluir todos os itens.';
   if (proximo.value && proximo.value.tipo === 'PROVA') return 'Conclua antes os demais itens obrigatórios desta pasta para liberar a prova.';
+  // Leitura e video obrigatorios seguem em ordem (TrilhaService): o que segura e o item aberto.
+  const atual = itemAtual.value;
+  if (atual.obrigatorio && atual.status !== 'CONCLUIDO' && ['PDF', 'VIDEO'].includes(atual.tipo)) return 'Conclua este item para liberar o próximo.';
 
   return 'Conclua os itens obrigatórios desta pasta para liberar o próximo.';
 });
