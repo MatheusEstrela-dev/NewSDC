@@ -40,9 +40,9 @@ function estadoDoItem(item) {
   return item.id === props.itemAtualId ? 'atual' : 'pendente';
 }
 
-// Item bloqueado tambem abre: a area de conteudo mostra o motivo (ex.: prova depende dos demais itens da pasta).
+// Item bloqueado nao abre: a trilha segue a ordem do TrilhaService ate o item anterior ser concluido.
 function selecionar(item) {
-  emit('selecionar', item.id);
+  if (item.liberado) emit('selecionar', item.id);
 }
 
 function descricaoDoItem(item) {
@@ -88,10 +88,10 @@ function descricaoDoItem(item) {
         <li v-for="item in pasta.itens" :key="item.id">
           <button
             type="button"
-            class="flex w-full items-center gap-2.5 py-2 pl-8 pr-4 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+            class="flex w-full items-center gap-2.5 py-2 pl-8 pr-4 text-left enabled:hover:bg-slate-100 disabled:cursor-not-allowed dark:enabled:hover:bg-slate-800"
             :class="item.id === itemAtualId ? 'border-l-[3px] border-amber-500 bg-amber-50 pl-[29px] font-semibold dark:bg-amber-500/10' : ''"
             :aria-current="item.id === itemAtualId ? 'true' : undefined"
-            :aria-disabled="item.liberado ? undefined : 'true'"
+            :disabled="!item.liberado"
             :title="descricaoDoItem(item)"
             @click="selecionar(item)"
           >
@@ -149,9 +149,10 @@ function descricaoDoItem(item) {
         <li>
           <button
             type="button"
-            class="flex w-full items-center gap-2.5 py-2 pl-8 pr-4 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+            class="flex w-full items-center gap-2.5 py-2 pl-8 pr-4 text-left enabled:hover:bg-slate-100 disabled:cursor-not-allowed dark:enabled:hover:bg-slate-800"
             :class="avaliacaoAberta ? 'border-l-[3px] border-amber-500 bg-amber-50 pl-[29px] font-semibold dark:bg-amber-500/10' : ''"
             :aria-current="avaliacaoAberta ? 'true' : undefined"
+            :disabled="avaliacao === 'BLOQUEADA'"
             :title="avaliacao === 'BLOQUEADA' ? 'Liberada ao concluir todos os módulos' : undefined"
             @click="emit('abrir-avaliacao')"
           >

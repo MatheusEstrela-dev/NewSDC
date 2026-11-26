@@ -84,19 +84,9 @@ const itemAtual = computed(() => (avaliacaoAberta.value ? null : itens.value[ind
 const ultimo = computed(() => itens.value[itens.value.length - 1] ?? null);
 // Na previa o professor folheia sem trava; sem o campo (item antigo), vale a trava.
 const segundosPorPagina = (item) => (previa.value || item?.exige_tempo_leitura === false ? 0 : SEGUNDOS_POR_PAGINA_PDF);
-// Item bloqueado aberto pela trilha: no lugar do conteudo vai o motivo (o servidor recusa o arquivo).
-// A prova tem a tela de bloqueio dela (ItemProva).
+// A trilha nao abre item bloqueado; se a sala cair num mesmo assim, o cadeado fica no lugar do
+// conteudo (o servidor recusa o arquivo). A prova tem a tela de bloqueio dela (ItemProva).
 const itemBloqueado = computed(() => !previa.value && itemAtual.value?.liberado === false && itemAtual.value.tipo !== 'PROVA');
-// O que segura: o primeiro PDF ou video obrigatorio anterior da mesma pasta ainda nao concluido
-// (a mesma regra do TrilhaService); sem ele, o proximo item a fazer.
-const bloqueador = computed(() => {
-  if (!itemBloqueado.value) return null;
-  const daPasta = itens.value.slice(0, indiceAtual.value).filter((i) => i.pastaIndice === itemAtual.value.pastaIndice);
-
-  return daPasta.find((i) => i.obrigatorio && i.status !== 'CONCLUIDO' && ['PDF', 'VIDEO'].includes(i.tipo))
-    ?? itens.value.find((i) => i.id === estadoLocal.value.proximo_item_id)
-    ?? null;
-});
 const anterior = computed(() => (avaliacaoAberta.value ? ultimo.value : itens.value[indiceAtual.value - 1] ?? null));
 const proximo = computed(() => (avaliacaoAberta.value ? null : itens.value[indiceAtual.value + 1] ?? null));
 // Depois do ultimo item vem a etapa final, que so abre com a trilha completa.
@@ -275,10 +265,7 @@ onBeforeUnmount(enviarPendente);
           <div v-if="itemBloqueado" class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <LockClosedIcon class="h-10 w-10 text-slate-400 dark:text-slate-500" aria-hidden="true" />
             <p class="text-base font-semibold text-slate-800 dark:text-slate-100">Este conteúdo ainda está bloqueado</p>
-            <p class="max-w-md text-sm text-slate-500 dark:text-slate-400">
-              {{ bloqueador ? `Conclua antes "${bloqueador.titulo}" para liberar este item.` : 'Conclua antes os itens anteriores para liberar este.' }}
-            </p>
-            <Button v-if="bloqueador" size="sm" @click="selecionar(bloqueador.id)">Ir para "{{ bloqueador.titulo }}"</Button>
+            <p class="max-w-md text-sm text-slate-500 dark:text-slate-400">Conclua os itens anteriores para liberar este conteúdo.</p>
           </div>
 
           <VisualizadorPdf
