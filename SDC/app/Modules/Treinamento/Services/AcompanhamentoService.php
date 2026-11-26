@@ -247,7 +247,8 @@ class AcompanhamentoService
     private function ondeEsta(EstadoTrilha $estado): string
     {
         if ($estado->proximoItemId === null) {
-            return 'Concluiu todos os itens';
+            // Nada liberado e a trilha incompleta: a turma ainda nao comecou ou a prova espera a data.
+            return $estado->concluidos < $estado->total ? 'Aguardando liberação' : 'Concluiu todos os itens';
         }
 
         foreach ($estado->pastas as $pasta) {

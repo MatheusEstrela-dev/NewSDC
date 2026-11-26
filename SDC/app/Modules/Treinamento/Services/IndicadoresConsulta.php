@@ -86,7 +86,7 @@ final class IndicadoresConsulta
         $fatos = $this->fatos();
         $contagens = $this->contagens($fatos);
         $participantes = $contagens['participantes'];
-        $capacitacoes = $fatos->pluck('treinamento_id')->unique()->count();
+        $capacitacoes = $fatos->pluck('turma_id')->unique()->count();
         $sexo = $this->porSexo();
 
         $catalogo = $this->catalogo();
@@ -189,7 +189,7 @@ final class IndicadoresConsulta
 
         return [
             'participantes' => (int) $sem->sum('total'),
-            'capacitacoes' => $sem->pluck('treinamento_id')->unique()->count(),
+            'capacitacoes' => $sem->pluck('turma_id')->unique()->count(),
         ];
     }
 
@@ -218,7 +218,7 @@ final class IndicadoresConsulta
                     'nome' => $this->service->nomeDaRedec($redecId),
                     'participantes' => (int) $g->sum('total'),
                     // Turmas distintas: uma turma EAD pode alcancar varios municipios da REDEC.
-                    'capacitacoes' => $g->pluck('treinamento_id')->unique()->count(),
+                    'capacitacoes' => $g->pluck('turma_id')->unique()->count(),
                     'municipios_atendidos' => $g->pluck('municipio_id')->unique()->count(),
                     'municipios_total' => (int) ($totais[$redecId] ?? 0),
                 ];
@@ -241,7 +241,7 @@ final class IndicadoresConsulta
         return array_map(
             fn (string $mes) => ['mes' => $mes]
                 + $this->contagens($porMes[$mes] ?? collect())
-                + ['capacitacoes' => ($porMes[$mes] ?? collect())->pluck('treinamento_id')->unique()->count()],
+                + ['capacitacoes' => ($porMes[$mes] ?? collect())->pluck('turma_id')->unique()->count()],
             $this->janelaDeMeses()
         );
     }
@@ -257,13 +257,15 @@ final class IndicadoresConsulta
     {
         $doMes = $this->fatos()->where('mes', $mes);
 
-        $cursos = $doMes->groupBy('treinamento_id')
-            ->map(function (Collection $g) {
+        $varias = $this->treinamentosComVariasTurmas();
+        $cursos = $doMes->groupBy('turma_id')
+            ->map(function (Collection $g) use ($varias) {
                 $turma = $g->first();
 
                 return [
                     'treinamento_id' => $turma['treinamento_id'],
-                    'titulo' => $turma['titulo'],
+                    'turma_id' => $turma['turma_id'],
+                    'titulo' => self::tituloComTurma($turma, $varias),
                     'curso' => $turma['curso'],
                     'versao' => $turma['versao'],
                     'data_inicio' => $turma['data_inicio'],
@@ -336,7 +338,7 @@ final class IndicadoresConsulta
                     'curso_id' => $primeiro['curso_id'],
                     'treinamento_id' => $primeiro['curso_id'] === null ? $primeiro['treinamento_id'] : null,
                     'nome' => self::nomeDoCurso($primeiro),
-                    'turmas' => $g->pluck('treinamento_id')->unique()->count(),
+                    'turmas' => $g->pluck('turma_id')->unique()->count(),
                 ] + $contagens + [
                     'taxa_desistencia_pct' => $this->percentual($contagens['desistentes'], $contagens['participantes']),
                     // Satisfacao do mesmo curso no card: le junto com volume e desistencia.
@@ -434,6 +436,7 @@ final class IndicadoresConsulta
         $resumo = $this->resumoDeNotas($avaliacoes);
         $relevancia = $this->resumoDeRelevancia($avaliacoes);
         $detalhaTurma = $this->filtro->filtraCursoOuTurma();
+        $variasNasAvaliacoes = self::comVariasTurmas($avaliacoes);
 
         return $this->satisfacao = $resumo + [
             'distribuicao' => $this->distribuicaoDeNotas($avaliacoes, 'nota', NotaAvaliacaoCurso::cases(), $resumo['n']),
@@ -461,10 +464,11 @@ final class IndicadoresConsulta
                 ->values()
                 ->all(),
             'por_turma' => ! $detalhaTurma ? [] : $avaliacoes
-                ->groupBy('treinamento_id')
-                ->map(fn (Collection $g, int $id) => [
-                    'treinamento_id' => $id,
-                    'titulo' => $g->first()['titulo'],
+                ->groupBy('turma_id')
+                ->map(fn (Collection $g) => [
+                    'treinamento_id' => $g->first()['treinamento_id'],
+                    'turma_id' => $g->first()['turma_id'],
+                    'titulo' => self::tituloComTurma($g->first(), $variasNasAvaliacoes),
                     'versao' => $g->first()['versao'],
                 ] + $this->resumoDeNotas($g) + $this->resumoDeRelevancia($g) + ['comentarios' => $this->totalDeComentarios($g)])
                 ->sort(fn ($a, $b) => [$b['n'], $a['titulo']] <=> [$a['n'], $b['titulo']])
@@ -715,10 +719,11 @@ final class IndicadoresConsulta
     private function linhasDaTabela(): Collection
     {
         $catalogo = $this->catalogo();
+        $varias = $this->treinamentosComVariasTurmas();
 
         return $this->fatos()
-            ->groupBy('treinamento_id')
-            ->map(function (Collection $g) use ($catalogo) {
+            ->groupBy('turma_id')
+            ->map(function (Collection $g) use ($catalogo, $varias) {
                 $turma = $g->first();
                 $municipio = $turma['municipio_turma_id'] !== null ? ($catalogo[$turma['municipio_turma_id']] ?? null) : null;
 
@@ -726,7 +731,7 @@ final class IndicadoresConsulta
                     'municipio' => $municipio['nome'] ?? null,
                     'redec' => $this->service->nomeDaRedec($municipio['redec_id'] ?? null),
                     'mesorregiao' => $municipio['mesorregiao'] ?? null,
-                    'treinamento' => $turma['titulo'],
+                    'treinamento' => self::tituloComTurma($turma, $varias),
                     'ano' => $turma['ano'],
                     'periodo_inicio' => $turma['data_inicio'],
                     'periodo_fim' => $turma['data_fim'],
@@ -734,12 +739,51 @@ final class IndicadoresConsulta
                     'masculino' => (int) $g->where('sexo', self::SEXOS['masculino'])->sum('total'),
                     'feminino' => (int) $g->where('sexo', self::SEXOS['feminino'])->sum('total'),
                     'treinamento_id' => $turma['treinamento_id'],
+                    'turma_id' => $turma['turma_id'],
                 ];
             })
-            ->sort(fn ($a, $b) => [$b['ano'], $b['periodo_inicio'] ?? '', $a['treinamento'], $a['treinamento_id']]
-                <=> [$a['ano'], $a['periodo_inicio'] ?? '', $b['treinamento'], $b['treinamento_id']])
-            ->map(fn ($l) => array_diff_key($l, ['treinamento_id' => true]))
+            ->sort(fn ($a, $b) => [$b['ano'], $b['periodo_inicio'] ?? '', $a['treinamento'], $a['turma_id']]
+                <=> [$a['ano'], $a['periodo_inicio'] ?? '', $b['treinamento'], $b['turma_id']])
+            ->map(fn ($l) => array_diff_key($l, ['treinamento_id' => true, 'turma_id' => true]))
             ->values();
+    }
+
+    /**
+     * Treinamentos com mais de uma turma no recorte atual: so neles o nome da
+     * turma entra no titulo.
+     *
+     * @return array<int, true>
+     */
+    private function treinamentosComVariasTurmas(): array
+    {
+        return self::comVariasTurmas($this->fatos());
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $linhas
+     * @return array<int, true>
+     */
+    private static function comVariasTurmas(Collection $linhas): array
+    {
+        return $linhas->groupBy('treinamento_id')
+            ->filter(fn (Collection $g) => $g->pluck('turma_id')->unique()->count() > 1)
+            ->map(fn () => true)
+            ->all();
+    }
+
+    /**
+     * Titulo do treinamento; com mais de uma turma no recorte, "Titulo · Turma 2".
+     *
+     * @param  array<string, mixed>  $linha
+     * @param  array<int, true>  $varias
+     */
+    private static function tituloComTurma(array $linha, array $varias): string
+    {
+        $nome = $linha['turma_nome'] ?? null;
+
+        return isset($varias[$linha['treinamento_id']]) && $nome !== null
+            ? "{$linha['titulo']} · {$nome}"
+            : (string) $linha['titulo'];
     }
 
     /** @return Collection<int, array<string, mixed>> */
@@ -772,7 +816,7 @@ final class IndicadoresConsulta
             ->whereNotNull('municipio_id')
             ->groupBy('municipio_id')
             ->map(fn (Collection $g, int $id) => ['municipio_id' => $id] + $this->contagens($g) + [
-                'capacitacoes' => $g->pluck('treinamento_id')->unique()->count(),
+                'capacitacoes' => $g->pluck('turma_id')->unique()->count(),
             ])
             ->sortBy([['participantes', 'desc'], ['municipio_id', 'asc']])
             ->values();

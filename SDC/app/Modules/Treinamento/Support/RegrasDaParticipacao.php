@@ -16,12 +16,15 @@ use Illuminate\Database\Query\Expression;
  * painel (e a satisfacao) parte de participacoes(), entao as regras abaixo
  * valem iguais em todo lugar. Nao ha coluna gravada: tudo e calculado ao vivo.
  *
- * Universo: inscricao APROVADA e nao excluida, em turma nao excluida e nao
- * CANCELADA. Cada linha e uma participacao (uma pessoa numa turma).
+ * Universo: inscricao APROVADA e nao excluida, em curso (alias t) nao excluido e nao
+ * CANCELADO. Cada linha e uma participacao (uma pessoa numa turma, alias tu,
+ * a turma da inscricao; inscricao sem turma_id cai so no curso).
  *
- * Prazo da turma: o fim do ultimo evento do cronograma (MAX(COALESCE(fim,
- * inicio)) dos eventos nao excluidos); sem cronograma, a data_fim da turma;
- * sem nenhum dos dois, nao ha prazo.
+ * Prazo da turma: GREATEST(fim do cronograma da turma, fim das aulas da
+ * turma). O fim do cronograma e MAX(COALESCE(fim, inicio)) dos eventos nao
+ * excluidos da turma; prorrogar o fim das aulas estende o prazo mesmo quando
+ * ha cronograma. Sem cronograma e sem turma, a data_fim do curso; sem nenhum
+ * dos dois, nao ha prazo.
  *
  * Situacao (particao: toda participacao cai em exatamente uma):
  * - CONCLUIDO: concluiu (concluido_em) ate o prazo, ou a turma nao tem prazo.
@@ -31,7 +34,8 @@ use Illuminate\Database\Query\Expression;
  *
  * Mes de referencia (graficos mensais, filtro de ano): CONCLUIDO -> data da
  * conclusao; DESISTENTE -> o prazo (quando desistiu, para o painel);
- * EM_ANDAMENTO -> inicio da turma, ou a data da inscricao se nao houver.
+ * EM_ANDAMENTO -> inicio das aulas da turma, depois o do curso, ou a data da
+ * inscricao se nao houver.
  *
  * Municipio de referencia: o da turma; sem ele (EAD), o da pessoa na inscricao.
  *
@@ -58,23 +62,25 @@ final class RegrasDaParticipacao
     public const DATA_REFERENCIA = 'rf.data_referencia';
 
     /**
-     * Participacoes do universo, com alias i (inscricao), t (turma) e as
+     * Participacoes do universo, com alias i (inscricao), t (curso), tu (turma) e as
      * colunas calculadas PRAZO, MUNICIPIO, FAIXA_ETARIA, SITUACAO e
      * DATA_REFERENCIA. Sem filtro do painel: quem chama acrescenta.
      */
     public static function participacoes(Connection $conexao): Builder
     {
         $cronograma = $conexao->table('treinamento.curso_cronogramas')
-            ->select('treinamento_id')
+            ->select('turma_id')
             ->selectRaw('MAX(COALESCE(fim, inicio))::date AS fim')
             ->whereNull('deleted_at')
-            ->groupBy('treinamento_id');
+            ->whereNotNull('turma_id')
+            ->groupBy('turma_id');
 
         return $conexao->table('treinamento.inscricoes as i')
             ->join('treinamento.treinamentos as t', 't.id', '=', 'i.treinamento_id')
-            ->leftJoinSub($cronograma, 'cr', 'cr.treinamento_id', '=', 't.id')
+            ->leftJoin('treinamento.turmas as tu', 'tu.id', '=', 'i.turma_id')
+            ->leftJoinSub($cronograma, 'cr', 'cr.turma_id', '=', 'tu.id')
             ->crossJoin(new Expression('LATERAL (SELECT ' . implode(', ', [
-                'COALESCE(cr.fim, t.data_fim) AS prazo',
+                'COALESCE(GREATEST(cr.fim, tu.aulas_fim), t.data_fim) AS prazo',
                 'COALESCE(t.municipio_id, i.municipio_inscrito_id) AS municipio_id',
                 FaixaEtaria::expressaoSql(self::NASCIMENTO, self::DATA_INSCRICAO) . ' AS faixa',
             ]) . ') AS pa'))
@@ -108,6 +114,6 @@ final class RegrasDaParticipacao
         return "CASE {$situacao}"
             . " WHEN '{$concluido}' THEN i.concluido_em::date"
             . " WHEN '{$desistente}' THEN " . self::PRAZO
-            . ' ELSE COALESCE(t.data_inicio, ' . self::DATA_INSCRICAO . ') END';
+            . ' ELSE COALESCE(tu.aulas_inicio, t.data_inicio, ' . self::DATA_INSCRICAO . ') END';
     }
 }

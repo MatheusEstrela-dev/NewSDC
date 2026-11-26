@@ -12,9 +12,10 @@ defineProps({
   avaliacao_final: { type: Object, default: null },
   notas_avaliacao: { type: Array, default: () => [] },
   notas_relevancia: { type: Array, default: () => [] },
+  turma: { type: Object, default: null },
 });
 </script>
 
 <template>
-  <SalaDeAulaTemplate :curso="curso" :estado="estado" :escopo="escopo" :versao-rotulo="versao_rotulo" :avaliacao-final="avaliacao_final" :notas-avaliacao="notas_avaliacao" :notas-relevancia="notas_relevancia" />
+  <SalaDeAulaTemplate :curso="curso" :estado="estado" :escopo="escopo" :versao-rotulo="versao_rotulo" :avaliacao-final="avaliacao_final" :notas-avaliacao="notas_avaliacao" :notas-relevancia="notas_relevancia" :turma="turma" />
 </template>

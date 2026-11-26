@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { LockClosedIcon } from '@heroicons/vue/24/outline';
+import { CalendarDaysIcon, LockClosedIcon } from '@heroicons/vue/24/outline';
 import axios from 'axios';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
@@ -29,11 +29,16 @@ const props = defineProps({
   avaliacaoFinal: { type: Object, default: null },
   notasAvaliacao: { type: Array, default: () => [] },
   notasRelevancia: { type: Array, default: () => [] },
+  /** Turma da inscricao (SalaDeAulaProps::turma); null na previa. */
+  turma: { type: Object, default: null },
 });
 
 const { show: toast } = useToast();
 
 const previa = computed(() => props.escopo === 'previa');
+// Antes do inicio das aulas da turma a sala nao abre: so a data de inicio.
+const aguardandoInicio = computed(() => !previa.value && props.turma?.aguardando_inicio === true);
+const faixaDaTurma = computed(() => [props.turma?.varias ? props.turma.nome : null, props.turma?.prazo_rotulo].filter(Boolean).join(' · '));
 const rotas = useRotasSala(props.escopo, props.escopo === 'portal' ? props.curso.slug : props.curso.id);
 
 // Estado da trilha: nasce da pagina e e substituido pela resposta de cada progresso.
@@ -209,8 +214,19 @@ onBeforeUnmount(enviarPendente);
       Pré-visualização: o progresso não é salvo
     </div>
 
+    <div v-if="aguardandoInicio" class="flex min-h-[320px] flex-col items-center justify-center gap-3 p-8 text-center">
+      <CalendarDaysIcon class="h-10 w-10 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+      <Heading :level="2" class="text-base font-semibold text-slate-800 dark:text-slate-100">{{ curso.titulo }}</Heading>
+      <p v-if="turma.varias" class="text-sm text-slate-500 dark:text-slate-400">{{ turma.nome }}</p>
+      <p class="max-w-md text-sm text-slate-600 dark:text-slate-300">{{ turma.mensagem_inicio }}</p>
+    </div>
+
+    <div v-else-if="faixaDaTurma" class="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300">
+      {{ faixaDaTurma }}
+    </div>
+
     <!-- Tela estreita: a linha do botao da trilha fica com a altura dele e o conteudo ocupa o resto (sem faixa vazia). -->
-    <div class="grid min-h-[520px] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[300px_1fr] lg:grid-rows-none">
+    <div v-if="!aguardandoInicio" class="grid min-h-[520px] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[300px_1fr] lg:grid-rows-none">
       <div class="min-w-0">
         <button
           type="button"

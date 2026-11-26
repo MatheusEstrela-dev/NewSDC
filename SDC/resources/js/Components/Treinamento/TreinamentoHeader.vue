@@ -58,9 +58,12 @@ const props = defineProps({
   },
 });
 
+// vagas_total soma as turmas ativas (null = alguma ilimitada); sem a chave, vale a coluna do curso.
+const vagasTotal = computed(() => ('vagas_total' in props.treinamento ? props.treinamento.vagas_total : props.treinamento.numero_vagas));
+
 const vagasLabel = computed(() => {
-  if (!props.treinamento.numero_vagas) return 'Vagas ilimitadas';
-  return `${props.treinamento.vagas_disponiveis} de ${props.treinamento.numero_vagas} vagas`;
+  if (!vagasTotal.value) return 'Vagas ilimitadas';
+  return `${props.treinamento.vagas_disponiveis} de ${vagasTotal.value} vagas`;
 });
 
 // Espelha as cores do Badge (Atoms/Badge) - se as cores de status mudarem la,

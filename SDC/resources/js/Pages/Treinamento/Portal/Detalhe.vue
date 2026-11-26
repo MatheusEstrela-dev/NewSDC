@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
@@ -8,6 +8,7 @@ import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import EscolhaDeTurma from '@/Components/Molecules/Treinamento/EscolhaDeTurma.vue';
 import InscricaoSexoModal from '@/Components/Organisms/Treinamento/InscricaoSexoModal.vue';
 import { useToast } from '@/Composables/useToast';
 
@@ -16,6 +17,7 @@ defineOptions({ layout: AuthenticatedLayout });
 const props = defineProps({
   treinamento: { type: Object, required: true },
   minhaInscricao: { type: Object, default: null },
+  turmas_inscricao: { type: Array, default: () => [] },
   sexoPadrao: { type: String, default: null },
   dataNascimentoPadrao: { type: String, default: null },
 });
@@ -38,6 +40,9 @@ async function desenharQr() {
 
 onMounted(desenharQr);
 watch(() => props.minhaInscricao?.qr_code_token, desenharQr);
+
+// vagas_total soma as turmas ativas; numero_vagas e o fallback da oferta de turma unica
+const vagasTotal = computed(() => props.treinamento.vagas_total ?? props.treinamento.numero_vagas);
 
 const modalInscricao = ref(false);
 
@@ -115,13 +120,14 @@ function confirmarPresenca() {
         <div>
           <Text size="sm" color="muted" class="mb-1">Vagas</Text>
           <Text size="base" class="font-medium">
-            <span v-if="treinamento.numero_vagas">{{ treinamento.vagas_disponiveis }} de {{ treinamento.numero_vagas }} disponíveis</span>
+            <span v-if="vagasTotal">{{ treinamento.vagas_disponiveis }} de {{ vagasTotal }} disponíveis</span>
             <span v-else>Ilimitadas</span>
           </Text>
         </div>
       </div>
 
       <div class="pt-6 border-t border-slate-200 dark:border-slate-700">
+        <EscolhaDeTurma v-if="!minhaInscricao && turmas_inscricao.length" class="mb-4" :turmas="turmas_inscricao" somente-leitura />
         <div v-if="minhaInscricao" class="space-y-4">
           <div class="flex items-center gap-3">
             <Text size="sm">Sua inscrição:</Text>
@@ -129,6 +135,10 @@ function confirmarPresenca() {
               {{ minhaInscricao.status_label }}
             </Badge>
           </div>
+
+          <Text v-if="minhaInscricao.turma?.varias" size="sm" color="muted">
+            Sua turma: {{ minhaInscricao.turma.nome }} · {{ minhaInscricao.turma.rotulo_aulas }}
+          </Text>
 
           <div v-if="minhaInscricao.status === 'APROVADA' && ['PRESENCIAL', 'SEMI_PRESENCIAL'].includes(treinamento.modalidade)" class="text-center">
             <Text size="sm" color="muted" class="mb-2">Apresente este QR Code no dia do evento/curso para confirmar sua presença.</Text>
@@ -174,6 +184,7 @@ function confirmarPresenca() {
       :titulo="treinamento.titulo"
       :padrao="sexoPadrao"
       :data-nascimento-padrao="dataNascimentoPadrao"
+      :turmas="turmas_inscricao"
       :processando="inscrevendo"
       @fechar="modalInscricao = false"
       @confirmar="inscreverSe"

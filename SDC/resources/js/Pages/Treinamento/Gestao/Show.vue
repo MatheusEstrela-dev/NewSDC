@@ -18,6 +18,9 @@ const props = defineProps({
   curso: { type: Object, required: true },
   historico: { type: Object, required: true },
   tipoEventoCronogramaOptions: { type: Array, default: () => [] },
+  turmas: { type: Array, default: () => [] },
+  turmas_config: { type: Object, default: () => ({ admite_varias: false, pode_criar: false, padrao_id: null }) },
+  provas_da_versao: { type: Array, default: () => [] },
   links: { type: Object, default: () => ({}) },
   lista_vip: { type: Object, default: null },
 });
@@ -45,6 +48,9 @@ const rotuloListaVip = computed(() => (props.lista_vip?.modo === 'LISTA_VIP' ? `
       :curso="curso"
       :historico="historico"
       :tipo-evento-cronograma-options="tipoEventoCronogramaOptions"
+      :turmas="turmas"
+      :turmas-config="turmas_config"
+      :provas-da-versao="provas_da_versao"
       :inscricoes-url="links.inscricoes"
     />
   </div>

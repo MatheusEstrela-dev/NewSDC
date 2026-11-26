@@ -43,7 +43,7 @@
         helper="Não há participações com referência neste mês."
       />
       <ul v-else class="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700/40 dark:border-slate-700/40">
-        <li v-for="curso in detalhe.cursos" :key="curso.treinamento_id" class="px-5 py-3">
+        <li v-for="curso in detalhe.cursos" :key="curso.turma_id" class="px-5 py-3">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-sm font-medium text-slate-800 dark:text-slate-100">

@@ -10,7 +10,11 @@ use App\Modules\Treinamento\Enums\NotaRelevanciaCurso;
 use App\Modules\Treinamento\Enums\SituacaoAvaliacaoCurso;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\Turma;
+use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\ConclusaoService;
+use App\Modules\Treinamento\Services\TurmaService;
+use Illuminate\Support\Arr;
 
 /**
  * Props da pagina da sala de aula, as mesmas nos dois escopos.
@@ -32,9 +36,31 @@ final class SalaDeAulaProps
             'versao_rotulo' => VersoesDoCurso::rotuloDe($curso),
             'estado' => $estado->toArray(),
             'escopo' => $escopo,
+            'turma' => $inscricao !== null ? self::turma($inscricao) : null,
             'avaliacao_final' => $inscricao !== null ? self::avaliacaoFinal($inscricao, $estado) : null,
             'notas_avaliacao' => NotaAvaliacaoCurso::toSelectArray(),
             'notas_relevancia' => NotaRelevanciaCurso::toSelectArray(),
+        ];
+    }
+
+    /**
+     * Turma da inscricao na sala: a sala so abre a partir do inicio das aulas
+     * (aguardando_inicio) e o fim das aulas e so o prazo informado. Curso livre
+     * nao tem calendario: nunca aguarda e nao mostra prazo.
+     *
+     * @return array<string, mixed>
+     */
+    private static function turma(Inscricao $inscricao): array
+    {
+        $turma = app(TurmaService::class)->daInscricao($inscricao);
+        $aguardando = ! $turma->aulasComecaram();
+        $comPrazo = $turma->temCalendario() && $turma->aulas_fim !== null;
+
+        return [
+            ...Arr::only(TurmaResource::doAluno($turma), ['nome', 'varias', 'aulas_inicio', 'aulas_fim']),
+            'aguardando_inicio' => $aguardando,
+            'mensagem_inicio' => $aguardando ? 'As aulas começam em '.Turma::dataCurta($turma->aulas_inicio).'.' : null,
+            'prazo_rotulo' => $comPrazo ? 'Prazo da turma: até '.Turma::dataCurta($turma->aulas_fim).'.' : null,
         ];
     }
 

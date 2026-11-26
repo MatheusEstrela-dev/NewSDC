@@ -7,6 +7,8 @@ namespace App\Modules\Treinamento\DTOs;
 use App\Modules\Treinamento\Enums\StatusEntrega;
 use App\Modules\Treinamento\Enums\StatusProgresso;
 use App\Modules\Treinamento\Models\ModuloItem;
+use App\Modules\Treinamento\Support\CalendarioDaTurma;
+use Carbon\CarbonImmutable;
 
 final readonly class EstadoItem
 {
@@ -19,6 +21,7 @@ final readonly class EstadoItem
         public ?string $parecer,
         public ?array $video = null,
         public ?array $prova = null,
+        public ?CarbonImmutable $abreEm = null,
     ) {}
 
     /**
@@ -43,6 +46,8 @@ final readonly class EstadoItem
             'parecer' => $this->parecer,
             'video' => $this->video,
             'prova' => $this->prova,
+            'abre_em' => $this->abreEm?->toIso8601String(),
+            'abre_em_rotulo' => $this->abreEm === null ? null : CalendarioDaTurma::rotuloDaAbertura($this->abreEm),
         ];
     }
 }

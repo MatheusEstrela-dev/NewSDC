@@ -24,6 +24,7 @@ class TreinamentoService extends BaseService
         // leem o count da consulta em vez de um count por curso.
         $query = Treinamento::query()
             ->with(['modulos'])
+            ->comTurmas()
             ->withCount(['inscricoes', 'inscricoesAprovadas'])
             // Listagem interna: restringe por modo de acesso, sem filtro de publico.
             ->visivelPara($usuario);
@@ -67,6 +68,7 @@ class TreinamentoService extends BaseService
         // Sem `inscricoes`: a tela do curso nao lista inscritos (LGPD e N+1); quem
         // precisa deles usa a pagina de inscricoes, que exige treinamento.inscricoes.view.
         return Treinamento::with(['curso', 'pasta', 'modulos'])
+            ->comTurmas()
             ->withCount(['inscricoes', 'inscricoesAprovadas'])
             ->find($id);
     }

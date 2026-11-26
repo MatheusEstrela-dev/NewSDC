@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Services\Gestao;
 
 use App\Models\User;
+use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Enums\TipoEventoCronograma;
 use App\Modules\Treinamento\Models\CursoCronograma;
 use App\Modules\Treinamento\Models\CursoEvento;
+use App\Modules\Treinamento\Enums\TipoItem;
 use App\Modules\Treinamento\Models\Inscricao;
+use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\Turma;
+use App\Modules\Treinamento\Resources\TurmaResource;
+use App\Modules\Treinamento\Services\TurmaService;
 use App\Modules\Treinamento\Support\CursoDoMenu;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -27,12 +33,16 @@ use Illuminate\Pagination\LengthAwarePaginator;
  */
 class GestaoCursoConsulta
 {
+    public function __construct(private readonly TurmaService $turmas)
+    {
+    }
+
     /**
      * Props comuns das telas de gestao do curso: a aba Gestao da Area do
      * Gestor (EAD) e a pagina avulsa aberta pelo detalhe do curso (demais
      * modalidades).
      *
-     * @return array{curso: array, historico: LengthAwarePaginator, tipoEventoCronogramaOptions: array}
+     * @return array{curso: array, historico: LengthAwarePaginator, tipoEventoCronogramaOptions: array, turmas: list<array>, turmas_config: array, provas_da_versao: list<array>}
      */
     public function pagina(Treinamento $curso, int $paginaHistorico = 1): array
     {
@@ -40,7 +50,51 @@ class GestaoCursoConsulta
             'curso' => $this->resumo($curso),
             'historico' => $this->historico($curso, 15, max(1, $paginaHistorico)),
             'tipoEventoCronogramaOptions' => TipoEventoCronograma::toSelectArray(),
+            'turmas' => TurmaResource::collection($this->turmas->daVersao($curso))->resolve(),
+            'turmas_config' => $this->configuracaoDasTurmas($curso),
+            'provas_da_versao' => $this->provasDaVersao($curso),
         ];
+    }
+
+    /**
+     * O que a tela de turmas precisa para decidir o que mostrar: se a versao
+     * admite varias turmas, se da para criar e qual e a turma padrao (a que o
+     * calendario abre).
+     *
+     * @return array{admite_varias: bool, pode_criar: bool, padrao_id: int}
+     */
+    private function configuracaoDasTurmas(Treinamento $curso): array
+    {
+        $admiteVarias = $curso->admiteVariasTurmas();
+
+        return [
+            'admite_varias' => $admiteVarias,
+            'pode_criar' => $admiteVarias && $curso->status !== StatusTreinamento::CANCELADO,
+            'padrao_id' => (int) $this->turmas->padraoDe($curso)->id,
+        ];
+    }
+
+    /**
+     * Provas da trilha da versao, para ligar uma data de prova ao cronograma.
+     *
+     * @return list<array{id: int, titulo: string, pasta: string}>
+     */
+    private function provasDaVersao(Treinamento $curso): array
+    {
+        return ModuloItem::query()
+            ->where('tipo', TipoItem::PROVA->value)
+            ->whereHas('modulo', fn ($query) => $query->where('treinamento_id', $curso->id))
+            ->with('modulo:id,titulo,ordem')
+            ->orderBy('modulo_id')
+            ->orderBy('ordem')
+            ->get()
+            ->map(fn (ModuloItem $item) => [
+                'id' => (int) $item->getKey(),
+                'titulo' => (string) $item->titulo,
+                'pasta' => (string) $item->modulo?->titulo,
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -67,6 +121,7 @@ class GestaoCursoConsulta
      *     numero_vagas: int|null,
      *     vagas_ocupadas: int,
      *     vagas_restantes: int|null,
+     *     turmas_ativas: int,
      *     total_inscricoes: int,
      *     inscricoes_pendentes: int
      * }
@@ -82,7 +137,8 @@ class GestaoCursoConsulta
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        $aprovadas = (int) ($porStatus[StatusInscricao::APROVADA->value] ?? 0);
+        // Vagas somam as turmas ativas (a coluna numero_vagas e a da turma padrao).
+        $vagas = $this->turmas->resumoDaVersao($curso);
         $pendentes = (int) ($porStatus[StatusInscricao::PENDENTE->value] ?? 0);
 
         return [
@@ -100,8 +156,9 @@ class GestaoCursoConsulta
             'data_inicio' => $curso->data_inicio?->toDateString(),
             'data_fim' => $curso->data_fim?->toDateString(),
             'numero_vagas' => $curso->numero_vagas === null ? null : (int) $curso->numero_vagas,
-            'vagas_ocupadas' => $aprovadas,
-            'vagas_restantes' => $curso->numero_vagas === null ? null : max(0, (int) $curso->numero_vagas - $aprovadas),
+            'vagas_ocupadas' => $vagas['ocupadas'],
+            'vagas_restantes' => $vagas['restantes'],
+            'turmas_ativas' => $vagas['turmas_ativas'],
             'total_inscricoes' => (int) $porStatus->sum(),
             'inscricoes_pendentes' => $pendentes,
         ];
@@ -118,17 +175,23 @@ class GestaoCursoConsulta
      *     tipo_label: string,
      *     inicio: string,
      *     fim: string|null,
-     *     local: string|null
+     *     local: string|null,
+     *     turma_id: int,
+     *     modulo_item_id: int|null,
+     *     prova_titulo: string|null
      * }>
      */
-    public function cronograma(Treinamento $curso, string|\DateTimeInterface $de, string|\DateTimeInterface $ate): array
+    public function cronograma(Treinamento $curso, string|\DateTimeInterface $de, string|\DateTimeInterface $ate, ?Turma $turma = null): array
     {
         $inicio = CarbonImmutable::parse($de)->startOfDay();
         $fim = CarbonImmutable::parse($ate)->endOfDay();
+        $turma ??= $this->turmas->padraoDe($curso);
 
         return CursoCronograma::query()
             ->porTreinamento((int) $curso->id)
+            ->daTurma($turma)
             ->noIntervalo($inicio, $fim)
+            ->with('moduloItem:id,titulo')
             ->orderBy('inicio')
             ->get()
             ->map(fn (CursoCronograma $item) => [
@@ -140,6 +203,9 @@ class GestaoCursoConsulta
                 'inicio' => $item->inicio->toIso8601String(),
                 'fim' => $item->fim?->toIso8601String(),
                 'local' => $item->local,
+                'turma_id' => (int) ($item->turma_id ?? $turma->id),
+                'modulo_item_id' => $item->modulo_item_id,
+                'prova_titulo' => $item->moduloItem?->titulo,
             ])
             ->values()
             ->all();

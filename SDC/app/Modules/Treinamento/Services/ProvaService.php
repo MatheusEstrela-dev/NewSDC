@@ -13,6 +13,7 @@ use App\Modules\Treinamento\Models\ProvaAlternativa;
 use App\Modules\Treinamento\Models\ProvaQuestao;
 use App\Modules\Treinamento\Models\ProvaResposta;
 use App\Modules\Treinamento\Models\ProvaTentativa;
+use App\Modules\Treinamento\Support\CalendarioDaTurma;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -55,7 +56,11 @@ class ProvaService
     {
         $prova = $this->daItem($item);
         if (! $this->trilha->itemLiberado($inscricao, $item)) {
-            throw new AuthorizationException('Esta prova ainda esta bloqueada.');
+            $abreEm = CalendarioDaTurma::daInscricao($inscricao)->provaAbreEm($item->id);
+
+            throw new AuthorizationException($abreEm === null
+                ? 'Esta prova ainda está bloqueada.'
+                : 'Esta prova abre em '.CalendarioDaTurma::rotuloDaAbertura($abreEm).'.');
         }
 
         return ConexaoTreinamento::transacao(function () use ($inscricao, $prova) {

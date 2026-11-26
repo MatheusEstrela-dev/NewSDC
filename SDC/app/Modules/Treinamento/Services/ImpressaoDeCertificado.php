@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services;
 
+use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Support\DataPorExtenso;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
@@ -20,7 +21,10 @@ class ImpressaoDeCertificado
 
     public const INSTRUTOR = 'INSTRUTOR';
 
-    public function __construct(private readonly GeradorQrCodeService $qrCode) {}
+    public function __construct(
+        private readonly GeradorQrCodeService $qrCode,
+        private readonly TurmaService $turmas,
+    ) {}
 
     /** @return array<string, mixed> */
     public function dados(
@@ -30,6 +34,7 @@ class ImpressaoDeCertificado
         string $codigo,
         ?CarbonInterface $emitidoEm,
         ?float $aproveitamento = null,
+        ?Inscricao $inscricao = null,
     ): array {
         $versao = VersoesDoCurso::rotuloDe($treinamento);
         $urlValidacao = route('certificados.validar', $codigo);
@@ -43,7 +48,7 @@ class ImpressaoDeCertificado
             'realizado' => $evento ? 'realizado' : 'realizada',
             // Concorda com o artigo acima: "o evento ... promovido", "a capacitacao ... promovida".
             'promovido' => $evento ? 'promovido' : 'promovida',
-            'periodo' => DataPorExtenso::periodo($treinamento->data_inicio, $treinamento->data_fim),
+            'periodo' => $this->periodo($treinamento, $inscricao),
             'cargaHoraria' => $treinamento->carga_horaria,
             'aproveitamento' => $papel === self::CONCLUINTE ? $aproveitamento : null,
             'codigoVerificacao' => $codigo,
@@ -51,5 +56,23 @@ class ImpressaoDeCertificado
             'qrValidacao' => 'data:image/png;base64,'.base64_encode($this->qrCode->gerarPng($urlValidacao)),
             'dataEmissao' => DataPorExtenso::data($emitidoEm ?? now()),
         ];
+    }
+
+    /**
+     * Com a inscricao, o periodo e o das aulas da turma dela; sem ela (instrutor),
+     * o da versao inteira (da primeira a ultima turma ativa). Sem datas de
+     * turma, as do curso (com turma unica o resultado e o de sempre).
+     */
+    private function periodo(Treinamento $treinamento, ?Inscricao $inscricao): ?string
+    {
+        if ($inscricao !== null) {
+            $turma = $this->turmas->daInscricao($inscricao);
+            $inicio = $turma->aulas_inicio;
+            $fim = $turma->aulas_fim;
+        } else {
+            ['inicio' => $inicio, 'fim' => $fim] = $this->turmas->periodoDaVersao($treinamento);
+        }
+
+        return DataPorExtenso::periodo($inicio ?? $treinamento->data_inicio, $fim ?? $treinamento->data_fim);
     }
 }

@@ -14,8 +14,12 @@ const props = defineProps({
 const RAIO = 26;
 const CIRCUNFERENCIA = 2 * Math.PI * RAIO;
 
-const limitado = computed(() => Boolean(props.treinamento.numero_vagas));
-const total = computed(() => Number(props.treinamento.numero_vagas) || 0);
+// vagas_total soma as turmas ativas; sem a chave, vale a coluna do curso.
+const vagasTotal = computed(() => props.treinamento.vagas_total ?? props.treinamento.numero_vagas);
+const variasTurmas = computed(() => Number(props.treinamento.turmas_total) > 1);
+
+const limitado = computed(() => Boolean(vagasTotal.value));
+const total = computed(() => Number(vagasTotal.value) || 0);
 const disponiveis = computed(() => Math.max(Number(props.treinamento.vagas_disponiveis) || 0, 0));
 const ocupadas = computed(() => Math.max(total.value - disponiveis.value, 0));
 const percentualOcupado = computed(() => (limitado.value && total.value > 0
@@ -31,7 +35,7 @@ const abertas = computed(() => Boolean(props.treinamento.pode_receber_inscricao)
 
 <template>
   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700/50 dark:bg-slate-900/60">
-    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Resumo da turma</p>
+    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ variasTurmas ? 'Resumo das turmas' : 'Resumo da turma' }}</p>
     <p class="mt-1 text-base font-semibold" :class="abertas ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'">
       {{ abertas ? 'Inscrições abertas' : 'Inscrições encerradas' }}
     </p>

@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
+use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\CertificadoInstrutorService;
 use App\Modules\Treinamento\Services\Curso\ListasDoCurso;
 use App\Modules\Treinamento\Services\InscricaoService;
@@ -51,7 +52,7 @@ class TreinamentoShowController extends Controller
         $minhaInscricao = $treinamento->inscricoes()
             ->where('inscrito_type', $user->getMorphClass())
             ->where('inscrito_id', $user->getKey())
-            ->with('certificado')
+            ->with(['certificado', 'turma'])
             ->first();
 
         $atalho = $this->atalhoDeVersao->para($treinamento, $user);
@@ -61,6 +62,7 @@ class TreinamentoShowController extends Controller
             'treinamento' => (new TreinamentoResource($treinamento))->resolve(),
             'pode_se_inscrever' => $motivoSemInscricao === null,
             'motivo_sem_inscricao' => $motivoSemInscricao,
+            'turmas_inscricao' => $treinamento->admiteVariasTurmas() ? TurmaResource::opcoes($treinamento->turmasParaInscricao()) : [],
             'sexoPadrao' => $this->inscricaoService->sexoDaUltimaInscricao($user)?->value,
             'dataNascimentoPadrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($user),
             'professores' => $treinamento->isEad() ? $this->professorService->listar($treinamento) : [],
@@ -76,6 +78,7 @@ class TreinamentoShowController extends Controller
                 'status_label' => $minhaInscricao->status->getLabel(),
                 'certificado_disponivel' => (bool) $minhaInscricao->certificado?->liberadoAoAluno(),
                 'certificado_id' => $minhaInscricao->certificado?->id,
+                'turma' => $minhaInscricao->turma ? TurmaResource::doAluno($minhaInscricao->turma) : null,
             ] : null,
             'inscritos' => Inertia::lazy(fn () => $user->can('treinamento.inscricoes.view')
                 ? $this->listas->inscritos($treinamento, ['busca' => $request->query('inscritos_busca')], 'inscritos_pagina', $request->url())
@@ -96,6 +99,7 @@ class TreinamentoShowController extends Controller
             $this->professorService->leciona((int) $user->getKey(), $treinamento) => 'Professor do curso não pode se inscrever como aluno.',
             ! VisibilidadeDoCurso::podeVer($treinamento, $user, PublicoAlvo::de($user)) => 'Este treinamento é destinado a outro público.',
             ! VisibilidadeDoCurso::listaPermiteInscricao($treinamento, $user) => 'Só quem está na lista VIP deste curso pode se inscrever.',
+            $treinamento->admiteVariasTurmas() && $treinamento->turmasParaInscricao()->isEmpty() => 'Nenhuma turma com inscrições abertas no momento.',
             default => null,
         };
     }

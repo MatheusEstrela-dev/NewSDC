@@ -60,6 +60,10 @@ class TreinamentoResource extends JsonResource
             'hora_inicio' => $this->hora_inicio ? substr($this->hora_inicio, 0, 5) : null,
             'numero_vagas' => $this->numero_vagas,
             'vagas_disponiveis' => $this->vagas_disponiveis,
+            // Vagas e turmas da versao inteira (turmas ativas); numero_vagas segue sendo a coluna do curso.
+            'vagas_total' => $this->vagasDaOferta(),
+            'turmas_total' => $this->turmasAtivas()->count(),
+            'admite_varias_turmas' => $this->admiteVariasTurmas(),
             // Contador interno: so para quem ve inscricoes.
             'total_inscricoes' => $this->when($request->user()?->can('treinamento.inscricoes.view'), fn () => $this->total_inscricoes),
             'percentual_frequencia_minimo' => (float) $this->percentual_frequencia_minimo,

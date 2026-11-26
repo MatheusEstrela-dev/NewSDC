@@ -10,6 +10,8 @@ import Button from '@/Components/Atoms/Button/Button.vue';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import Pagination from '@/Components/Molecules/Navigation/Pagination.vue';
 import BuscaDeLista from '@/Components/Molecules/Treinamento/BuscaDeLista.vue';
+import SelectInput from '@/Components/Atoms/Input/SelectInput.vue';
+import TrocarTurmaModal from '@/Components/Organisms/Treinamento/TrocarTurmaModal.vue';
 import InscricoesTable from '@/Components/Organisms/Treinamento/InscricoesTable.vue';
 import ReprovarInscricaoModal from '@/Components/Organisms/Treinamento/ReprovarInscricaoModal.vue';
 import LiberarCpfModal from '@/Components/Organisms/Treinamento/LiberarCpfModal.vue';
@@ -40,6 +42,21 @@ const moduloSelecionado = ref(props.treinamento.modulos?.[0]?.id ?? null);
 const chamadaHabilitada = computed(() => can('treinamento.presencas.registrar') && props.treinamento.presenca_liberada);
 
 const pagination = usePaginacaoDoRecurso(() => props.inscricoes);
+
+// Turma: o filtro e a troca so existem quando a versao tem mais de uma.
+const turmas = computed(() => props.filterOptions.turmas ?? []);
+const opcoesDeTurma = computed(() => turmas.value.map((turma) => ({ value: turma.id, label: turma.nome })));
+const podeTrocarTurma = computed(() => can('treinamento.inscricoes.manage'));
+const inscricaoEmTroca = ref(null);
+
+function filtrarTurma(turmaId) {
+  router.visit(route('treinamentos.inscricoes.index', props.treinamento.id), {
+    data: { ...props.filters, turma_id: turmaId || undefined, page: undefined },
+    preserveState: true,
+    preserveScroll: true,
+    replace: true,
+  });
+}
 
 function buscar(termo) {
   router.visit(route('treinamentos.inscricoes.index', props.treinamento.id), {
@@ -196,6 +213,9 @@ onUnmounted(() => {
         <div class="w-full sm:max-w-sm">
           <BuscaDeLista :valor="filters.busca ?? ''" placeholder="Buscar por nome, e-mail ou CPF" @buscar="buscar" />
         </div>
+        <div v-if="turmas.length > 1" class="w-full sm:w-64">
+          <SelectInput :model-value="filters.turma_id ?? ''" :options="opcoesDeTurma" placeholder="Todas as turmas" @update:model-value="filtrarTurma" />
+        </div>
         <Button v-if="podeLiberarCpf" variant="outline" class="min-h-[44px]" @click="liberarAberto = true">Liberar CPF bloqueado</Button>
       </div>
 
@@ -207,6 +227,9 @@ onUnmounted(() => {
         :presenca-liberada="treinamento.presenca_liberada"
         :usa-controle-presenca="treinamento.usa_controle_presenca"
         :modulo-selecionado="moduloSelecionado"
+        :turmas="turmas"
+        :can-trocar-turma="podeTrocarTurma"
+        @trocar-turma="inscricaoEmTroca = $event"
         @aprovar="aprovar"
         @reprovar="reprovar"
         @marcar-presenca="marcarPresenca"
@@ -216,6 +239,14 @@ onUnmounted(() => {
         <Pagination :pagination="pagination" @page-change="irParaPagina" />
       </div>
     </CardBase>
+
+    <TrocarTurmaModal
+      :show="inscricaoEmTroca !== null"
+      :curso-id="treinamento.id"
+      :inscricao="inscricaoEmTroca"
+      :turmas="turmas"
+      @fechar="inscricaoEmTroca = null"
+    />
 
     <ReprovarInscricaoModal
       :show="inscricaoEmReprovacao !== null"

@@ -34,7 +34,7 @@ class NovaVersaoDoCursoService
 {
     private const CAMPOS_COPIADOS = [
         'titulo', 'descricao', 'carga_horaria', 'tipo', 'modalidade', 'pasta_id', 'publico_alvo',
-        'inscricao_aprovacao_automatica', 'percentual_frequencia_minimo',
+        'inscricao_aprovacao_automatica', 'percentual_frequencia_minimo', 'com_tutoria',
     ];
 
     public function __construct(

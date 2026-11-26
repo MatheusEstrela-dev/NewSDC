@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Treinamento\Models\Certificado;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
 use App\Modules\Treinamento\Models\Cidadao;
+use App\Modules\Treinamento\Services\TurmaService;
 
 /**
  * Dados do certificado expostos na validacao publica (spec 8.6): nome
@@ -30,6 +31,8 @@ final class ValidacaoDeCertificado
     public const CONCLUINTE = 'CONCLUINTE';
 
     public const INSTRUTOR = 'INSTRUTOR';
+
+    public function __construct(private readonly TurmaService $turmas) {}
 
     /** @return array<string, mixed>|null null = codigo desconhecido ou certificado nao emitido */
     public function buscar(string $codigo): ?array
@@ -67,6 +70,7 @@ final class ValidacaoDeCertificado
             'carga_horaria' => $treinamento->carga_horaria,
             'modalidade' => $treinamento->modalidade->getLabel(),
             'concluido_em' => $conclusao->toDateString(),
+            'turma' => $treinamento->admiteVariasTurmas() ? $this->turmas->daInscricao($inscricao)->nome : null,
             'aproveitamento' => $certificado->aproveitamento,
         ];
     }
@@ -100,7 +104,8 @@ final class ValidacaoDeCertificado
             'versao_rotulo' => VersoesDoCurso::rotuloDe($treinamento),
             'carga_horaria' => $treinamento->carga_horaria,
             'modalidade' => $treinamento->modalidade->getLabel(),
-            'concluido_em' => ($treinamento->data_fim ?? $certificado->emitido_em)->toDateString(),
+            'concluido_em' => ($this->turmas->periodoDaVersao($treinamento)['fim'] ?? $certificado->emitido_em)->toDateString(),
+            'turma' => null,
             'aproveitamento' => null,
         ];
     }

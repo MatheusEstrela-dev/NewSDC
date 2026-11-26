@@ -20,6 +20,7 @@ use App\Modules\Treinamento\Models\ProgressoPasta;
 use App\Modules\Treinamento\Models\ProjetoEntrega;
 use App\Modules\Treinamento\Models\Prova;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Support\CalendarioDaTurma;
 use App\Modules\Treinamento\Support\CaminhosVideo;
 use Illuminate\Support\Collection;
 
@@ -55,6 +56,7 @@ class TrilhaService
                 $concluido = $progresso?->status === StatusProgresso::CONCLUIDO;
                 $entrega = $p['entregas']->get($item->id);
                 $liberado = $p['liberados'][$item->id];
+                $abreEm = ! $liberado && $item->tipo === TipoItem::PROVA ? $p['calendario']->provaAbreEm($item->id) : null;
 
                 if (isset($p['exigidos'][$item->id])) {
                     $total++;
@@ -65,7 +67,7 @@ class TrilhaService
                 }
 
                 $estadoItens[] = new EstadoItem(
-                    $item, $liberado, $progresso?->status, $progresso?->posicao ?? 0, $entrega?->status, $entrega?->parecer, $this->estadoVideo($item, $liberado), ($situacoes[$item->id] ?? null)?->toArray(),
+                    $item, $liberado, $progresso?->status, $progresso?->posicao ?? 0, $entrega?->status, $entrega?->parecer, $this->estadoVideo($item, $liberado), ($situacoes[$item->id] ?? null)?->toArray(), $abreEm,
                 );
             }
             $pastas[] = new EstadoPasta($p['modulo'], $p['liberada'], $p['concluida'], $estadoItens);
@@ -87,7 +89,7 @@ class TrilhaService
      */
     public function estadosEmLote(Treinamento $treinamento, Collection $inscricoes, array $situacoesPorInscricao): array
     {
-        $lote = $this->carregarLote($inscricoes->modelKeys(), $this->pastasDoCurso($treinamento->id));
+        $lote = $this->carregarLote($inscricoes, $this->pastasDoCurso($treinamento->id));
 
         $estados = [];
         foreach ($inscricoes as $inscricao) {
@@ -118,7 +120,7 @@ class TrilhaService
             ->with('itens.video')
             ->get()
             ->groupBy('treinamento_id');
-        $base = $this->carregarLote($inscricoes->modelKeys(), $pastasPorCurso->flatten(1));
+        $base = $this->carregarLote($inscricoes, $pastasPorCurso->flatten(1));
 
         $estados = [];
         foreach ($inscricoes->groupBy('treinamento_id') as $treinamentoId => $doCurso) {
@@ -134,16 +136,20 @@ class TrilhaService
 
     /**
      * Consultas compartilhadas do lote: progresso, pastas gravadas e entregas
-     * das inscricoes (uma consulta cada) e as provas em preparacao das pastas.
+     * das inscricoes (uma consulta cada), as provas em preparacao das pastas e
+     * o calendario da turma de cada inscricao (consultas fixas).
      *
-     * @param  list<int>  $ids  inscricao_id
+     * @param  Collection<int, Inscricao>  $inscricoes
      * @param  Collection<int, Modulo>  $pastas
      * @return array<string, mixed>
      */
-    private function carregarLote(array $ids, Collection $pastas): array
+    private function carregarLote(Collection $inscricoes, Collection $pastas): array
     {
+        $ids = $inscricoes->modelKeys();
+
         return [
             'pastas' => $pastas,
+            'calendarios' => CalendarioDaTurma::dasInscricoes($inscricoes),
             'em_preparacao' => $this->provasEmPreparacao($pastas),
             'progressos' => ProgressoItem::query()->whereIn('inscricao_id', $ids)->get()->groupBy('inscricao_id'),
             'gravadas' => ProgressoPasta::query()->whereIn('inscricao_id', $ids)->get(['inscricao_id', 'modulo_id'])->groupBy('inscricao_id'),
@@ -270,7 +276,7 @@ class TrilhaService
      * Pastas e itens ativos em ordem, ja com liberacao e conclusao resolvidas.
      *
      * @param  array<string, mixed>|null  $lote  de estadosEmLote(); null carrega so esta inscricao
-     * @return list<array{modulo: Modulo, itens: Collection<int, ModuloItem>, exigidos: array<int, ModuloItem>, progressos: Collection<int, ProgressoItem>, entregas: Collection<int, ProjetoEntrega>, gravada: bool, concluida: bool, liberada: bool, liberados: array<int, bool>}>
+     * @return list<array{modulo: Modulo, itens: Collection<int, ModuloItem>, exigidos: array<int, ModuloItem>, progressos: Collection<int, ProgressoItem>, entregas: Collection<int, ProjetoEntrega>, gravada: bool, concluida: bool, liberada: bool, calendario: CalendarioDaTurma, liberados: array<int, bool>}>
      */
     private function percorrer(Inscricao $inscricao, ?array $lote = null): array
     {
@@ -292,7 +298,9 @@ class TrilhaService
             ->unique('modulo_item_id')
             ->keyBy('modulo_item_id');
 
-        $liberada = $inscricao->status === StatusInscricao::APROVADA;
+        // Antes do inicio das aulas da turma nada abre: nem a primeira pasta.
+        $calendario = $lote['calendarios'][$inscricao->id] ?? CalendarioDaTurma::daInscricao($inscricao);
+        $liberada = $inscricao->status === StatusInscricao::APROVADA && $calendario->aulasComecaram();
         $resultado = [];
 
         foreach ($pastas as $modulo) {
@@ -313,8 +321,9 @@ class TrilhaService
                 'gravada' => $gravada,
                 'concluida' => $concluida,
                 'liberada' => $liberada,
+                'calendario' => $calendario,
                 'liberados' => $modulo->itens
-                    ->mapWithKeys(fn (ModuloItem $i) => [$i->id => $this->itemAbertoNaPasta($i, $modulo->itens, $progressos, $liberada, $gravada)])
+                    ->mapWithKeys(fn (ModuloItem $i) => [$i->id => $this->itemAbertoNaPasta($i, $modulo->itens, $progressos, $liberada, $gravada, $calendario)])
                     ->all(),
             ];
             $liberada = $liberada && $concluida;
@@ -370,11 +379,14 @@ class TrilhaService
      *   aprovada porque a prova e obrigatoria e so conclui ao aprovar.
      * Pasta ja gravada como concluida, ou item ja concluido, nao volta a travar
      * quando um item obrigatorio novo entra depois.
+     * - a PROVA com data marcada para a turma do aluno so abre a partir dela (trava
+     *   so o inicio; prova concluida ou ja iniciada nunca volta a travar, o que o
+     *   calendario ja garante ao nao informar a data nesses casos).
      *
      * @param  Collection<int, ModuloItem>  $itensDaPasta  na ordem da pasta
      * @param  Collection<int, ProgressoItem>  $progressos  por modulo_item_id
      */
-    private function itemAbertoNaPasta(ModuloItem $item, Collection $itensDaPasta, Collection $progressos, bool $pastaLiberada, bool $pastaGravada): bool
+    private function itemAbertoNaPasta(ModuloItem $item, Collection $itensDaPasta, Collection $progressos, bool $pastaLiberada, bool $pastaGravada, CalendarioDaTurma $calendario): bool
     {
         $concluido = fn (ModuloItem $i): bool => $progressos->get($i->id)?->status === StatusProgresso::CONCLUIDO;
 
@@ -383,6 +395,10 @@ class TrilhaService
         }
 
         if ($item->tipo === TipoItem::PROVA) {
+            if ($calendario->provaAbreEm($item->id) !== null) {
+                return false;
+            }
+
             return ! $itensDaPasta
                 ->filter(fn (ModuloItem $i) => $i->obrigatorio && $i->tipo !== TipoItem::PROVA)
                 ->contains(fn (ModuloItem $i) => ! $concluido($i));

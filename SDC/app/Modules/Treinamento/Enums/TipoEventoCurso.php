@@ -29,6 +29,11 @@ enum TipoEventoCurso: string
     case CRONOGRAMA_REMOVIDO = 'CRONOGRAMA_REMOVIDO';
     case VERSAO_CRIADA = 'VERSAO_CRIADA';
     case VERSAO_PUBLICADA = 'VERSAO_PUBLICADA';
+    case TURMA_CRIADA = 'TURMA_CRIADA';
+    case TURMA_ATUALIZADA = 'TURMA_ATUALIZADA';
+    case TURMA_PRORROGADA = 'TURMA_PRORROGADA';
+    case TURMA_CANCELADA = 'TURMA_CANCELADA';
+    case INSCRICOES_TROCADAS_DE_TURMA = 'INSCRICOES_TROCADAS_DE_TURMA';
 
     public function getLabel(): string
     {
@@ -49,6 +54,11 @@ enum TipoEventoCurso: string
             self::CRONOGRAMA_REMOVIDO => 'Item do cronograma removido',
             self::VERSAO_CRIADA => 'Versao criada',
             self::VERSAO_PUBLICADA => 'Versao publicada',
+            self::TURMA_CRIADA => 'Turma criada',
+            self::TURMA_ATUALIZADA => 'Turma atualizada',
+            self::TURMA_PRORROGADA => 'Turma prorrogada',
+            self::TURMA_CANCELADA => 'Turma cancelada',
+            self::INSCRICOES_TROCADAS_DE_TURMA => 'Alunos trocados de turma',
         };
     }
 
@@ -56,9 +66,9 @@ enum TipoEventoCurso: string
     public function getVariant(): string
     {
         return match ($this) {
-            self::CURSO_CANCELADO, self::CURSO_DESATIVADO, self::CRONOGRAMA_REMOVIDO => 'danger',
-            self::CURSO_PAUSADO => 'warning',
-            self::CURSO_PUBLICADO, self::VERSAO_PUBLICADA, self::CURSO_REATIVADO, self::CURSO_RETOMADO, self::CRONOGRAMA_ADICIONADO => 'success',
+            self::CURSO_CANCELADO, self::CURSO_DESATIVADO, self::CRONOGRAMA_REMOVIDO, self::TURMA_CANCELADA => 'danger',
+            self::CURSO_PAUSADO, self::TURMA_PRORROGADA => 'warning',
+            self::CURSO_PUBLICADO, self::VERSAO_PUBLICADA, self::CURSO_REATIVADO, self::CURSO_RETOMADO, self::CRONOGRAMA_ADICIONADO, self::TURMA_CRIADA => 'success',
             default => 'info',
         };
     }

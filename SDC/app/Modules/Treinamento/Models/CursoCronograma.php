@@ -23,6 +23,8 @@ class CursoCronograma extends Model
 
     protected $fillable = [
         'treinamento_id',
+        'turma_id',
+        'modulo_item_id',
         'titulo',
         'descricao',
         'tipo',
@@ -33,6 +35,8 @@ class CursoCronograma extends Model
 
     protected $casts = [
         'treinamento_id' => 'integer',
+        'turma_id' => 'integer',
+        'modulo_item_id' => 'integer',
         'tipo' => TipoEventoCronograma::class,
         'inicio' => 'datetime',
         'fim' => 'datetime',
@@ -41,6 +45,42 @@ class CursoCronograma extends Model
     public function treinamento(): BelongsTo
     {
         return $this->belongsTo(Treinamento::class);
+    }
+
+    public function turma(): BelongsTo
+    {
+        return $this->belongsTo(Turma::class);
+    }
+
+    /** Prova da versao a que este item (tipo PROVA) marca a data; so a data de prova tem. */
+    public function moduloItem(): BelongsTo
+    {
+        return $this->belongsTo(ModuloItem::class)->withTrashed();
+    }
+
+    /** Cronograma da turma; na padrao entra tambem item antigo sem turma_id. */
+    public function scopeDaTurma($query, Turma $turma)
+    {
+        return $query->where(function ($grupo) use ($turma) {
+            $grupo->where('turma_id', $turma->getKey());
+
+            if ($turma->padrao) {
+                $grupo->orWhere(fn ($semTurma) => $semTurma->whereNull('turma_id')->where('treinamento_id', $turma->treinamento_id));
+            }
+        });
+    }
+
+    /**
+     * Datas de prova (item PROVA ligado a uma prova da versao) das turmas.
+     *
+     * @param  list<int>  $turmaIds
+     */
+    public function scopeDatasDeProva($query, array $turmaIds)
+    {
+        return $query
+            ->where('tipo', TipoEventoCronograma::PROVA->value)
+            ->whereNotNull('modulo_item_id')
+            ->whereIn('turma_id', $turmaIds);
     }
 
     public function scopePorTreinamento($query, int $treinamentoId)

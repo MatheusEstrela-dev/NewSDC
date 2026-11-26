@@ -4,27 +4,32 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Support;
 
-use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\Turma;
 use DomainException;
 
 /**
- * Periodo de atuacao da inscricao: valem as datas do curso, quando houver (EAD
- * e o legado podem nao ter data e seguem abertos).
+ * Periodo de inscricao da TURMA: de inscricoes_inicio ate o fim das inscricoes
+ * (inscricoes_fim, ou o fim das aulas quando a turma nao definiu o prazo).
  *
- * SO O LIMITE FINAL RECUSA. Inscricao antes da data de inicio e inscricao
- * antecipada, que o modulo sempre permitiu - publicar um curso PLANEJADO
- * existe justamente para abrir inscricao antes de o curso comecar
- * (TreinamentoService::publicar). Ligar o limite inicial fecharia a inscricao
- * antecipada de todo curso ja cadastrado.
+ * Turma sem inscricoes_inicio e aberta desde a publicacao: e a inscricao
+ * antecipada que o modulo sempre permitiu (TreinamentoService::publicar abre a
+ * inscricao de um curso PLANEJADO antes de ele comecar), e a turma padrao nasce
+ * assim. So o gestor, ao definir inscricoes_inicio numa turma, adia a abertura.
  */
 final class PeriodoDeInscricao
 {
-    public static function exigirAberto(Treinamento $curso): void
+    public static function exigirAberto(Turma $turma): void
     {
-        if ($curso->encerrouInscricoes()) {
-            throw new DomainException(
-                'As inscricoes deste treinamento encerraram em '.$curso->data_fim->format('d/m/Y').'.',
-            );
+        if ($turma->estaCancelada()) {
+            throw new DomainException('Esta turma foi cancelada.');
+        }
+
+        if ($turma->inscricoesNaoAbriram()) {
+            throw new DomainException('As inscrições abrem em '.$turma->inscricoes_inicio->format('d/m/Y').'.');
+        }
+
+        if ($turma->inscricoesEncerradas()) {
+            throw new DomainException('As inscrições encerraram em '.$turma->fimDasInscricoes()->format('d/m/Y').'.');
         }
     }
 }

@@ -59,7 +59,7 @@ export const eixosDeSatisfacao = (satisfacao) => [
  */
 export const rankingDeSatisfacao = (satisfacao, porTurma) => (porTurma
   ? (satisfacao?.por_turma ?? []).map((t) => ({
-    chave: `t:${t.treinamento_id}`,
+    chave: `t:${t.turma_id}`,
     nome: t.titulo,
     versao: t.versao,
     n: t.n,

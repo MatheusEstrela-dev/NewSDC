@@ -41,6 +41,7 @@ const emTentativa = computed(() => tentativa.value !== null && resultado.value =
 const temAberta = computed(() => situacao.value?.tentativa_aberta_id != null);
 
 const motivoBloqueio = computed(() => {
+  if (!props.item.liberado && props.item.abre_em_rotulo) return `Esta prova abre em ${props.item.abre_em_rotulo}.`;
   if (!props.item.liberado) return 'Conclua antes os demais itens obrigatórios desta pasta para liberar a prova.';
   if (situacao.value?.aprovada) return null;
   if (situacao.value?.em_preparacao && !temAberta.value) return 'O professor ainda está preparando as questões desta prova. Ela não é exigida até ficar pronta.';

@@ -33,7 +33,7 @@ class MinhasInscricoesController extends Controller
         $cidadao = Auth::guard('cidadao')->user();
 
         $inscricoes = $cidadao->inscricoes()
-            ->with(['treinamento', 'certificado', 'avaliacao'])
+            ->with(['treinamento', 'certificado', 'avaliacao', 'turma'])
             ->orderBy('data_inscricao', 'desc')
             ->paginate(10);
 
