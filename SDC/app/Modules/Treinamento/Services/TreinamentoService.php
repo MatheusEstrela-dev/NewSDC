@@ -13,21 +13,38 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Rules\CursoSemOutroEad;
 use App\Modules\Shared\BaseService;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class TreinamentoService extends BaseService
 {
+    /**
+     * Cursos que a pessoa ve na lista de Capacitacoes: com treinamento.cursos.view, todos os visiveis
+     * (restringe por modo de acesso, sem filtro de publico); so com o acesso de professor, os que a
+     * Area do Gestor sempre mostrou (ProfessorService::consultaDe, ponto unico dessa regra).
+     */
+    public function escopo(?Model $usuario): Builder
+    {
+        if ($usuario instanceof User && !$usuario->can('treinamento.cursos.view')) {
+            return app(ProfessorService::class)->consultaDe($usuario);
+        }
+
+        return Treinamento::query()->visivelPara($usuario);
+    }
+
     public function list(array $filters = [], int $perPage = 15, ?Model $usuario = null): LengthAwarePaginator
     {
         // withCount: vagas_disponiveis/total_inscricoes/podeReceberInscricao da linha
         // leem o count da consulta em vez de um count por curso.
-        $query = Treinamento::query()
+        $query = $this->escopo($usuario)
             ->with(['modulos'])
             ->comTurmas()
-            ->withCount(['inscricoes', 'inscricoesAprovadas'])
-            // Listagem interna: restringe por modo de acesso, sem filtro de publico.
-            ->visivelPara($usuario);
+            ->withCount(['inscricoes', 'inscricoesAprovadas']);
+
+        if (!empty($filters['pasta_id'])) {
+            $query->where('pasta_id', (int) $filters['pasta_id']);
+        }
 
         if (!empty($filters['search'])) {
             $query->buscarTexto((string) $filters['search'], ['titulo', 'descricao']);
@@ -45,7 +62,9 @@ class TreinamentoService extends BaseService
             $query->where('tipo', $filters['tipo']);
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+        // O id desempata cursos do mesmo segundo (mesma ordem que a Area do Gestor ja usava) e
+        // impede que um curso pule ou repita entre paginas.
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
     }
 
     /**
@@ -137,9 +156,9 @@ class TreinamentoService extends BaseService
         return $treinamento->delete();
     }
 
-    public function getStatistics(?Model $usuario = null): array
+    public function getStatistics(?Model $usuario = null, ?int $pastaId = null): array
     {
-        $visiveis = fn () => Treinamento::query()->visivelPara($usuario);
+        $visiveis = fn () => $this->escopo($usuario)->when($pastaId !== null, fn ($q) => $q->where('pasta_id', $pastaId));
 
         return [
             'total' => $visiveis()->count(),

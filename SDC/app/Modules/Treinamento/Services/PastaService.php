@@ -156,6 +156,25 @@ class PastaService
         })->all();
     }
 
+    /**
+     * Pastas da lista de Capacitacoes: os campos do mosaico (a troca de capa usa todos, inclusive as
+     * "em breve") mais o `url` da pasta que leva a outra pagina (a Biblioteca nao filtra turmas).
+     * Os chips mostram so as que nao sao "em breve".
+     *
+     * @param  array<int, int>  $totais  total por pasta_id
+     * @return list<array<string, mixed>>
+     */
+    public function chips(array $totais, ?Pasta $ativa): array
+    {
+        return array_map(
+            fn (array $p): array => [
+                ...$p,
+                'url' => $p['valor'] === Pasta::INTEGRACAO_SABERES ? route('treinamentos.biblioteca.index') : null,
+            ],
+            $this->mosaico($totais, $ativa),
+        );
+    }
+
     /** Chave estavel da URL e da capa, derivada do nome ("Gestao de Risco" -> GESTAO_DE_RISCO). */
     private function chaveLivre(string $nome): string
     {

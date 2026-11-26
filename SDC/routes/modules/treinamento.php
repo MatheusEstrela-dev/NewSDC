@@ -51,7 +51,7 @@ Route::prefix('treinamentos')->name('treinamentos.')->group(function () {
     // Portal do Usuario - Visualizar treinamentos
     Route::get('/', TreinamentoIndexController::class)
         ->name('index')
-        ->middleware('can:treinamento.cursos.view');
+        ->middleware('permission:treinamento.cursos.view|treinamento.professor.acessar|treinamento.cursos.edit');
     Route::get('/export', TreinamentoExportController::class)
         ->name('export')
         ->middleware('can:treinamento.cursos.export');

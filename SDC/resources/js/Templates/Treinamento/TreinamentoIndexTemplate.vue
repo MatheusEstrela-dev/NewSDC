@@ -8,11 +8,16 @@ import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import { moduleIcon } from '@/Support/moduleIcons';
 import TreinamentoStatusBadge from '@/Components/Molecules/Treinamento/TreinamentoStatusBadge.vue';
 import TreinamentoFiltersSection from '@/Components/Organisms/Treinamento/TreinamentoFiltersSection.vue';
-import TreinamentoGrid from '@/Components/Organisms/Treinamento/TreinamentoGrid.vue';
+import GradeDaGestao from '@/Components/Organisms/Treinamento/GradeDaGestao.vue';
+import Modal from '@/Components/Modal.vue';
+import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
+import PastasDeCategoria from '@/Components/Organisms/Treinamento/PastasDeCategoria.vue';
+import ChipsDePasta from '@/Components/Molecules/Treinamento/ChipsDePasta.vue';
+import IdentificacaoDoCurso from '@/Components/Molecules/Treinamento/IdentificacaoDoCurso.vue';
 import TreinamentoStatsCards from '@/Components/Organisms/Treinamento/TreinamentoStatsCards.vue';
 import { useMobile } from '@/Composables/useMobile';
-import { ArrowDownTrayIcon, QrCodeIcon } from '@heroicons/vue/24/outline';
-import { ref } from 'vue';
+import { ArrowDownTrayIcon, PhotoIcon, QrCodeIcon } from '@heroicons/vue/24/outline';
+import { computed, ref } from 'vue';
 import { acoesDeVersao } from '@/Support/atalhoDeVersao';
 import ViewModeToggle from '@/Components/Molecules/ViewModeToggle.vue';
 
@@ -71,9 +76,26 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // Cartoes da grade por id de capacitacao (so as da pagina) e os chips de pasta.
+  cartoes: {
+    type: Object,
+    default: () => ({}),
+  },
+  pastas: {
+    type: Array,
+    default: () => [],
+  },
+  podeGestao: {
+    type: Boolean,
+    default: false,
+  },
+  podeEditarCapa: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-const emit = defineEmits(['create', 'view', 'edit', 'delete', 'nova-versao', 'filter', 'filter-change', 'filter-reset']);
+const emit = defineEmits(['create', 'view', 'edit', 'delete', 'nova-versao', 'filter', 'filter-change', 'filter-reset', 'pasta']);
 
 const viewMode = ref('table');
 const localFilters = ref({ ...props.filters });
@@ -91,10 +113,31 @@ const handleFilterChange = (newFilters) => {
   emit('filter-change', newFilters);
 };
 
+// Limpar os filtros de pesquisa mantem a pasta escolhida (ela tem os proprios chips).
 const handleFilterReset = () => {
-  localFilters.value = {};
-  emit('filter-reset');
+  localFilters.value = props.filters.pasta ? { pasta: props.filters.pasta } : {};
+  emit('filter-reset', localFilters.value);
 };
+
+// Pasta com url (Biblioteca) navega; as demais filtram a lista e as estatisticas.
+const handlePasta = (pasta) => {
+  if (pasta?.url) return emit('pasta', pasta);
+  const merged = { ...localFilters.value, pasta: pasta?.valor || undefined, page: undefined };
+  localFilters.value = merged;
+  emit('filter', merged);
+};
+
+// Troca de capa das pastas (mosaico em modo de edicao), so para quem edita cursos.
+const mostrarCapas = ref(false);
+
+// No mosaico, clicar na pasta fecha o modal e aplica o mesmo filtro dos chips.
+const abrirPastaDoMosaico = (valor) => {
+  mostrarCapas.value = false;
+  handlePasta(props.pastas.find((p) => p.valor === valor));
+};
+
+// Cartoes na ordem da lista; sem cartao (nao deve ocorrer) o curso fica fora da grade.
+const cartoesDaGrade = computed(() => props.treinamentos.map((t) => props.cartoes[t.id]).filter(Boolean));
 
 // =========================
 // Modal de Exportação CSV (Usando Composable)
@@ -168,6 +211,35 @@ function handleExportCsv(params) {
     <!-- Statistics Cards -->
     <TreinamentoStatsCards :statistics="statistics" class="mb-6" @filter="handleStatFilter" />
 
+    <!-- Pastas (categorias de oferta) -->
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <ChipsDePasta :pastas="pastas" @escolher="handlePasta" />
+      <button
+        v-if="podeEditarCapa && pastas.length"
+        type="button"
+        class="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700 sm:min-h-0"
+        @click="mostrarCapas = true"
+      >
+        <PhotoIcon class="h-4 w-4" aria-hidden="true" />
+        Capas das pastas
+      </button>
+    </div>
+
+    <Modal :show="mostrarCapas" max-width="5xl" @close="mostrarCapas = false">
+      <div class="p-4 sm:p-6">
+        <ModalHeader title="Capas das pastas" @close="mostrarCapas = false" />
+        <div class="mt-4">
+          <PastasDeCategoria
+            :categorias="pastas"
+            :pode-editar-capa="true"
+            :cabecalho="false"
+            compacto
+            @abrir="abrirPastaDoMosaico"
+          />
+        </div>
+      </div>
+    </Modal>
+
     <!-- Filters -->
     <TreinamentoFiltersSection
       :filters="localFilters"
@@ -177,15 +249,10 @@ function handleExportCsv(params) {
     />
 
     <!-- Mobile: Sempre Grade | Desktop: Grade ou Tabela -->
-    <TreinamentoGrid
+    <GradeDaGestao
       v-if="viewMode === 'grid' || isMobile"
-      :treinamentos="treinamentos"
-      :can-edit="canEdit"
-      :can-delete="canDelete"
-      @view="emit('view', $event)"
-      @edit="emit('edit', $event)"
-      @delete="emit('delete', $event)"
-      @nova-versao="emit('nova-versao', $event)"
+      :cartoes="cartoesDaGrade"
+      :pode-gestao="podeGestao"
     />
 
     <!-- Desktop: Tabela (somente quando selecionada e não mobile) -->
@@ -207,6 +274,7 @@ function handleExportCsv(params) {
           <tr v-for="treinamento in treinamentos" :key="treinamento.id" class="table-row-solid transition-colors">
             <td class="px-4 py-3">
               <div class="text-sm font-medium text-slate-900 dark:text-white">{{ treinamento.titulo }}</div>
+              <IdentificacaoDoCurso :numero="cartoes[treinamento.id]?.numero || `#${treinamento.id}`" :criado-em="cartoes[treinamento.id]?.criado_em" />
               <div class="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs">{{ treinamento.descricao }}</div>
             </td>
             <td class="px-4 py-3 text-sm text-slate-700 dark:text-slate-300">{{ treinamento.tipo_label || '—' }}</td>

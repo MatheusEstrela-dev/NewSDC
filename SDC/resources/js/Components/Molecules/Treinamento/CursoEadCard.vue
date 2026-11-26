@@ -108,6 +108,7 @@ const selo = computed(() => situacao.value);
       </p>
 
       <h3 class="mt-2 text-base font-bold leading-snug text-slate-900 dark:text-white">{{ curso.titulo }}</h3>
+      <slot name="sob-titulo" />
 
       <p v-if="curso.descricao" class="mt-2 line-clamp-3 text-sm text-slate-600 dark:text-slate-400">
         {{ curso.descricao }}

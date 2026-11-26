@@ -872,16 +872,6 @@
           Meus cursos
         </NavItem>
         <NavItem
-          v-if="canSeeTreinamentoProfessor && _routes.hasTreinamentoProfessor"
-          :href="route('treinamentos.professor.index')"
-          :active="areaDoGestorAtiva"
-          icon="dot"
-          is-submenu
-          :collapsed="isCollapsed"
-        >
-          Área do Gestor
-        </NavItem>
-        <NavItem
           v-if="canSeeTreinamentoValidar && _routes.hasTreinamentoValidar"
           :href="route('treinamentos.validar-participante')"
           :active="isRouteActive('treinamentos.validar-participante*')"
@@ -1115,7 +1105,6 @@ const _routes = {
   hasEstoqueMovimentacoes: route().has('estoque.movimentacoes.index'),
   hasTreinamentos: route().has('treinamentos.index'),
   hasTreinamentoAluno: route().has('treinamentos.aluno.index'),
-  hasTreinamentoProfessor: route().has('treinamentos.professor.index'),
   hasTreinamentoIndicadores: route().has('treinamentos.indicadores'),
   hasTreinamentoValidar: route().has('treinamentos.validar-participante'),
   hasTreinamentoBiblioteca: route().has('treinamentos.biblioteca.index'),
@@ -1207,8 +1196,6 @@ const _activeRoutes = computed(() => {
     'estoque.movimentacoes.*': route().current('estoque.movimentacoes.*'),
     'treinamentos.*': route().current('treinamentos.*'),
     'treinamentos.aluno.*': route().current('treinamentos.aluno.*'),
-    'treinamentos.professor.*': route().current('treinamentos.professor.*'),
-    'treinamentos.gestor.lista-vip': route().current('treinamentos.gestor.lista-vip'),
     // Painel e irmao de Capacitacoes sob o mesmo prefixo: chave propria para
     // 'treinamentos.*' nao acender os dois itens juntos.
     'treinamentos.indicadores': route().current('treinamentos.indicadores'),
@@ -1249,20 +1236,13 @@ const isRouteActive = (pattern) => _activeRoutes.value[pattern] ?? false;
 const ROTAS_IRMAS_DE_CAPACITACOES = [
   'treinamentos.indicadores',
   'treinamentos.aluno.*',
-  'treinamentos.professor.*',
   'treinamentos.validar-participante*',
   'treinamentos.biblioteca.*',
 ];
 
-// A Lista VIP de curso EAD e aba da Area do Gestor; a dos demais cursos fica em Capacitacoes.
-const listaVipDoEad = computed(
-  () => isRouteActive('treinamentos.gestor.lista-vip') && page.props?.curso?.ead === true,
-);
-
-const areaDoGestorAtiva = computed(() => isRouteActive('treinamentos.professor.*') || listaVipDoEad.value);
-
+// Area do Gestor (treinamentos.professor.*) e Lista VIP agora fazem parte de Capacitacoes.
 const capacitacoesAtivo = computed(
-  () => isRouteActive('treinamentos.*') && !listaVipDoEad.value && !ROTAS_IRMAS_DE_CAPACITACOES.some(isRouteActive),
+  () => isRouteActive('treinamentos.*') && !ROTAS_IRMAS_DE_CAPACITACOES.some(isRouteActive),
 );
 
 // ============================================================================
@@ -1422,17 +1402,13 @@ const canSeeEstoque = computed(() => {
 const canSeeEstoqueExport = computed(() => {
   return hasPermission(['estoque.produtos.export', 'estoque.movimentacoes.export']);
 });
+// Capacitacoes unifica a lista geral e a antiga Area do Gestor: a regra e a da rota
+// (cursos.view, professor designado ou quem edita cursos).
 const canSeeTreinamento = computed(() => {
-  return hasPermission(['treinamento.cursos.view']);
+  return hasPermission(['treinamento.cursos.view', 'treinamento.professor.acessar', 'treinamento.cursos.edit']);
 });
 const canSeeTreinamentoAluno = computed(() => {
   return hasPermission(['treinamento.cursos.view']);
-});
-// Area do Gestor (rotas treinamentos.professor.*): a mesma regra da rota,
-// professor designado ou quem edita cursos. A aba Gestao de cada curso exige
-// ainda treinamento.gestor.acessar (MenuCurso).
-const canSeeTreinamentoProfessor = computed(() => {
-  return hasPermission(['treinamento.professor.acessar', 'treinamento.cursos.edit']);
 });
 const canSeeTreinamentoValidar = computed(() => {
   return hasPermission(['treinamento.participantes.validar']);
@@ -1448,7 +1424,6 @@ const canSeeTreinamentoGroup = computed(() => {
   return (canSeeTreinamentoIndicadores.value && _routes.hasTreinamentoIndicadores)
     || (canSeeTreinamento.value && _routes.hasTreinamentos)
     || (canSeeTreinamentoAluno.value && _routes.hasTreinamentoAluno)
-    || (canSeeTreinamentoProfessor.value && _routes.hasTreinamentoProfessor)
     || (canSeeTreinamentoValidar.value && _routes.hasTreinamentoValidar)
     || (canSeeTreinamentoBiblioteca.value && _routes.hasTreinamentoBiblioteca);
 });

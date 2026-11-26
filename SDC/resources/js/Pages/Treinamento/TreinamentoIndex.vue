@@ -31,9 +31,21 @@ const props = defineProps({
     type: Object,
     default: () => ({ tipos: [], modalidades: [] }),
   },
+  // Cartoes da grade por id, chips de pasta e permissao da gestao (Support/CartoesDaGestao).
+  cartoes: {
+    type: Object,
+    default: () => ({}),
+  },
+  pastas: {
+    type: Array,
+    default: () => [],
+  },
+  pode_gestao: { type: Boolean, default: false },
+  pode_editar_capa: { type: Boolean, default: false },
 });
 
-useCursosAoVivo(['treinamentos', 'statistics']);
+// Professor so designado nao autoriza o canal de cursos: assina tambem o canal dele.
+useCursosAoVivo(['treinamentos', 'statistics', 'cartoes', 'pastas'], { professor: true });
 
 const pagination = computed(() => {
   const m = props.treinamentos?.meta;
@@ -99,6 +111,9 @@ const handleFilter = (filters) => {
     replace: true,
   });
 };
+
+// A pasta da Biblioteca tem pagina propria; as demais filtram por ?pasta= (ver handleFilter).
+const handlePasta = (pasta) => router.visit(pasta.url);
 </script>
 
 <template>
@@ -114,12 +129,19 @@ const handleFilter = (filters) => {
       :can-delete="can('treinamento.cursos.delete')"
       :can-export="can('treinamento.cursos.export')"
       :can-validar="can('treinamento.participantes.validar')"
+      :cartoes="cartoes"
+      :pastas="pastas"
+      :pode-gestao="pode_gestao"
+      :pode-editar-capa="pode_editar_capa"
       @create="handleCreate"
       @view="handleView"
       @edit="handleEdit"
       @delete="handleDelete"
       @nova-versao="handleNovaVersao"
       @filter="handleFilter"
+      @filter-change="handleFilter"
+      @filter-reset="handleFilter"
+      @pasta="handlePasta"
     />
     <ConfirmDialog :is-open="confirmacao.aberto" v-bind="confirmacao.opcoes" @confirm="confirmar" @cancel="cancelar" />
 </template>

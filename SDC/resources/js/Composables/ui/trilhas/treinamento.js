@@ -6,7 +6,7 @@
  *
  * Cada degrau aponta para uma pagina que o MESMO usuario consegue abrir:
  *
- *  - area interna (servidor): Capacitacoes, Meus cursos, Area do Gestor;
+ *  - area interna (servidor): Capacitacoes (lista geral e area do gestor unificadas), Meus cursos;
  *  - portal do cidadao: so rotas `portal.treinamento.*`, nunca o dashboard
  *    interno, que o guard "cidadao" nao abre.
  *
@@ -20,10 +20,9 @@
  * degrau que o usuario nao pode abrir perde o link em vez de levar a um 403.
  */
 export const ACESSO_DA_ROTA = {
-    'treinamentos.index': ['treinamento.cursos.view'],
+    'treinamentos.index': ['treinamento.cursos.view', 'treinamento.professor.acessar', 'treinamento.cursos.edit'],
     'treinamentos.show': ['treinamento.cursos.view'],
     'treinamentos.aluno.index': ['treinamento.cursos.view'],
-    'treinamentos.professor.index': ['treinamento.professor.acessar', 'treinamento.cursos.edit'],
     'treinamentos.biblioteca.index': ['treinamento.biblioteca.view'],
 };
 
@@ -43,7 +42,6 @@ const inicio = { label: 'Início', route: 'dashboard' };
 const inicioPortal = { label: 'Início', route: 'portal.treinamento.catalogo' };
 const capacitacoes = degrau('Capacitações', 'treinamentos.index');
 const meusCursos = degrau('Meus cursos', 'treinamentos.aluno.index');
-const areaDoGestor = degrau('Área do Gestor', 'treinamentos.professor.index');
 const cursosEEventos = degrau('Cursos e Eventos', 'portal.treinamento.catalogo');
 const minhasInscricoesPortal = degrau('Minhas inscrições', 'portal.treinamento.inscricoes.index');
 
@@ -75,19 +73,17 @@ const trilhas = {
     'Treinamento/Inscricoes/Index': (props) => [inicio, capacitacoes, detalhes(props), aqui('Inscrições')],
     'Treinamento/Certificados/Index': (props) => [inicio, capacitacoes, detalhes(props), aqui('Certificados')],
     'Treinamento/Gestao/Show': (props) => [inicio, capacitacoes, detalhes(props), aqui('Gestão')],
-    // Curso EAD: a Lista VIP e aba da Area do Gestor; nos demais, sub-pagina do detalhe.
-    'Treinamento/Gestao/ListaVip': (props) => [inicio, capacitacoes, props?.curso?.ead ? areaDoGestor : detalhes(props), aqui('Lista VIP')],
+    'Treinamento/Gestao/ListaVip': (props) => [inicio, capacitacoes, detalhes(props), aqui('Lista VIP')],
 
     'Treinamento/Aluno/MeusCursos': (props) => comPasta([inicio, capacitacoes], meusCursos, props),
     'Treinamento/Aluno/SalaDeAula': () => [inicio, capacitacoes, meusCursos, aqui('Sala de aula')],
 
-    'Treinamento/Professor/MeusCursos': (props) => comPasta([inicio, capacitacoes], areaDoGestor, props),
-    'Treinamento/Professor/Conteudo': () => [inicio, capacitacoes, areaDoGestor, aqui('Conteúdo')],
-    'Treinamento/Professor/Provas': () => [inicio, capacitacoes, areaDoGestor, aqui('Provas')],
-    'Treinamento/Professor/Correcoes': () => [inicio, capacitacoes, areaDoGestor, aqui('Correções')],
-    'Treinamento/Professor/Alunos': () => [inicio, capacitacoes, areaDoGestor, aqui('Inscritos')],
-    'Treinamento/Professor/Previa': () => [inicio, capacitacoes, areaDoGestor, aqui('Prévia')],
-    'Treinamento/Professor/Gestao': () => [inicio, capacitacoes, areaDoGestor, aqui('Gestão')],
+    'Treinamento/Professor/Conteudo': () => [inicio, capacitacoes, aqui('Conteúdo')],
+    'Treinamento/Professor/Provas': () => [inicio, capacitacoes, aqui('Provas')],
+    'Treinamento/Professor/Correcoes': () => [inicio, capacitacoes, aqui('Correções')],
+    'Treinamento/Professor/Alunos': () => [inicio, capacitacoes, aqui('Inscritos')],
+    'Treinamento/Professor/Previa': () => [inicio, capacitacoes, aqui('Prévia')],
+    'Treinamento/Professor/Gestao': () => [inicio, capacitacoes, aqui('Gestão')],
 
     'Treinamento/Portal/Catalogo': (props) => comPasta([inicioPortal], cursosEEventos, props),
     'Treinamento/Portal/Detalhe': () => [inicioPortal, cursosEEventos, aqui('Detalhes')],
