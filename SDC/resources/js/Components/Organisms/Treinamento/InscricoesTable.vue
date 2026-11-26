@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 
@@ -14,9 +15,15 @@ const props = defineProps({
   // RN13: EAD nao tem controle de presenca (sem coluna de frequencia nem botao).
   usaControlePresenca: { type: Boolean, default: true },
   moduloSelecionado: { type: [Number, String, null], default: null },
+  // Turmas da versao: a coluna e a troca de turma so existem com mais de uma.
+  turmas: { type: Array, default: () => [] },
+  canTrocarTurma: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['aprovar', 'reprovar', 'marcar-presenca']);
+const variasTurmas = computed(() => props.turmas.length > 1);
+const colunas = computed(() => 4 + (props.usaControlePresenca ? 1 : 0) + (variasTurmas.value ? 1 : 0));
+
+const emit = defineEmits(['aprovar', 'reprovar', 'marcar-presenca', 'trocar-turma']);
 </script>
 
 <template>
@@ -27,6 +34,7 @@ const emit = defineEmits(['aprovar', 'reprovar', 'marcar-presenca']);
           <th class="px-4 py-2 font-medium">Nome</th>
           <th class="px-4 py-2 font-medium">Tipo</th>
           <th class="px-4 py-2 font-medium">Status</th>
+          <th v-if="variasTurmas" class="px-4 py-2 font-medium">Turma</th>
           <th v-if="usaControlePresenca" class="px-4 py-2 font-medium">Frequência</th>
           <th class="px-4 py-2 text-right font-medium">Ações</th>
         </tr>
@@ -45,6 +53,7 @@ const emit = defineEmits(['aprovar', 'reprovar', 'marcar-presenca']);
           <td class="px-4 py-2.5">
             <Badge :color="inscricao.status_color">{{ inscricao.status_label }}</Badge>
           </td>
+          <td v-if="variasTurmas" class="px-4 py-2.5">{{ inscricao.turma_nome || '—' }}</td>
           <td v-if="usaControlePresenca" class="px-4 py-2.5">{{ inscricao.percentual_frequencia?.toFixed(0) ?? 0 }}%</td>
           <td class="px-4 py-2.5">
             <div class="flex items-center justify-end gap-2">
@@ -64,6 +73,14 @@ const emit = defineEmits(['aprovar', 'reprovar', 'marcar-presenca']);
               >
                 Reprovar
               </button>
+              <button
+                v-if="canTrocarTurma && variasTurmas && ['PENDENTE', 'APROVADA'].includes(inscricao.status)"
+                type="button"
+                class="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                @click="emit('trocar-turma', inscricao)"
+              >
+                Trocar de turma
+              </button>
               <Button
                 v-if="usaControlePresenca && canRegistrarPresenca && presencaLiberada && inscricao.status === 'APROVADA'"
                 variant="secondary"
@@ -77,7 +94,7 @@ const emit = defineEmits(['aprovar', 'reprovar', 'marcar-presenca']);
           </td>
         </tr>
         <tr v-if="inscricoes.length === 0">
-          <td colspan="5" class="px-4 py-8 text-center text-slate-400 dark:text-slate-500">Nenhuma inscrição encontrada.</td>
+          <td :colspan="colunas" class="px-4 py-8 text-center text-slate-400 dark:text-slate-500">Nenhuma inscrição encontrada.</td>
         </tr>
       </tbody>
     </table>

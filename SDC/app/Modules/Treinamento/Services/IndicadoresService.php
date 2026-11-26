@@ -12,6 +12,7 @@ use App\Modules\Treinamento\Models\AvaliacaoCurso;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\RegrasDaParticipacao as Regras;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,15 @@ class IndicadoresService
     private const CACHE_CHAVE_CATALOGO = 'treinamento:indicadores:municipios_mg:v2';
 
     /** Ano de referencia da capacitacao: quando a turma aconteceu, com fallbacks. */
-    private const ANO_DA_TURMA = 'EXTRACT(YEAR FROM COALESCE(t.data_inicio, t.publicado_em::date, t.created_at::date))::int';
+    private const ANO_DA_TURMA = 'EXTRACT(YEAR FROM COALESCE(tu.aulas_inicio, t.data_inicio, t.publicado_em::date, t.created_at::date))::int';
+
+    /** Inicio e fim das aulas da turma, com fallback nas datas do curso. */
+    private const INICIO_DA_TURMA = 'COALESCE(tu.aulas_inicio, t.data_inicio)';
+
+    private const FIM_DA_TURMA = 'COALESCE(tu.aulas_fim, t.data_fim)';
+
+    /** Id da turma; inscricao sem turma cai num id negativo proprio do curso (nunca colide). */
+    private const ID_DA_TURMA = 'COALESCE(tu.id, -t.id)';
 
     private const MES_DE_REFERENCIA = "TO_CHAR(" . Regras::DATA_REFERENCIA . ", 'YYYY-MM')";
 
@@ -60,16 +69,21 @@ class IndicadoresService
     {
         $colunas = [
             't.id', 't.titulo', 't.modalidade', 't.curso_id', 'c.nome', 't.versao', 't.municipio_id',
-            't.data_inicio', 't.data_fim', Regras::PRAZO, Regras::MUNICIPIO, Regras::SITUACAO,
+            'tu.id', 'tu.nome', 'tu.padrao',
+            new Expression(self::INICIO_DA_TURMA), new Expression(self::FIM_DA_TURMA),
+            Regras::PRAZO, Regras::MUNICIPIO, Regras::SITUACAO,
             Regras::FAIXA_ETARIA, 'i.sexo',
         ];
 
         return $this->baseParticipacoes($filtro)
             ->select([
                 't.id', 't.titulo', 't.modalidade', 't.curso_id', 'c.nome as curso', 't.versao',
-                't.municipio_id as municipio_turma_id', 't.data_inicio', 't.data_fim',
+                't.municipio_id as municipio_turma_id', 'tu.nome as turma_nome', 'tu.padrao as turma_padrao',
                 Regras::PRAZO, Regras::MUNICIPIO, Regras::SITUACAO, Regras::FAIXA_ETARIA, 'i.sexo',
             ])
+            ->selectRaw(self::ID_DA_TURMA . ' AS turma_ref')
+            ->selectRaw(self::INICIO_DA_TURMA . ' AS data_inicio')
+            ->selectRaw(self::FIM_DA_TURMA . ' AS data_fim')
             ->selectRaw(self::ANO_DA_TURMA . ' AS ano')
             ->selectRaw(self::MES_DE_REFERENCIA . ' AS mes')
             ->selectRaw('COUNT(*) AS total')
@@ -77,6 +91,9 @@ class IndicadoresService
             ->get()
             ->map(fn ($l) => [
                 'treinamento_id' => (int) $l->id,
+                'turma_id' => (int) $l->turma_ref,
+                'turma_nome' => $l->turma_nome,
+                'turma_padrao' => $l->turma_padrao === null ? null : (bool) $l->turma_padrao,
                 'titulo' => (string) $l->titulo,
                 'curso_id' => self::inteiroOuNulo($l->curso_id),
                 'curso' => $l->curso,
@@ -108,8 +125,9 @@ class IndicadoresService
         return $this->baseParticipacoes($filtro)
             ->select([
                 'i.inscrito_type', 'i.inscrito_id', 'i.municipio_inscrito_id', Regras::MUNICIPIO,
-                Regras::SITUACAO, 't.curso_id', 't.id as turma_id', 'c.nome as curso',
+                Regras::SITUACAO, 't.curso_id', 'c.nome as curso',
             ])
+            ->selectRaw(self::ID_DA_TURMA . ' AS turma_ref')
             ->get()
             ->map(fn ($l) => [
                 'pessoa' => $l->inscrito_type . ':' . $l->inscrito_id,
@@ -118,7 +136,7 @@ class IndicadoresService
                 'situacao' => (string) $l->situacao,
                 'curso_id' => self::inteiroOuNulo($l->curso_id),
                 'curso' => $l->curso,
-                'turma_id' => (int) $l->turma_id,
+                'turma_id' => (int) $l->turma_ref,
             ]);
     }
 
@@ -136,13 +154,16 @@ class IndicadoresService
     {
         return $this->baseParticipacoes($filtro->soConcluidos())
             ->join((new AvaliacaoCurso)->getTable() . ' as av', 'av.inscricao_id', '=', 'i.id')
-            ->select(['t.id', 't.titulo', 't.modalidade', 't.versao', 't.curso_id', 'c.nome as curso', 'av.nota', 'av.nota_relevancia'])
+            ->select(['t.id', 't.titulo', 't.modalidade', 't.versao', 't.curso_id', 'c.nome as curso', 'tu.nome as turma_nome', 'av.nota', 'av.nota_relevancia'])
+            ->selectRaw(self::ID_DA_TURMA . ' AS turma_ref')
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw("COUNT(*) FILTER (WHERE NULLIF(BTRIM(av.comentario), '') IS NOT NULL) AS comentarios")
-            ->groupBy(['t.id', 't.titulo', 't.modalidade', 't.versao', 't.curso_id', 'c.nome', 'av.nota', 'av.nota_relevancia'])
+            ->groupBy(['t.id', 't.titulo', 't.modalidade', 't.versao', 't.curso_id', 'c.nome', 'tu.id', 'tu.nome', 'av.nota', 'av.nota_relevancia'])
             ->get()
             ->map(fn ($l) => [
                 'treinamento_id' => (int) $l->id,
+                'turma_id' => (int) $l->turma_ref,
+                'turma_nome' => $l->turma_nome,
                 'titulo' => (string) $l->titulo,
                 'curso_id' => self::inteiroOuNulo($l->curso_id),
                 'curso' => $l->curso,
@@ -196,7 +217,7 @@ class IndicadoresService
 
     /**
      * Serie historica: ignora o filtro de ano, por isso tem consulta propria.
-     * Capacitacoes contam no ano da turma; participantes, no ano do mes de
+     * Capacitacoes (turmas distintas) contam no ano da turma; participantes, no ano do mes de
      * referencia da participacao.
      *
      * @return list<array{ano: int, capacitacoes: int, participantes: int}>
@@ -204,14 +225,14 @@ class IndicadoresService
     public function porAno(IndicadoresFiltroDTO $filtro): array
     {
         $linhas = $this->baseParticipacoes($filtro->semAno())
-            ->select('t.id')
+            ->selectRaw(self::ID_DA_TURMA . ' AS turma_ref')
             ->selectRaw(self::ANO_DA_TURMA . ' AS ano_turma')
             ->selectRaw(self::ANO_DE_REFERENCIA . ' AS ano_referencia')
             ->selectRaw('COUNT(*) AS total')
-            ->groupBy('t.id', 'ano_turma', 'ano_referencia')
+            ->groupBy('tu.id', 't.id', 'ano_turma', 'ano_referencia')
             ->get();
 
-        $capacitacoes = $linhas->groupBy('ano_turma')->map(fn (Collection $g) => $g->pluck('id')->unique()->count());
+        $capacitacoes = $linhas->groupBy('ano_turma')->map(fn (Collection $g) => $g->pluck('turma_ref')->unique()->count());
         $participantes = $linhas->groupBy('ano_referencia')->map(fn (Collection $g) => (int) $g->sum('total'));
 
         return $capacitacoes->keys()->merge($participantes->keys())

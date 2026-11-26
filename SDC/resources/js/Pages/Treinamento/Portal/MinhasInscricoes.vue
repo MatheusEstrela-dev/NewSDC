@@ -63,6 +63,7 @@ const formatDate = (dateValue) => {
             <Text size="base" class="font-semibold">{{ inscricao.treinamento_titulo }}</Text>
             <Text size="sm" color="muted">
               {{ formatDate(inscricao.treinamento_data_inicio) }}
+              <span v-if="inscricao.turma_varias && inscricao.turma_nome"> · {{ inscricao.turma_nome }}</span>
               <span v-if="inscricao.treinamento_local"> · {{ inscricao.treinamento_local }}</span>
             </Text>
           </div>

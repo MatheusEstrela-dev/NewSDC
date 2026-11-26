@@ -8,14 +8,18 @@ use App\Models\User;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\TipoEventoCronograma;
 use App\Modules\Treinamento\Enums\TipoEventoCurso;
+use App\Modules\Treinamento\Enums\TipoItem;
 use App\Modules\Treinamento\Models\CursoCronograma;
+use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\Turma;
 use App\Modules\Treinamento\Services\HistoricoDoCursoService;
 use App\Modules\Treinamento\Services\TreinamentoService;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\ControleDeVagas;
 use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Database\QueryException;
 
 /**
  * Lado de ESCRITA do fluxo do gestor (CQRS so aqui, nao no modulo inteiro).
@@ -96,17 +100,26 @@ class GestaoCursoComandos
     }
 
     /**
-     * @param  array{titulo: string, inicio: string|\DateTimeInterface, fim?: string|\DateTimeInterface|null, tipo?: string|TipoEventoCronograma, descricao?: string|null, local?: string|null}  $dados
+     * @param  array{titulo: string, inicio: string|\DateTimeInterface, fim?: string|\DateTimeInterface|null, tipo?: string|TipoEventoCronograma, descricao?: string|null, local?: string|null, turma_id?: int|null, modulo_item_id?: int|null}  $dados
      */
     public function adicionarItemDeCronograma(Treinamento $curso, array $dados, User $autor): CursoCronograma
     {
-        $item = CursoCronograma::create($this->dadosDoCronograma($curso, $dados));
+        $payload = $this->dadosDoCronograma($curso, $dados);
+        $item = $this->gravarItem(fn () => CursoCronograma::create($payload));
+        // Sem turma informada o gatilho do banco coloca o item na turma padrao.
+        $item->refresh();
 
         $this->historico->registrar(
             (int) $curso->id,
             TipoEventoCurso::CRONOGRAMA_ADICIONADO,
             'Item "'.$item->titulo.'" adicionado ao cronograma.',
-            ['titulo' => $item->titulo, 'inicio' => $item->inicio->toDateTimeString(), 'tipo' => $item->tipo->value],
+            [
+                'titulo' => $item->titulo,
+                'inicio' => $item->inicio->toDateTimeString(),
+                'tipo' => $item->tipo->value,
+                'turma_id' => $item->turma_id,
+                'modulo_item_id' => $item->modulo_item_id,
+            ],
             (int) $autor->getKey(),
         );
 
@@ -114,7 +127,7 @@ class GestaoCursoComandos
     }
 
     /**
-     * @param  array{titulo?: string, inicio?: string|\DateTimeInterface, fim?: string|\DateTimeInterface|null, tipo?: string|TipoEventoCronograma, descricao?: string|null, local?: string|null}  $dados
+     * @param  array{titulo?: string, inicio?: string|\DateTimeInterface, fim?: string|\DateTimeInterface|null, tipo?: string|TipoEventoCronograma, descricao?: string|null, local?: string|null, turma_id?: int|null, modulo_item_id?: int|null}  $dados
      */
     public function atualizarItemDeCronograma(CursoCronograma $item, array $dados, User $autor): CursoCronograma
     {
@@ -131,16 +144,32 @@ class GestaoCursoComandos
             'tipo' => $item->tipo,
             'descricao' => $item->descricao,
             'local' => $item->local,
+            'turma_id' => $item->turma_id,
+            'modulo_item_id' => $item->modulo_item_id,
         ];
 
-        $item->update($this->dadosDoCronograma($curso, array_merge($base, $dados)));
+        $novos = array_merge($base, array_filter($dados, fn ($valor, $chave) => $chave !== 'turma_id' || $valor !== null, ARRAY_FILTER_USE_BOTH));
+
+        // Saiu do tipo Prova sem dizer nada sobre a prova: a ligacao some junto.
+        if (! array_key_exists('modulo_item_id', $dados) && $this->tipoDoItem($novos) !== TipoEventoCronograma::PROVA) {
+            $novos['modulo_item_id'] = null;
+        }
+
+        $payload = $this->dadosDoCronograma($curso, $novos);
+        $this->gravarItem(fn () => $item->update($payload));
         $item->refresh();
 
         $this->historico->registrar(
             (int) $item->treinamento_id,
             TipoEventoCurso::CRONOGRAMA_ATUALIZADO,
             'Item "'.$item->titulo.'" do cronograma atualizado.',
-            ['titulo' => $item->titulo, 'inicio' => $item->inicio->toDateTimeString(), 'tipo' => $item->tipo->value],
+            [
+                'titulo' => $item->titulo,
+                'inicio' => $item->inicio->toDateTimeString(),
+                'tipo' => $item->tipo->value,
+                'turma_id' => $item->turma_id,
+                'modulo_item_id' => $item->modulo_item_id,
+            ],
             (int) $autor->getKey(),
         );
 
@@ -198,10 +227,7 @@ class GestaoCursoComandos
             throw new DomainException('O fim do item do cronograma nao pode ser antes do inicio.');
         }
 
-        $tipo = $dados['tipo'] ?? TipoEventoCronograma::AULA;
-        $tipo = $tipo instanceof TipoEventoCronograma
-            ? $tipo
-            : (TipoEventoCronograma::tryFrom((string) $tipo) ?? throw new DomainException('Tipo de item do cronograma invalido.'));
+        $tipo = $this->tipoDoItem($dados) ?? throw new DomainException('Tipo de item do cronograma invalido.');
 
         $titulo = trim((string) $dados['titulo']);
 
@@ -217,7 +243,74 @@ class GestaoCursoComandos
             'inicio' => $inicio,
             'fim' => $fim,
             'local' => $dados['local'] ?? null,
+            'turma_id' => $this->turmaDoItem($curso, $dados['turma_id'] ?? null),
+            'modulo_item_id' => $this->provaDoItem($curso, $tipo, $dados['modulo_item_id'] ?? null),
         ];
+    }
+
+    /** Tipo informado (ou AULA quando nao veio); null se nao existir. */
+    private function tipoDoItem(array $dados): ?TipoEventoCronograma
+    {
+        $tipo = $dados['tipo'] ?? TipoEventoCronograma::AULA;
+
+        return $tipo instanceof TipoEventoCronograma ? $tipo : TipoEventoCronograma::tryFrom((string) $tipo);
+    }
+
+    /** Turma do item: precisa ser da versao. Sem turma, o gatilho do banco usa a padrao. */
+    private function turmaDoItem(Treinamento $curso, mixed $turmaId): ?int
+    {
+        if ($turmaId === null || $turmaId === '') {
+            return null;
+        }
+
+        $existe = Turma::query()
+            ->whereKey((int) $turmaId)
+            ->where('treinamento_id', $curso->id)
+            ->exists();
+
+        return $existe ? (int) $turmaId : throw new DomainException('Turma inválida para este curso.');
+    }
+
+    /** Data de prova: o item e do tipo Prova e aponta para uma prova ativa da versao. */
+    private function provaDoItem(Treinamento $curso, TipoEventoCronograma $tipo, mixed $moduloItemId): ?int
+    {
+        if ($moduloItemId === null || $moduloItemId === '') {
+            return null;
+        }
+
+        if ($tipo !== TipoEventoCronograma::PROVA) {
+            throw new DomainException('A data de prova só vale para itens do tipo Prova.');
+        }
+
+        $existe = ModuloItem::query()
+            ->whereKey((int) $moduloItemId)
+            ->where('tipo', TipoItem::PROVA->value)
+            ->whereHas('modulo', fn ($query) => $query->where('treinamento_id', $curso->id))
+            ->exists();
+
+        return $existe ? (int) $moduloItemId : throw new DomainException('Escolha uma prova desta versão.');
+    }
+
+    /**
+     * Grava o item dentro de um savepoint: o indice unico de data por prova
+     * vira mensagem (nunca 500) e a transacao de fora segue utilizavel.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $gravar
+     * @return T
+     */
+    private function gravarItem(\Closure $gravar): mixed
+    {
+        try {
+            return ConexaoTreinamento::transacao($gravar);
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23505' && str_contains($e->getMessage(), 'curso_cronogramas_uma_data_por_prova')) {
+                throw new DomainException('Esta prova já tem data marcada nesta turma.');
+            }
+
+            throw $e;
+        }
     }
 
     private function exigirPeriodoValido(CarbonImmutable $inicio, CarbonImmutable $fim): void

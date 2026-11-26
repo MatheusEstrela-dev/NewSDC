@@ -5,6 +5,7 @@ use App\Modules\Treinamento\Controllers\Gestao\CronogramaDestroyController;
 use App\Modules\Treinamento\Controllers\Gestao\CronogramaIndexController;
 use App\Modules\Treinamento\Controllers\Gestao\CronogramaStoreController;
 use App\Modules\Treinamento\Controllers\Gestao\CronogramaUpdateController;
+use App\Modules\Treinamento\Controllers\Gestao\InscricaoTrocarTurmaController;
 use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipBuscaController;
 use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipColarController;
 use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipController;
@@ -12,6 +13,10 @@ use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipPessoaDestroyCon
 use App\Modules\Treinamento\Controllers\Gestao\ListaVip\ListaVipPessoaStoreController;
 use App\Modules\Treinamento\Controllers\Gestao\PeriodoUpdateController;
 use App\Modules\Treinamento\Controllers\Gestao\ShowController;
+use App\Modules\Treinamento\Controllers\Gestao\TurmaCancelarController;
+use App\Modules\Treinamento\Controllers\Gestao\TurmaMoverInscricoesController;
+use App\Modules\Treinamento\Controllers\Gestao\TurmaStoreController;
+use App\Modules\Treinamento\Controllers\Gestao\TurmaUpdateController;
 use App\Modules\Treinamento\Controllers\Gestao\VagasUpdateController;
 use Illuminate\Support\Facades\Route;
 
@@ -56,6 +61,16 @@ Route::prefix('treinamentos-gestor')
             Route::post('/{treinamento}/cronograma', CronogramaStoreController::class)->whereNumber('treinamento')->name('cronograma.store');
             Route::put('/{treinamento}/cronograma/{item}', CronogramaUpdateController::class)->whereNumber(['treinamento', 'item'])->name('cronograma.update');
             Route::delete('/{treinamento}/cronograma/{item}', CronogramaDestroyController::class)->whereNumber(['treinamento', 'item'])->name('cronograma.destroy');
+
+            // Turmas da versao (cada uma com periodo, vagas e cronograma proprios).
+            Route::post('/{treinamento}/turmas', TurmaStoreController::class)->whereNumber('treinamento')->name('turmas.store');
+            Route::put('/{treinamento}/turmas/{turma}', TurmaUpdateController::class)->whereNumber(['treinamento', 'turma'])->name('turmas.update');
+        });
+
+        // Mover alunos entre turmas e trocar a turma de uma inscricao: quem gere inscricoes.
+        Route::middleware('can:treinamento.inscricoes.manage')->group(function () {
+            Route::post('/{treinamento}/turmas/{turma}/mover', TurmaMoverInscricoesController::class)->whereNumber(['treinamento', 'turma'])->name('turmas.mover');
+            Route::put('/{treinamento}/inscricoes/{inscricao}/turma', InscricaoTrocarTurmaController::class)->whereNumber(['treinamento', 'inscricao'])->name('inscricoes.turma');
         });
 
         // Lista VIP do curso: cuida dela quem abre a Gestao (o grupo ja exige
@@ -72,4 +87,9 @@ Route::prefix('treinamentos-gestor')
             ->whereNumber('treinamento')
             ->middleware('can:treinamento.cursos.cancelar')
             ->name('cancelar');
+
+        Route::post('/{treinamento}/turmas/{turma}/cancelar', TurmaCancelarController::class)
+            ->whereNumber(['treinamento', 'turma'])
+            ->middleware('can:treinamento.cursos.cancelar')
+            ->name('turmas.cancelar');
     });

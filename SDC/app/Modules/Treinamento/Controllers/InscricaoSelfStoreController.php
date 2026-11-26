@@ -26,7 +26,7 @@ class InscricaoSelfStoreController extends Controller
         VisibilidadeDoCurso::exigir($treinamento, $request->user());
 
         try {
-            $inscricao = $this->inscricaoService->inscrever($treinamento, $request->user(), $request->sexo(), $request->dataNascimento());
+            $inscricao = $this->inscricaoService->inscrever($treinamento, $request->user(), $request->sexo(), $request->dataNascimento(), $request->turmaId());
         } catch (\DomainException $e) {
             return back()->withErrors(['inscricao' => $e->getMessage()]);
         }

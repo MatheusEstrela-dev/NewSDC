@@ -88,6 +88,7 @@ return new class extends Migration
         $this->criarAvaliacaoDoCurso();
         $this->criarAcessoDoCurso();
         $this->criarPastas();
+        $this->criarTurmas();
     }
 
     public function down(): void
@@ -1151,6 +1152,188 @@ return new class extends Migration
     }
 
     /**
+     * Turmas (Curso > Versao > Turma): treinamento.turmas, com o vinculo em
+     * inscricoes e curso_cronogramas. Autocontido e idempotente.
+     *
+     * POR QUE GATILHO
+     * O banco e compartilhado por codigo que ignora turmas: outras worktrees, a
+     * replica antiga do homolog durante o deploy rolling, scripts e testes que
+     * inserem direto. O que escreve so em treinamentos, inscricoes e
+     * curso_cronogramas tem de seguir funcionando e cair no lugar certo:
+     * - toda versao tem uma turma PADRAO, criada por gatilho no INSERT do
+     *   treinamento (e pelo backfill, para as que ja existem);
+     * - a turma padrao ESPELHA data_inicio, data_fim e numero_vagas do
+     *   treinamento: quem muda essas colunas continua mandando na turma padrao
+     *   (o gatilho so dispara quando uma das tres muda de fato);
+     * - inscricoes e curso_cronogramas ganham turma_id por gatilho BEFORE INSERT
+     *   quando vier NULL, apontando para a padrao.
+     * A escrita NOVA da turma padrao (TurmaService) vai para o treinamento, e o
+     * gatilho a leva para a turma: o treinamento segue sendo a fonte do que a
+     * turma padrao mostra. Turma extra nunca e tocada por gatilho.
+     *
+     * POR QUE NAO HA CHECK DE DATAS NEM DE VAGAS
+     * O espelho copia dado legado (data_fim antes do inicio, por exemplo), e um
+     * CHECK aqui derrubaria a gravacao do codigo antigo. A validacao fica no
+     * Request e no TurmaService. A FK composta (turma_id, treinamento_id) so
+     * garante que a turma e da mesma versao da inscricao ou do item.
+     *
+     * turma_padrao_de() e o unico mapeamento versao -> turma padrao (gatilhos,
+     * backfill e TurmaService::padraoDe). O backfill roda a cada reaplicacao e
+     * pega o que entrou entre o gatilho e ele. A FK de inscricoes nao tem ON
+     * DELETE (NO ACTION): excluir o treinamento leva turmas, inscricoes e
+     * cronograma juntos pelo CASCADE de cada um; turma nunca e excluida pelo codigo.
+     */
+    private function criarTurmas(): void
+    {
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.turmas (
+                id bigserial PRIMARY KEY,
+                treinamento_id bigint NOT NULL,
+                nome varchar(80) NOT NULL,
+                padrao boolean NOT NULL DEFAULT false,
+                inscricoes_inicio date,
+                inscricoes_fim date,
+                aulas_inicio date,
+                aulas_fim date,
+                vagas integer,
+                cancelada_em timestamp(0),
+                cancelada_por bigint,
+                cancelamento_motivo text,
+                created_by bigint,
+                created_at timestamp(0),
+                updated_at timestamp(0),
+                CONSTRAINT turmas_id_treinamento_unique UNIQUE (id, treinamento_id),
+                CONSTRAINT turmas_treinamento_id_foreign
+                    FOREIGN KEY (treinamento_id) REFERENCES treinamento.treinamentos (id) ON UPDATE CASCADE ON DELETE CASCADE
+            )
+            SQL);
+        // Antes das funcoes: o ON CONFLICT de turma_padrao_de() infere este indice.
+        $this->exec('CREATE UNIQUE INDEX IF NOT EXISTS turmas_uma_padrao_por_treinamento ON treinamento.turmas (treinamento_id) WHERE padrao');
+
+        $this->exec('ALTER TABLE treinamento.inscricoes ADD COLUMN IF NOT EXISTS turma_id bigint');
+        $this->exec('ALTER TABLE treinamento.curso_cronogramas ADD COLUMN IF NOT EXISTS turma_id bigint');
+        $this->exec('ALTER TABLE treinamento.curso_cronogramas ADD COLUMN IF NOT EXISTS modulo_item_id bigint');
+
+        $this->exec(<<<'SQL'
+            CREATE OR REPLACE FUNCTION treinamento.turma_padrao_de(p_treinamento_id bigint) RETURNS bigint
+            LANGUAGE plpgsql AS $fn$
+            DECLARE
+                v_id bigint;
+            BEGIN
+                SELECT id INTO v_id FROM treinamento.turmas WHERE treinamento_id = p_treinamento_id AND padrao;
+                IF v_id IS NOT NULL THEN
+                    RETURN v_id;
+                END IF;
+
+                INSERT INTO treinamento.turmas (treinamento_id, nome, padrao, aulas_inicio, aulas_fim, vagas, created_at, updated_at)
+                SELECT t.id, 'Turma 1', true, t.data_inicio, t.data_fim, t.numero_vagas, now(), now()
+                FROM treinamento.treinamentos t
+                WHERE t.id = p_treinamento_id
+                ON CONFLICT (treinamento_id) WHERE padrao DO NOTHING
+                RETURNING id INTO v_id;
+
+                IF v_id IS NULL THEN
+                    SELECT id INTO v_id FROM treinamento.turmas WHERE treinamento_id = p_treinamento_id AND padrao;
+                END IF;
+
+                RETURN v_id;
+            END
+            $fn$
+            SQL);
+
+        $this->exec(<<<'SQL'
+            CREATE OR REPLACE FUNCTION treinamento.preencher_turma_padrao() RETURNS trigger
+            LANGUAGE plpgsql AS $fn$
+            BEGIN
+                IF NEW.turma_id IS NULL THEN
+                    NEW.turma_id := treinamento.turma_padrao_de(NEW.treinamento_id);
+                END IF;
+
+                RETURN NEW;
+            END
+            $fn$
+            SQL);
+
+        $this->exec(<<<'SQL'
+            CREATE OR REPLACE FUNCTION treinamento.espelhar_turma_padrao() RETURNS trigger
+            LANGUAGE plpgsql AS $fn$
+            BEGIN
+                IF TG_OP = 'INSERT' THEN
+                    PERFORM treinamento.turma_padrao_de(NEW.id);
+
+                    RETURN NEW;
+                END IF;
+
+                UPDATE treinamento.turmas
+                SET aulas_inicio = NEW.data_inicio,
+                    aulas_fim = NEW.data_fim,
+                    vagas = NEW.numero_vagas,
+                    updated_at = now()
+                WHERE treinamento_id = NEW.id AND padrao;
+
+                IF NOT FOUND THEN
+                    PERFORM treinamento.turma_padrao_de(NEW.id);
+                END IF;
+
+                RETURN NEW;
+            END
+            $fn$
+            SQL);
+
+        $this->exec('DROP TRIGGER IF EXISTS inscricoes_turma_padrao ON treinamento.inscricoes');
+        $this->exec('CREATE TRIGGER inscricoes_turma_padrao BEFORE INSERT ON treinamento.inscricoes FOR EACH ROW EXECUTE FUNCTION treinamento.preencher_turma_padrao()');
+        $this->exec('DROP TRIGGER IF EXISTS curso_cronogramas_turma_padrao ON treinamento.curso_cronogramas');
+        $this->exec('CREATE TRIGGER curso_cronogramas_turma_padrao BEFORE INSERT ON treinamento.curso_cronogramas FOR EACH ROW EXECUTE FUNCTION treinamento.preencher_turma_padrao()');
+        $this->exec('DROP TRIGGER IF EXISTS treinamentos_cria_turma_padrao ON treinamento.treinamentos');
+        $this->exec('CREATE TRIGGER treinamentos_cria_turma_padrao AFTER INSERT ON treinamento.treinamentos FOR EACH ROW EXECUTE FUNCTION treinamento.espelhar_turma_padrao()');
+        $this->exec('DROP TRIGGER IF EXISTS treinamentos_espelha_turma_padrao ON treinamento.treinamentos');
+        $this->exec(<<<'SQL'
+            CREATE TRIGGER treinamentos_espelha_turma_padrao
+                AFTER UPDATE OF data_inicio, data_fim, numero_vagas ON treinamento.treinamentos
+                FOR EACH ROW
+                WHEN (OLD.data_inicio IS DISTINCT FROM NEW.data_inicio
+                    OR OLD.data_fim IS DISTINCT FROM NEW.data_fim
+                    OR OLD.numero_vagas IS DISTINCT FROM NEW.numero_vagas)
+                EXECUTE FUNCTION treinamento.espelhar_turma_padrao()
+            SQL);
+
+        // Backfill: toda versao (inclusive excluida) ganha a padrao; o que ficou sem turma cai nela.
+        $this->exec('SELECT treinamento.turma_padrao_de(id) FROM treinamento.treinamentos');
+        $this->exec(<<<'SQL'
+            UPDATE treinamento.inscricoes i
+            SET turma_id = p.id
+            FROM treinamento.turmas p
+            WHERE i.turma_id IS NULL AND p.treinamento_id = i.treinamento_id AND p.padrao
+            SQL);
+        $this->exec(<<<'SQL'
+            UPDATE treinamento.curso_cronogramas c
+            SET turma_id = p.id
+            FROM treinamento.turmas p
+            WHERE c.turma_id IS NULL AND p.treinamento_id = c.treinamento_id AND p.padrao
+            SQL);
+
+        $this->chaveEstrangeiraDaTurma('treinamento.inscricoes', 'inscricoes_turma_da_versao_foreign');
+        $this->chaveEstrangeiraDaTurma('treinamento.curso_cronogramas', 'curso_cronogramas_turma_da_versao_foreign');
+        $this->chaveEstrangeira('treinamento.curso_cronogramas', 'curso_cronogramas_modulo_item_id_foreign', 'modulo_item_id', 'treinamento.modulo_itens', 'SET NULL');
+        $this->indices('treinamento.turmas', [
+            'turmas_treinamento_id_fkidx' => 'treinamento_id',
+            'turmas_created_by_fkidx' => 'created_by',
+            'turmas_cancelada_por_fkidx' => 'cancelada_por',
+        ]);
+        $this->indices('treinamento.inscricoes', ['inscricoes_turma_id_status_index' => 'turma_id, status']);
+        $this->indices('treinamento.curso_cronogramas', [
+            'curso_cronogramas_turma_inicio_index' => 'turma_id, inicio',
+            'curso_cronogramas_modulo_item_id_fkidx' => 'modulo_item_id',
+        ]);
+        $this->exec('CREATE UNIQUE INDEX IF NOT EXISTS curso_cronogramas_uma_data_por_prova ON treinamento.curso_cronogramas (turma_id, modulo_item_id) WHERE modulo_item_id IS NOT NULL AND deleted_at IS NULL');
+
+        $this->exec("COMMENT ON COLUMN treinamento.turmas.padrao IS 'Turma padrao da versao: espelha data_inicio, data_fim e numero_vagas do treinamento (gatilho). Uma por versao'");
+        $this->exec("COMMENT ON COLUMN treinamento.turmas.inscricoes_inicio IS 'NULL = aberta desde a publicacao (inscricao antecipada)'");
+        $this->exec("COMMENT ON COLUMN treinamento.turmas.inscricoes_fim IS 'NULL = aberta ate o fim das aulas (aulas_fim)'");
+        $this->exec("COMMENT ON COLUMN treinamento.turmas.vagas IS 'NULL = ilimitado'");
+    }
+
+    /**
      * Banco anterior ao desmembramento (2026-11-25): `tipo` guardava a modalidade
      * e `categoria` (CURSO ou EVENTO), o tipo. Roda antes do resto porque a DDL
      * abaixo ja usa os nomes novos. O evento vira o tipo que o titulo indica;
@@ -1194,6 +1377,19 @@ return new class extends Migration
 
         if ($existe === null) {
             $this->exec("ALTER TABLE {$tabela} ADD CONSTRAINT {$nome} FOREIGN KEY ({$coluna}) REFERENCES {$referencia} (id) ON DELETE {$aoExcluir}");
+        }
+    }
+
+    /** FK composta (turma_id, treinamento_id): a turma tem de ser da mesma versao. So cria se ainda nao existe. */
+    private function chaveEstrangeiraDaTurma(string $tabela, string $nome): void
+    {
+        $existe = $this->conexao()->selectOne(
+            'SELECT 1 FROM pg_constraint WHERE conname = ? AND conrelid = ?::regclass',
+            [$nome, $tabela],
+        );
+
+        if ($existe === null) {
+            $this->exec("ALTER TABLE {$tabela} ADD CONSTRAINT {$nome} FOREIGN KEY (turma_id, treinamento_id) REFERENCES treinamento.turmas (id, treinamento_id)");
         }
     }
 

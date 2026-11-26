@@ -18,6 +18,8 @@ const props = defineProps({
   item: { type: Object, default: null },
   tipoOptions: { type: Array, default: () => [] },
   dataInicial: { type: String, default: null },
+  turmaId: { type: Number, default: null },
+  provasDaVersao: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['fechar', 'salvo']);
 
@@ -38,6 +40,8 @@ const form = useForm({
   inicio: '',
   fim: '',
   local: '',
+  turma_id: null,
+  modulo_item_id: '',
 });
 
 watch(() => props.show, (aberto) => {
@@ -53,10 +57,17 @@ watch(() => props.show, (aberto) => {
     form.inicio = paraDatetimeLocal(props.item.inicio);
     form.fim = paraDatetimeLocal(props.item.fim);
     form.local = props.item.local ?? '';
+    form.turma_id = props.item.turma_id ?? props.turmaId;
+    form.modulo_item_id = props.item.modulo_item_id ?? '';
   } else if (props.dataInicial) {
     form.inicio = `${props.dataInicial}T08:00`;
   }
+
+  if (!props.item) form.turma_id = props.turmaId;
 });
+
+const opcoesDeProva = computed(() => props.provasDaVersao.map((prova) => ({ value: prova.id, label: `${prova.titulo} (${prova.pasta})` })));
+const mostraProva = computed(() => form.tipo === 'PROVA' && props.provasDaVersao.length > 0);
 
 function salvar() {
   const rota = editando.value
@@ -64,6 +75,10 @@ function salvar() {
     : route('treinamentos.gestor.cronograma.store', props.treinamentoId);
   const metodo = editando.value ? 'put' : 'post';
 
+  form.transform((dados) => ({
+    ...dados,
+    modulo_item_id: dados.tipo === 'PROVA' && dados.modulo_item_id !== '' ? dados.modulo_item_id : null,
+  }));
   form[metodo](rota, {
     preserveScroll: true,
     onSuccess: () => {
@@ -88,6 +103,12 @@ function salvar() {
       <div>
         <label class="field-label">Tipo</label>
         <SelectInput v-model="form.tipo" :options="tipoOptions" placeholder="" />
+      </div>
+
+      <div v-if="mostraProva">
+        <label class="field-label">Prova da trilha</label>
+        <SelectInput v-model="form.modulo_item_id" :options="opcoesDeProva" placeholder="Nenhuma (só um lembrete no calendário)" />
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">A prova só abre para os alunos desta turma a partir do início deste item.</p>
       </div>
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">

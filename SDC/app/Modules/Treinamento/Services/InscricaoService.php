@@ -29,14 +29,22 @@ use Illuminate\Support\Str;
 
 class InscricaoService extends BaseService
 {
+    public function __construct(private readonly TurmaService $turmas)
+    {
+    }
+
     public function listPorTreinamento(int $treinamentoId, array $filters = [], int $perPage = 15, string $nomeDaPagina = 'page'): LengthAwarePaginator
     {
         $query = Inscricao::query()
-            ->with(['inscrito', 'certificado'])
+            ->with(['inscrito', 'certificado', 'turma'])
             ->porTreinamento($treinamentoId);
 
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        if (!empty($filters['turma_id'])) {
+            $query->where('turma_id', (int) $filters['turma_id']);
         }
 
         BuscaDeInscritos::aplicar($query, $treinamentoId, $filters['busca'] ?? null);
@@ -47,10 +55,13 @@ class InscricaoService extends BaseService
     /**
      * $inscrito e polimorfico: App\Models\User (servidor, area interna) ou
      * App\Modules\Treinamento\Models\Cidadao (portal do cidadao).
+     *
+     * $turmaId so conta em tutoria (varias turmas): fora dela a inscricao entra na
+     * turma unica, e um id diferente dela e recusado (TurmaService::turmaParaInscricao).
      */
-    public function inscrever(Treinamento $treinamento, Model $inscrito, ?Sexo $sexo = null, ?string $dataNascimento = null): Inscricao
+    public function inscrever(Treinamento $treinamento, Model $inscrito, ?Sexo $sexo = null, ?string $dataNascimento = null, ?int $turmaId = null): Inscricao
     {
-        return $this->registrarInscricao($treinamento, $inscrito, $sexo, $dataNascimento, null);
+        return $this->registrarInscricao($treinamento, $inscrito, $sexo, $dataNascimento, null, $turmaId);
     }
 
     /**
@@ -64,7 +75,7 @@ class InscricaoService extends BaseService
         return $this->registrarInscricao($vigente, $inscrito, $sexo, $dataNascimento, $origem);
     }
 
-    private function registrarInscricao(Treinamento $treinamento, Model $inscrito, ?Sexo $sexo, ?string $dataNascimento, ?Inscricao $origemDaAtualizacao): Inscricao
+    private function registrarInscricao(Treinamento $treinamento, Model $inscrito, ?Sexo $sexo, ?string $dataNascimento, ?Inscricao $origemDaAtualizacao, ?int $turmaId = null): Inscricao
     {
         if ($treinamento->isEad() && !$treinamento->estaPublicado()) {
             throw new \DomainException('Este curso ainda nao foi publicado.');
@@ -110,18 +121,23 @@ class InscricaoService extends BaseService
             $this->garantirDentroDoLimiteDoCurso($treinamento, $inscrito);
         }
 
-        // Periodo de atuacao: so o limite final recusa (ver PeriodoDeInscricao).
-        PeriodoDeInscricao::exigirAberto($treinamento);
+        // Periodo e vaga sao da turma (ver PeriodoDeInscricao): a atualizacao de versao
+        // entra na primeira turma aberta, sem escolha.
+        $turma = $origemDaAtualizacao === null
+            ? $this->turmas->turmaParaInscricao($treinamento, $turmaId)
+            : $this->turmas->turmaParaAtualizacao($treinamento);
+        PeriodoDeInscricao::exigirAberto($turma);
 
         $aprovacaoAutomatica = $origemDaAtualizacao !== null || $treinamento->aprovaInscricaoNaHora();
 
         // A vaga so e segura com a linha do limite travada, e a trava so vale
         // dentro da transacao - por isso a checagem e a insercao andam juntas.
-        $inscricao = ConexaoTreinamento::transacao(function () use ($treinamento, $inscrito, $sexo, $dataNascimento, $aprovacaoAutomatica, $origemDaAtualizacao) {
-            ControleDeVagas::exigirVagaComTrava($treinamento);
+        $inscricao = ConexaoTreinamento::transacao(function () use ($treinamento, $turma, $inscrito, $sexo, $dataNascimento, $aprovacaoAutomatica, $origemDaAtualizacao) {
+            ControleDeVagas::exigirVagaNaTurmaComTrava($turma);
 
             return Inscricao::create([
                 'treinamento_id' => $treinamento->id,
+                'turma_id' => $turma->getKey(),
                 'inscrito_type' => $inscrito::class,
                 'inscrito_id' => $inscrito->getKey(),
                 'status' => ($aprovacaoAutomatica ? StatusInscricao::APROVADA : StatusInscricao::PENDENTE)->value,
@@ -253,8 +269,14 @@ class InscricaoService extends BaseService
             throw new \DomainException('Treinamento da inscricao nao encontrado.');
         }
 
-        ConexaoTreinamento::transacao(function () use ($inscricao, $aprovador, $observacoes) {
-            ControleDeVagas::exigirVagaComTrava($inscricao->treinamento);
+        $turma = $this->turmas->daInscricao($inscricao);
+
+        if ($turma->estaCancelada()) {
+            throw new \DomainException('Esta turma foi cancelada.');
+        }
+
+        ConexaoTreinamento::transacao(function () use ($inscricao, $turma, $aprovador, $observacoes) {
+            ControleDeVagas::exigirVagaNaTurmaComTrava($turma);
 
             $inscricao->update([
                 'status' => StatusInscricao::APROVADA->value,

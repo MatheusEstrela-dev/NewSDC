@@ -58,6 +58,7 @@ const campos = computed(() => {
     { rotulo: 'Nome', valor: r.nome, largo: true },
     { rotulo: 'CPF', valor: r.cpf_mascarado },
     { rotulo: 'Capacitação', valor: r.versao_rotulo ? `${r.curso} - ${r.versao_rotulo}` : r.curso, largo: true },
+    { rotulo: 'Turma', valor: r.turma },
     { rotulo: 'Carga horária', valor: r.carga_horaria != null ? `${r.carga_horaria} horas` : null },
     { rotulo: 'Modalidade', valor: r.modalidade },
     { rotulo: instrutor ? 'Término do curso' : 'Data de conclusão', valor: formatarData(r.concluido_em) },

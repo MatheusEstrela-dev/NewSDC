@@ -1,9 +1,9 @@
 <script setup>
 /**
- * Gestao do curso (issue #86): situacao, resumo das inscricoes, vagas,
- * periodo, cronograma, historico e cancelamento. Compartilhado pela aba
- * Gestao da Area do Gestor (EAD) e pela pagina avulsa das demais modalidades
- * (Gestao/Show), que so mudam a moldura em volta.
+ * Gestao do curso (issue #86): situacao, resumo das inscricoes, turmas (cada
+ * uma com vagas, periodo e cronograma), historico e cancelamento.
+ * Compartilhado pela aba Gestao da Area do Gestor (EAD) e pela pagina avulsa
+ * das demais modalidades (Gestao/Show), que so mudam a moldura em volta.
  */
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
@@ -11,27 +11,30 @@ import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
-import TextInput from '@/Components/Atoms/Input/TextInput.vue';
 import StatusExibicaoCursoBadge from '@/Components/Molecules/Treinamento/StatusExibicaoCursoBadge.vue';
+import TurmasPainel from '@/Components/Organisms/Treinamento/Gestao/TurmasPainel.vue';
 import CronogramaPainel from '@/Components/Organisms/Treinamento/Gestao/CronogramaPainel.vue';
 import HistoricoCursoList from '@/Components/Organisms/Treinamento/Gestao/HistoricoCursoList.vue';
 import CancelarCursoModal from '@/Components/Organisms/Treinamento/Gestao/CancelarCursoModal.vue';
 import { usePermissions } from '@/Composables/usePermissions';
-import { useToast } from '@/Composables/useToast';
 
 const props = defineProps({
   curso: { type: Object, required: true },
   historico: { type: Object, required: true },
   tipoEventoCronogramaOptions: { type: Array, default: () => [] },
+  turmas: { type: Array, default: () => [] },
+  turmasConfig: { type: Object, default: () => ({ admite_varias: false, pode_criar: false, padrao_id: null }) },
+  provasDaVersao: { type: Array, default: () => [] },
   inscricoesUrl: { type: String, default: null },
   // Curso EAD tem Inscritos, Cancelar e detalhes no menu do curso; sem menu (pagina avulsa) ficam no topo.
   acoesNoTopo: { type: Boolean, default: true },
 });
 
 const { can } = usePermissions();
-const { show: toast } = useToast();
 
 const podeConfigurar = computed(() => can('treinamento.cursos.configurar'));
+const podeMoverAlunos = computed(() => can('treinamento.inscricoes.manage'));
+const podeCancelarTurma = computed(() => can('treinamento.cursos.cancelar'));
 const podeCancelar = computed(() => props.acoesNoTopo && can('treinamento.cursos.cancelar') && props.curso.cancelavel);
 
 // StatusExibicaoCurso::getBadgeColor() do backend - GestaoCursoConsulta::resumo()
@@ -51,29 +54,6 @@ const resumo = computed(() => [
 
 function recarregar(campos) {
   router.reload({ only: campos, preserveScroll: true });
-}
-
-function avisarErro(errors, padrao) {
-  toast(Object.values(errors)[0] || padrao, 'error');
-}
-
-// Vagas e periodo do curso - so manda quando muda de verdade (evita
-// PUT em branco a cada perda de foco do campo).
-const vagasForm = ref(String(props.curso.numero_vagas ?? ''));
-function salvarVagas() {
-  const valor = vagasForm.value.trim();
-  router.put(route('treinamentos.gestor.vagas.update', props.curso.id), { numero_vagas: valor === '' ? null : valor }, {
-    preserveScroll: true,
-    onError: (errors) => avisarErro(errors, 'Não foi possível atualizar as vagas.'),
-  });
-}
-
-const periodoForm = ref({ data_inicio: props.curso.data_inicio ?? '', data_fim: props.curso.data_fim ?? '' });
-function salvarPeriodo() {
-  router.put(route('treinamentos.gestor.periodo.update', props.curso.id), { ...periodoForm.value }, {
-    preserveScroll: true,
-    onError: (errors) => avisarErro(errors, 'Não foi possível atualizar o período.'),
-  });
 }
 
 const modalCancelar = ref(false);
@@ -100,34 +80,22 @@ const modalCancelar = ref(false);
       </CardBase>
     </div>
 
-    <CardBase padding="md">
-      <Text size="sm" class="mb-3 font-semibold">Vagas e período do curso</Text>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label class="field-label">Vagas (em branco = ilimitadas)</label>
-          <div class="flex gap-2">
-            <TextInput v-model="vagasForm" type="number" min="1" :disabled="!podeConfigurar" />
-            <Button v-if="podeConfigurar" variant="secondary" size="sm" @click="salvarVagas">Salvar</Button>
-          </div>
-        </div>
-        <div>
-          <label class="field-label">Data de início</label>
-          <TextInput v-model="periodoForm.data_inicio" type="date" :disabled="!podeConfigurar" />
-        </div>
-        <div>
-          <label class="field-label">Data de término</label>
-          <div class="flex gap-2">
-            <TextInput v-model="periodoForm.data_fim" type="date" :disabled="!podeConfigurar" />
-            <Button v-if="podeConfigurar" variant="secondary" size="sm" @click="salvarPeriodo">Salvar</Button>
-          </div>
-        </div>
-      </div>
-    </CardBase>
+    <TurmasPainel
+      :curso-id="curso.id"
+      :turmas="turmas"
+      :config="turmasConfig"
+      :pode-configurar="podeConfigurar"
+      :pode-cancelar="podeCancelarTurma"
+      :pode-mover="podeMoverAlunos"
+    />
 
     <CronogramaPainel
       :treinamento-id="curso.id"
       :tipo-options="tipoEventoCronogramaOptions"
       :pode-configurar="podeConfigurar"
+      :turmas="turmas"
+      :padrao-id="turmasConfig.padrao_id"
+      :provas-da-versao="provasDaVersao"
       @alterado="recarregar(['historico'])"
     />
 
@@ -141,7 +109,3 @@ const modalCancelar = ref(false);
     />
   </div>
 </template>
-
-<style scoped>
-.field-label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300; }
-</style>

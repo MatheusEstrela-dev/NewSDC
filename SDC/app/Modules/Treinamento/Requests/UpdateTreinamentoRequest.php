@@ -12,10 +12,12 @@ use App\Modules\Treinamento\Requests\Concerns\ValidaClassificacaoDoCurso;
 use App\Modules\Treinamento\Rules\CursoSemOutroEad;
 use App\Modules\Treinamento\Services\CatalogoService;
 use App\Modules\Treinamento\Services\ProfessorService;
+use App\Modules\Treinamento\Services\TurmaService;
 use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateTreinamentoRequest extends FormRequest
 {
@@ -77,6 +79,34 @@ class UpdateTreinamentoRequest extends FormRequest
             // municipios fica no banco sdc (conexao padrao), nao no do treinamento.
             'municipio_id' => ['nullable', 'integer', Rule::exists('municipios', 'id')->where('uf', 'MG')],
         ];
+    }
+
+    /**
+     * Versao com turma extra ativa tem de continuar admitindo varias turmas: tirar a
+     * tutoria (ou mudar tipo ou modalidade para algo que nao a admite) deixaria as
+     * turmas extras sem lugar. Vale o que ja esta gravado para o que nao veio.
+     *
+     * @return list<Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $versao = $this->turma();
+
+            if ($versao === null) {
+                return;
+            }
+
+            $continuaAdmitindo = ClassificacaoDeOferta::admiteVariasTurmas(
+                $this->has('tipo') ? TipoTreinamento::tryFrom((string) $this->input('tipo')) : $versao->tipo,
+                $this->has('modalidade') ? ModalidadeTreinamento::tryFrom((string) $this->input('modalidade')) : $versao->modalidade,
+                $this->has('com_tutoria') ? $this->boolean('com_tutoria') : (bool) $versao->com_tutoria,
+            );
+
+            if (! $continuaAdmitindo && app(TurmaService::class)->temTurmasExtrasAtivas($versao)) {
+                $validator->errors()->add('com_tutoria', 'Esta versão tem turmas extras ativas: cancele-as antes de tirar a tutoria.');
+            }
+        }];
     }
 
     /** @return list<ModalidadeTreinamento> */

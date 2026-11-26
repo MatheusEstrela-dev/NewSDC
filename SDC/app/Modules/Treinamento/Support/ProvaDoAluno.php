@@ -16,6 +16,7 @@ use App\Modules\Treinamento\Services\ProvaService;
 use App\Modules\Treinamento\Services\SituacaoProvaService;
 use App\Modules\Treinamento\Services\TrilhaService;
 use Closure;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -152,6 +153,9 @@ final class ProvaDoAluno
             return $acao();
         } catch (TentativaEncerrada $e) {
             return response()->json(['message' => $e->getMessage(), 'codigo' => TentativaEncerrada::CODIGO], 422);
+        } catch (AuthorizationException $e) {
+            // O handler esconde a mensagem do 403: a tela precisa dela (prova que abre na data da turma).
+            return response()->json(['message' => $e->getMessage()], 403);
         } catch (\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

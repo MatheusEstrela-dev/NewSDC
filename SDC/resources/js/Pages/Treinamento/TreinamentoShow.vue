@@ -21,6 +21,7 @@ import {
 import CursoSelos from '@/Components/Molecules/Treinamento/CursoSelos.vue';
 import InscritosAba from '@/Components/Organisms/Treinamento/Curso/InscritosAba.vue';
 import CertificadosAba from '@/Components/Organisms/Treinamento/Curso/CertificadosAba.vue';
+import EscolhaDeTurma from '@/Components/Molecules/Treinamento/EscolhaDeTurma.vue';
 import InscricaoSexoModal from '@/Components/Organisms/Treinamento/InscricaoSexoModal.vue';
 import ListaDeVersoes from '@/Components/Organisms/Treinamento/Versoes/ListaDeVersoes.vue';
 import TextInput from '@/Components/Atoms/Input/TextInput.vue';
@@ -52,6 +53,10 @@ const props = defineProps({
     default: null,
   },
   professores: {
+    type: Array,
+    default: () => [],
+  },
+  turmas_inscricao: {
     type: Array,
     default: () => [],
   },
@@ -101,7 +106,7 @@ const props = defineProps({
   },
 });
 
-useCursosAoVivo(['treinamento', 'minhaInscricao', 'pode_se_inscrever', 'motivo_sem_inscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
+useCursosAoVivo(['treinamento', 'minhaInscricao', 'turmas_inscricao', 'pode_se_inscrever', 'motivo_sem_inscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
 
 const { can } = usePermissions();
 const { show: toast } = useToast();
@@ -395,6 +400,7 @@ function copiarLinkPublico() {
           <SectionCard v-else-if="tabs.activeTab.value === 'inscricao'">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Participação</p>
             <Heading :level="3" class="mb-4 mt-1 text-lg font-semibold">Inscrições</Heading>
+            <EscolhaDeTurma v-if="!minhaInscricao && turmas_inscricao.length" class="mb-4" :turmas="turmas_inscricao" somente-leitura />
             <div v-if="minhaInscricao" class="flex flex-wrap items-center gap-3">
               <Text size="sm">Sua inscrição:</Text>
               <Badge :cor="corInscricao(minhaInscricao.status)">
@@ -423,6 +429,9 @@ function copiarLinkPublico() {
               >
                 Ver / imprimir certificado
               </a>
+              <Text v-if="minhaInscricao.turma?.varias" size="sm" color="muted" class="w-full">
+                Sua turma: {{ minhaInscricao.turma.nome }} · {{ minhaInscricao.turma.rotulo_aulas }}
+              </Text>
             </div>
             <Button v-else-if="podeInscreverServidor" variant="primary" @click="modalInscricao = true">
               Inscrever-se
@@ -621,6 +630,7 @@ function copiarLinkPublico() {
         :titulo="treinamento.titulo"
         :padrao="sexoPadrao"
         :data-nascimento-padrao="dataNascimentoPadrao"
+        :turmas="turmas_inscricao"
         @fechar="modalInscricao = false"
         @confirmar="inscreverSe"
       />

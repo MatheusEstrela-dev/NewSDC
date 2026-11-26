@@ -59,6 +59,7 @@ class CertificadoImprimirController extends Controller
             (string) $certificado->codigo_verificacao,
             $certificado->emitido_em,
             $certificado->aproveitamento,
+            $certificado->inscricao,
         ));
     }
 }

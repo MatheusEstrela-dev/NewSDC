@@ -21,6 +21,7 @@ use App\Modules\Treinamento\Models\ProgressoItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
 use App\Modules\Treinamento\Resources\CertificadoDoAlunoResource;
+use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\ConclusaoService;
 use App\Modules\Treinamento\Services\CredencialQrService;
 use App\Modules\Treinamento\Services\InscricaoService;
@@ -334,6 +335,7 @@ class MeusCursosController extends Controller
             'situacao_variant' => $t->situacaoEfetiva()->getVariant(),
             'pausado' => ! $t->situacaoEfetiva()->recebeInscricao(),
             'modo_acesso' => $t->modo_acesso->value,
+            'turmas' => $t->admiteVariasTurmas() ? TurmaResource::opcoes($t->turmasParaInscricao()) : [],
         ];
     }
 }

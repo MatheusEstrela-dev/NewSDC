@@ -35,12 +35,17 @@ const formatDate = (dateValue) => {
   return d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 };
 
+// vagas_total soma as turmas ativas (null = alguma ilimitada); sem a chave, vale a coluna do curso.
+const vagasTotal = computed(() => ('vagas_total' in props.treinamento ? props.treinamento.vagas_total : props.treinamento.numero_vagas));
+
 const vagasText = computed(() => {
-  if (props.treinamento.numero_vagas === null) {
+  if (vagasTotal.value === null || vagasTotal.value === undefined) {
     return 'Vagas ilimitadas';
   }
-  return `${props.treinamento.vagas_disponiveis || 0} de ${props.treinamento.numero_vagas} vagas`;
+  return `${props.treinamento.vagas_disponiveis || 0} de ${vagasTotal.value} vagas`;
 });
+
+const variasTurmas = computed(() => Number(props.treinamento.turmas_total) > 1);
 </script>
 
 <template>
@@ -82,6 +87,9 @@ const vagasText = computed(() => {
           {{ treinamento.tipo_label }}
         </Badge>
         <SeloAcessoCurso :modo="treinamento.modo_acesso" />
+        <Badge v-if="variasTurmas" color="slate">
+          {{ treinamento.turmas_total }} turmas
+        </Badge>
         <Text size="sm" color="muted">
           {{ treinamento.carga_horaria || 0 }}h
         </Text>

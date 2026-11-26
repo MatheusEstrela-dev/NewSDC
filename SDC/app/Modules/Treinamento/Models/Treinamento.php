@@ -20,7 +20,9 @@ use App\Support\Database\UsaConexaoDeTreinamento;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class Treinamento extends Model implements Rastreavel
@@ -151,6 +153,18 @@ class Treinamento extends Model implements Rastreavel
         return $this->hasMany(CursoCronograma::class)->orderBy('inicio');
     }
 
+    /** Turmas da versao (a padrao e as extras), com o inverso ja resolvido; canceladas inclusas. */
+    public function turmas(): HasMany
+    {
+        return $this->hasMany(Turma::class)->naOrdem()->chaperone();
+    }
+
+    /** Turma padrao: espelha data_inicio, data_fim e numero_vagas deste treinamento (gatilho do banco). */
+    public function turmaPadrao(): HasOne
+    {
+        return $this->hasOne(Turma::class)->where('padrao', true);
+    }
+
     /** Historico do fluxo do curso, do mais recente para o mais antigo. */
     public function eventos(): HasMany
     {
@@ -209,15 +223,46 @@ class Treinamento extends Model implements Rastreavel
      */
     public function aceitaInscricaoAlemDaSituacao(): bool
     {
-        if (!$this->status->podeReceberInscricoes()) {
-            return false;
-        }
+        return $this->status->podeReceberInscricoes() && $this->turmasParaInscricao()->isNotEmpty();
+    }
 
-        if ($this->numero_vagas !== null && $this->totalDeInscricoesAprovadas() >= $this->numero_vagas) {
-            return false;
-        }
+    /** Em tutoria a versao tem varias turmas (ClassificacaoDeOferta); nas demais a turma e unica. */
+    public function admiteVariasTurmas(): bool
+    {
+        return ClassificacaoDeOferta::admiteVariasTurmas($this->tipo, $this->modalidade, (bool) $this->com_tutoria);
+    }
 
-        return true;
+    /**
+     * Turmas nao canceladas. Carrega a relacao uma vez, com a contagem de aprovadas
+     * (loadMissing: lista carregada por comTurmas() nao consulta de novo).
+     *
+     * @return Collection<int, Turma>
+     */
+    public function turmasAtivas(): Collection
+    {
+        $this->loadMissing(['turmas' => fn ($query) => $query->withCount('inscricoesAprovadas')]);
+
+        return $this->turmas->filter(fn (Turma $turma) => ! $turma->estaCancelada())->values();
+    }
+
+    /**
+     * Turmas que recebem inscricao agora (periodo aberto e com vaga).
+     *
+     * @return Collection<int, Turma>
+     */
+    public function turmasParaInscricao(?\Carbon\CarbonInterface $agora = null): Collection
+    {
+        return $this->turmasAtivas()->filter(fn (Turma $turma) => $turma->recebeInscricao($agora))->values();
+    }
+
+    /** Soma das vagas das turmas ativas; null quando alguma e ilimitada. */
+    public function vagasDaOferta(): ?int
+    {
+        $ativas = $this->turmasAtivas();
+
+        return $ativas->contains(fn (Turma $turma) => $turma->vagas === null)
+            ? null
+            : (int) $ativas->sum('vagas');
     }
 
     public function isEad(): bool
@@ -267,28 +312,18 @@ class Treinamento extends Model implements Rastreavel
     }
 
     /**
-     * Inscricao encerrada pelas datas do curso. So o limite final recusa:
-     * inscricao antes do inicio e inscricao antecipada, sempre permitida pelo
-     * modulo.
+     * Inscricao encerrada pelas datas: toda turma ativa ja encerrou (sem turma
+     * ativa tambem). Inscricao antes do inicio e antecipada e sempre foi permitida.
      */
     public function encerrouInscricoes(?\Carbon\CarbonInterface $agora = null): bool
     {
-        if ($this->data_fim === null) {
-            return false;
-        }
-
-        $hoje = \Carbon\CarbonImmutable::parse($agora ?? now())->startOfDay();
-
-        return $hoje->greaterThan(\Carbon\CarbonImmutable::parse($this->data_fim)->startOfDay());
+        return $this->turmasAtivas()->every(fn (Turma $turma) => $turma->inscricoesEncerradas($agora));
     }
 
+    /** Nenhuma turma ativa tem vaga. */
     public function estaCheio(): bool
     {
-        if ($this->numero_vagas === null) {
-            return false;
-        }
-
-        return $this->inscricoesAprovadas()->count() >= $this->numero_vagas;
+        return ! $this->turmasAtivas()->contains(fn (Turma $turma) => $turma->temVaga());
     }
 
     /** Linhas anteriores a coluna (ou lidas sem ela) contam como ATIVO. */
@@ -374,13 +409,12 @@ class Treinamento extends Model implements Rastreavel
 
     // Accessors
 
+    /** Soma do que cada turma ativa ainda tem; null quando alguma e ilimitada. */
     public function getVagasDisponiveisAttribute(): ?int
     {
-        if ($this->numero_vagas === null) {
-            return null;
-        }
+        $restantes = $this->turmasAtivas()->map(fn (Turma $turma) => $turma->vagasRestantes());
 
-        return max(0, $this->numero_vagas - $this->totalDeInscricoesAprovadas());
+        return $restantes->contains(fn ($valor) => $valor === null) ? null : (int) $restantes->sum();
     }
 
     public function getTotalInscricoesAttribute(): int
@@ -490,10 +524,19 @@ class Treinamento extends Model implements Rastreavel
         return VisibilidadeDoCurso::restringirAInscritiveis($query, $pessoa);
     }
 
+    /**
+     * Turmas (com a contagem de aprovadas de cada uma) em uma consulta para a lista
+     * toda: vaga e periodo saem das turmas, nunca de uma consulta por linha.
+     */
+    public function scopeComTurmas($query)
+    {
+        return $query->with(['turmas' => fn ($turmas) => $turmas->withCount('inscricoesAprovadas')]);
+    }
+
     /** Publicado e nao desativado: o que os catalogos (interno e portal) listam. */
     public function scopeNoCatalogo($query)
     {
-        return $query->publicado()->vigente()->whereIn('situacao', SituacaoCurso::valoresNoCatalogo());
+        return $query->publicado()->vigente()->whereIn('situacao', SituacaoCurso::valoresNoCatalogo())->comTurmas();
     }
 
     /** Cursos que ainda podem concluir alunos e emitir certificado. */

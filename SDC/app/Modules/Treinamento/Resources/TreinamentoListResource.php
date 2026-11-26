@@ -35,6 +35,10 @@ class TreinamentoListResource extends JsonResource
             'data_fim' => $this->data_fim?->toDateString(),
             'numero_vagas' => $this->numero_vagas,
             'vagas_disponiveis' => $this->vagas_disponiveis,
+            // Vagas e turmas da versao inteira (turmas ativas); numero_vagas segue sendo a coluna do curso.
+            'vagas_total' => $this->vagasDaOferta(),
+            'turmas_total' => $this->turmasAtivas()->count(),
+            'admite_varias_turmas' => $this->admiteVariasTurmas(),
             'total_inscricoes' => $this->total_inscricoes,
             'total_modulos' => $this->whenLoaded('modulos', fn () => $this->modulos->count(), 0),
             'link_publico_slug' => $this->link_publico_slug,

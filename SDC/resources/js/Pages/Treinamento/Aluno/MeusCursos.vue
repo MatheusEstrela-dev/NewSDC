@@ -195,6 +195,7 @@ function inscrever(perfil) {
       :titulo="cursoEscolhido?.titulo"
       :padrao="sexo_padrao"
       :data-nascimento-padrao="data_nascimento_padrao"
+      :turmas="cursoEscolhido?.turmas ?? []"
       @fechar="cursoEscolhido = null"
       @confirmar="inscrever"
     />

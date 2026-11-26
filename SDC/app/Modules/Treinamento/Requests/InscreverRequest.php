@@ -38,6 +38,7 @@ class InscreverRequest extends FormRequest
         return [
             'sexo' => ['nullable', Rule::enum(Sexo::class)->only(Sexo::escolhiveis())],
             'data_nascimento' => ['nullable', 'date', 'before:today', 'after:1900-01-01'],
+            'turma_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -59,6 +60,14 @@ class InscreverRequest extends FormRequest
     public function sexo(): ?Sexo
     {
         return Sexo::tryFrom((string) $this->validated('sexo'));
+    }
+
+    /** Turma escolhida na inscricao (so vale em capacitacao com tutoria; o service decide). */
+    public function turmaId(): ?int
+    {
+        $id = $this->validated('turma_id');
+
+        return $id === null || $id === '' ? null : (int) $id;
     }
 
     public function dataNascimento(): ?string

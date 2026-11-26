@@ -26,7 +26,7 @@ class InscricaoController extends Controller
             ->firstOrFail();
 
         try {
-            $inscricao = $this->inscricaoService->inscrever($treinamento, Auth::guard('cidadao')->user(), $request->sexo(), $request->dataNascimento());
+            $inscricao = $this->inscricaoService->inscrever($treinamento, Auth::guard('cidadao')->user(), $request->sexo(), $request->dataNascimento(), $request->turmaId());
         } catch (\DomainException $e) {
             return back()->withErrors(['inscricao' => $e->getMessage()]);
         }

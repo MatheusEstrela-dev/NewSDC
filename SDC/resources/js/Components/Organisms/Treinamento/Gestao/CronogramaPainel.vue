@@ -7,11 +7,12 @@
  * Os itens vem por axios (GestaoCursoConsulta::cronograma, JSON por mes),
  * nao por prop Inertia: o calendario pede de novo a cada mes navegado.
  */
-import { defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import SecaoRecolhivel from '@/Components/Molecules/Treinamento/SecaoRecolhivel.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import SelectInput from '@/Components/Atoms/Input/SelectInput.vue';
 import CronogramaItemModal from '@/Components/Organisms/Treinamento/Gestao/CronogramaItemModal.vue';
 import { useToast } from '@/Composables/useToast';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
@@ -24,6 +25,10 @@ const props = defineProps({
   treinamentoId: { type: [Number, String], required: true },
   tipoOptions: { type: Array, default: () => [] },
   podeConfigurar: { type: Boolean, default: false },
+  // Cronograma por turma: o seletor so aparece com mais de uma turma ativa.
+  turmas: { type: Array, default: () => [] },
+  padraoId: { type: Number, default: null },
+  provasDaVersao: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['alterado']);
 
@@ -38,6 +43,10 @@ function corDoTipo(tipo) {
   return HEX_POR_COR[cor] ?? '#64748b';
 }
 
+const turmasAtivas = computed(() => props.turmas.filter((turma) => !turma.cancelada));
+const turmaId = ref(props.padraoId);
+const opcoesDeTurma = computed(() => turmasAtivas.value.map((turma) => ({ value: turma.id, label: turma.nome })));
+
 const carregando = ref(false);
 const itens = ref([]);
 const competencia = ref({ ano: new Date().getFullYear(), mes: new Date().getMonth() + 1 });
@@ -51,7 +60,7 @@ async function carregar({ ano, mes }) {
 
   try {
     const { data } = await axios.get(route('treinamentos.gestor.cronograma.index', props.treinamentoId), {
-      params: { de, ate },
+      params: { de, ate, turma_id: turmaId.value ?? undefined },
     });
 
     itens.value = (data ?? []).map((item) => ({
@@ -71,6 +80,19 @@ async function carregar({ ano, mes }) {
 }
 
 onMounted(() => carregar(competencia.value));
+
+// Turma cancelada some da lista: volta para a padrao.
+watch(turmasAtivas, (ativas) => {
+  if (!ativas.some((turma) => turma.id === Number(turmaId.value))) {
+    turmaId.value = props.padraoId;
+    carregar(competencia.value);
+  }
+});
+
+function trocarTurma(valor) {
+  turmaId.value = Number(valor);
+  carregar(competencia.value);
+}
 
 const modalAberto = ref(false);
 const itemEmEdicao = ref(null);
@@ -112,7 +134,12 @@ function removerItem(item) {
 
 <template>
   <SecaoRecolhivel titulo="Cronograma" namespace="treinamento-gestor" secao-id="cronograma">
-    <div class="mb-3 flex flex-wrap items-center justify-end gap-2">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div v-if="turmasAtivas.length > 1" class="w-full sm:w-64">
+        <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Turma</label>
+        <SelectInput :model-value="turmaId" :options="opcoesDeTurma" placeholder="" @update:model-value="trocarTurma" />
+      </div>
+      <span v-else />
       <Button v-if="podeConfigurar" variant="primary" size="sm" @click="novoItem()">Novo item</Button>
     </div>
 
@@ -146,6 +173,8 @@ function removerItem(item) {
       :item="itemEmEdicao"
       :tipo-options="tipoOptions"
       :data-inicial="dataParaNovoItem"
+      :turma-id="turmaId"
+      :provas-da-versao="provasDaVersao"
       @fechar="modalAberto = false"
       @salvo="aoSalvar"
     />

@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Enums\PublicoAlvo;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Resources\PortalTreinamentoListResource;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
+use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\InscricaoService;
 use App\Modules\Treinamento\Services\PastaService;
 use Illuminate\Http\Request;
@@ -81,7 +82,7 @@ class CatalogoController extends Controller
             ? $treinamento->inscricoes()
                 ->where('inscrito_type', $cidadao::class)
                 ->where('inscrito_id', $cidadao->id)
-                ->with('certificado')
+                ->with(['certificado', 'turma'])
                 ->first()
             : null;
 
@@ -91,6 +92,7 @@ class CatalogoController extends Controller
                 ...(new TreinamentoResource($treinamento))->resolve(),
                 'capa_url' => $treinamento->capaUrl(Treinamento::ROTA_CAPA_PORTAL),
             ],
+            'turmas_inscricao' => $treinamento->admiteVariasTurmas() ? TurmaResource::opcoes($treinamento->turmasParaInscricao()) : [],
             'sexoPadrao' => $this->inscricaoService->sexoDaUltimaInscricao($cidadao)?->value,
             'dataNascimentoPadrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($cidadao),
             'minhaInscricao' => $minhaInscricao ? [
@@ -100,6 +102,7 @@ class CatalogoController extends Controller
                 'qr_code_token' => $minhaInscricao->qr_code_token,
                 'certificado_disponivel' => (bool) $minhaInscricao->certificado?->liberadoAoAluno(),
                 'certificado_id' => $minhaInscricao->certificado?->id,
+                'turma' => $minhaInscricao->turma ? TurmaResource::doAluno($minhaInscricao->turma) : null,
             ] : null,
         ]);
     }

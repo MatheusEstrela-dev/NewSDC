@@ -28,6 +28,7 @@ class Inscricao extends Model
 
     protected $fillable = [
         'treinamento_id',
+        'turma_id',
         'inscrito_type',
         'inscrito_id',
         'status',
@@ -53,6 +54,7 @@ class Inscricao extends Model
         'concluido_em' => 'datetime',
         'aproveitamento' => 'float',
         'atualizacao_de_inscricao_id' => 'integer',
+        'turma_id' => 'integer',
     ];
 
     // Relationships
@@ -60,6 +62,12 @@ class Inscricao extends Model
     public function treinamento(): BelongsTo
     {
         return $this->belongsTo(Treinamento::class);
+    }
+
+    /** Turma em que a inscricao esta (o banco preenche a padrao quando o codigo antigo nao informa). */
+    public function turma(): BelongsTo
+    {
+        return $this->belongsTo(Turma::class);
     }
 
     /**
@@ -189,6 +197,11 @@ class Inscricao extends Model
     public function scopePorTreinamento($query, int $treinamentoId)
     {
         return $query->where('treinamento_id', $treinamentoId);
+    }
+
+    public function scopeDaTurma($query, Turma $turma)
+    {
+        return $query->where('turma_id', $turma->getKey());
     }
 
     // ─── Trilha de acoes no protocolo pai ───────────────────────────────────

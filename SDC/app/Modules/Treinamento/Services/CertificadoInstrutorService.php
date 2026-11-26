@@ -23,7 +23,9 @@ class CertificadoInstrutorService
 {
     private const TENTATIVAS_DE_CODIGO = 10;
 
-    /** Curso que ja terminou: concluido, ou com a data de termino passada, e nao cancelado. */
+    public function __construct(private readonly TurmaService $turmas) {}
+
+    /** Curso que ja terminou: concluido, ou com todas as turmas ativas terminadas, e nao cancelado. */
     public function cursoEncerrado(Treinamento $treinamento): bool
     {
         if ($treinamento->status === StatusTreinamento::CANCELADO) {
@@ -31,7 +33,7 @@ class CertificadoInstrutorService
         }
 
         return $treinamento->status === StatusTreinamento::CONCLUIDO
-            || ($treinamento->data_fim !== null && $treinamento->data_fim->lt(today()));
+            || $this->turmas->todasEncerradas($treinamento);
     }
 
     public function ehProfessor(Treinamento $treinamento, User $usuario): bool
