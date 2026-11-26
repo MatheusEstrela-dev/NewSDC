@@ -92,7 +92,7 @@ Route::prefix('portal-treinamento')->name('portal.treinamento.')->middleware(Dis
             ->name('biblioteca.visualizar');
         Route::get('/biblioteca/{material}/baixar', [BibliotecaArquivoController::class, 'baixar'])
             ->whereNumber('material')
-            ->middleware('throttle:60,1,biblioteca-baixar')
+            ->middleware('throttle:60,1,portal-biblioteca-baixar')
             ->name('biblioteca.baixar');
         Route::get('/biblioteca/{material}/capa', [BibliotecaArquivoController::class, 'capa'])
             ->whereNumber('material')
