@@ -9,8 +9,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Filtros do painel de indicadores da Biblioteca (periodo, tipo, material).
- * Quem pode ver ja foi decidido pelo middleware da rota (manage).
+ * Filtros do CSV de indicadores da Biblioteca (periodo, tipo, material).
+ * Quem pode ver ja foi decidido pelo middleware da rota (treinamento.indicadores.view).
  */
 class IndicadoresBibliotecaRequest extends FormRequest
 {

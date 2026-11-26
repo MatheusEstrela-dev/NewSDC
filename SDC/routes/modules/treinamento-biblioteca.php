@@ -2,7 +2,6 @@
 
 use App\Modules\Treinamento\Controllers\Biblioteca\BibliotecaArquivoController;
 use App\Modules\Treinamento\Controllers\Biblioteca\BibliotecaIndexController;
-use App\Modules\Treinamento\Controllers\Biblioteca\IndicadoresBibliotecaController;
 use App\Modules\Treinamento\Controllers\Biblioteca\IndicadoresBibliotecaCsvController;
 use App\Modules\Treinamento\Controllers\Biblioteca\MaterialDestroyController;
 use App\Modules\Treinamento\Controllers\Biblioteca\MaterialStoreController;
@@ -16,8 +15,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Incluido de dentro do grupo prefix('treinamentos')->name('treinamentos.')
 | de routes/modules/treinamento.php, antes do wildcard /{id}. Ver e baixar:
-| qualquer servidor com treinamento.biblioteca.view; gerir e indicadores:
-| treinamento.biblioteca.manage. {material} so numerico: /indicadores nao
+| qualquer servidor com treinamento.biblioteca.view; gerir:
+| treinamento.biblioteca.manage. {material} so numerico: /indicadores/csv nao
 | colide com ele.
 */
 
@@ -36,9 +35,12 @@ Route::prefix('biblioteca')->name('biblioteca.')->group(function () {
             ->name('capa');
     });
 
+    // Indicadores da Biblioteca vivem no painel principal (treinamentos.indicadores); aqui so o CSV.
+    Route::get('/indicadores/csv', IndicadoresBibliotecaCsvController::class)
+        ->middleware('can:treinamento.indicadores.view')
+        ->name('indicadores.csv');
+
     Route::middleware('can:'.MaterialBiblioteca::PERMISSAO_GERENCIAR)->group(function () {
-        Route::get('/indicadores', IndicadoresBibliotecaController::class)->name('indicadores');
-        Route::get('/indicadores/csv', IndicadoresBibliotecaCsvController::class)->name('indicadores.csv');
         Route::post('/', MaterialStoreController::class)->name('store');
         // Multipart sem _method: o upload de arquivo nao chega por PUT/PATCH no PHP.
         Route::post('/{material}', MaterialUpdateController::class)

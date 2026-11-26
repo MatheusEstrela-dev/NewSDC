@@ -42,6 +42,17 @@ class IndicadoresBibliotecaService
     }
 
     /**
+     * Periodo (de/ate, inclusivos) de um ano do painel principal: 01/01 a 31/12.
+     * Sem ano (todos os anos) nao ha limite de periodo.
+     *
+     * @return array{de?: string, ate?: string}
+     */
+    public function periodoDoAno(?int $ano): array
+    {
+        return $ano === null ? [] : ['de' => sprintf('%04d-01-01', $ano), 'ate' => sprintf('%04d-12-31', $ano)];
+    }
+
+    /**
      * Uma linha por material x municipio (incluindo "Sem municipio"):
      * [material, tipo, municipio, downloads, visualizacoes].
      *

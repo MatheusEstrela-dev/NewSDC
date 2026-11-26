@@ -6,6 +6,7 @@ namespace App\Modules\Treinamento\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\DTOs\IndicadoresFiltroDTO;
+use App\Modules\Treinamento\Services\IndicadoresBibliotecaService;
 use App\Modules\Treinamento\Services\IndicadoresConsulta;
 use App\Modules\Treinamento\Services\IndicadoresService;
 use Illuminate\Http\Request;
@@ -22,7 +23,10 @@ class IndicadoresController extends Controller
     /** Mes do detalhe mensal ('YYYY-MM'). */
     private const FORMATO_MES = '/^\d{4}-(0[1-9]|1[0-2])$/';
 
-    public function __construct(private readonly IndicadoresService $indicadores) {}
+    public function __construct(
+        private readonly IndicadoresService $indicadores,
+        private readonly IndicadoresBibliotecaService $biblioteca,
+    ) {}
 
     public function __invoke(Request $request): Response
     {
@@ -52,11 +56,23 @@ class IndicadoresController extends Controller
             'pessoasPorMunicipio' => fn () => $consulta->pessoasPorMunicipio(),
             'satisfacao' => fn () => $consulta->satisfacao(),
             'tabela' => fn () => JsonResource::collection($consulta->tabela()->withQueryString()),
+            // Biblioteca: so o periodo (ano) do painel vale; curso, situacao e modalidade nao se aplicam.
+            'biblioteca' => fn () => $this->resumoBiblioteca($filtro),
             // So vem quando a tela pede (clique num mes do grafico), com ?mes=YYYY-MM.
             'detalheMes' => Inertia::lazy(fn () => $this->detalheMes($request, $consulta)),
             // So vem quando a tela pede (Gerar relatorio): a tabela inteira, sem paginar.
             'relatorio' => Inertia::lazy(fn () => $consulta->relatorio()),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function resumoBiblioteca(IndicadoresFiltroDTO $filtro): array
+    {
+        $periodo = $this->biblioteca->periodoDoAno($filtro->ano);
+
+        return $this->biblioteca->resumo($periodo) + [
+            'url_csv' => route('treinamentos.biblioteca.indicadores.csv', $periodo),
+        ];
     }
 
     /** @return array<string, mixed>|null */

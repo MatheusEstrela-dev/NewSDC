@@ -55,9 +55,9 @@ function retirar(material) {
     />
 
     <BibliotecaVitrine :biblioteca="biblioteca" @editar="editar" @retirar="retirar">
-      <template v-if="biblioteca.gerenciar" #acoes>
-        <Button variant="primary" :icon="PlusIcon" @click="novo">Novo material</Button>
-        <Button variant="outline" :icon="ChartBarIcon" :href="biblioteca.url_indicadores">Indicadores</Button>
+      <template v-if="biblioteca.gerenciar || biblioteca.url_indicadores" #acoes>
+        <Button v-if="biblioteca.gerenciar" variant="primary" :icon="PlusIcon" @click="novo">Novo material</Button>
+        <Button v-if="biblioteca.url_indicadores" variant="outline" :icon="ChartBarIcon" :href="biblioteca.url_indicadores">Indicadores</Button>
       </template>
     </BibliotecaVitrine>
 

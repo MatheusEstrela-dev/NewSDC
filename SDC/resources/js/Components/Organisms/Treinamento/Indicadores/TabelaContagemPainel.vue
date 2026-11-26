@@ -38,7 +38,7 @@
 
 <script setup>
 /**
- * Tabela de contagens do painel de indicadores da Biblioteca. A primeira
+ * Tabela de contagens da secao Biblioteca do painel de indicadores. A primeira
  * coluna e o texto (material, municipio, tipo); as demais sao numeros. Ate
  * `md` vira bloco por linha (ResponsiveTable), sem rolagem lateral no celular.
  * Cada linha pode trazer `detalhe` (texto secundario) e `retirado`.
