@@ -30,7 +30,7 @@ class PastaService
     public function opcoes(?int $incluirId = null): array
     {
         return Pasta::query()
-            ->where(fn ($q) => $q->where('em_breve', false)->when($incluirId !== null, fn ($w) => $w->orWhere('id', $incluirId)))
+            ->where(fn ($q) => $q->escolhivel()->when($incluirId !== null, fn ($w) => $w->orWhere('id', $incluirId)))
             ->naOrdem()
             ->get(['id', 'nome', 'descricao'])
             ->map(fn (Pasta $p) => self::opcao($p))
@@ -89,6 +89,23 @@ class PastaService
             ->pluck('total', 'pasta_id')
             ->map(fn ($total) => (int) $total)
             ->all();
+    }
+
+    /**
+     * Poe o total de materiais da Biblioteca na pasta Integracao de Saberes (que nao tem turmas).
+     *
+     * @param  array<int, int>  $totais  total por pasta_id
+     * @return array<int, int>
+     */
+    public function comBiblioteca(array $totais, int $totalMateriais): array
+    {
+        $id = Pasta::query()->where('chave', Pasta::INTEGRACAO_SABERES)->value('id');
+
+        if ($id !== null) {
+            $totais[(int) $id] = $totalMateriais;
+        }
+
+        return $totais;
     }
 
     /**

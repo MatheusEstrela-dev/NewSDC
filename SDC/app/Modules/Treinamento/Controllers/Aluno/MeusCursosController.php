@@ -15,12 +15,14 @@ use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\ModalidadeTreinamento;
 use App\Modules\Treinamento\Models\Certificado;
+use App\Modules\Treinamento\Models\Cidadao;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Pasta;
 use App\Modules\Treinamento\Models\ProgressoItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
 use App\Modules\Treinamento\Resources\CertificadoDoAlunoResource;
+use App\Modules\Treinamento\Services\BibliotecaService;
 use App\Modules\Treinamento\Services\ConclusaoService;
 use App\Modules\Treinamento\Services\CredencialQrService;
 use App\Modules\Treinamento\Services\InscricaoService;
@@ -42,6 +44,7 @@ class MeusCursosController extends Controller
         private readonly CredencialQrService $credenciais,
         private readonly ConclusaoService $conclusao,
         private readonly PastaService $pastasDeCurso,
+        private readonly BibliotecaService $biblioteca,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -75,7 +78,7 @@ class MeusCursosController extends Controller
                 ->map(fn (Treinamento $t) => $this->disponivel($t))
                 ->values()
                 ->all(),
-            'categorias' => $this->pastas($inscricoes, $disponiveis, $pasta),
+            'categorias' => $this->pastas($inscricoes, $disponiveis, $pasta, $usuario),
         ]);
     }
 
@@ -122,9 +125,12 @@ class MeusCursosController extends Controller
      * @param  Collection<int, Treinamento>  $disponiveis
      * @return list<array<string, mixed>>
      */
-    private function pastas(Collection $inscricoes, Collection $disponiveis, ?Pasta $ativa): array
+    private function pastas(Collection $inscricoes, Collection $disponiveis, ?Pasta $ativa, User|Cidadao $ator): array
     {
-        $totais = $this->pastasDeCurso->totaisDe($inscricoes->pluck('treinamento')->merge($disponiveis));
+        $totais = $this->pastasDeCurso->comBiblioteca(
+            $this->pastasDeCurso->totaisDe($inscricoes->pluck('treinamento')->merge($disponiveis)),
+            $this->biblioteca->totalNaPastaPara($ator),
+        );
         // "Em andamento" e so inscricao aprovada e nao concluida: pendente aparece a parte
         // ("aguardando aprovacao") e reprovada/cancelada nao entram no resumo (o card mostra o status).
         $aprovadas = $inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA);

@@ -37,7 +37,8 @@ use Illuminate\Support\Facades\DB;
  *   prova_questoes, prova_alternativas, prova_tentativas, prova_respostas,
  *   prova_liberacoes; do acesso ao curso: lista_vip (CPFs do modo LISTA_VIP) e
  *   treinamento_redecs (REDECs do modo REDECS), com treinamentos.modo_acesso
- *   escolhendo o modo (ABERTO, REDECS ou LISTA_VIP); das vitrines: pastas.
+ *   escolhendo o modo (ABERTO, REDECS ou LISTA_VIP); das vitrines: pastas; da
+ *   Biblioteca (Integracao de Saberes): biblioteca_materiais e biblioteca_acessos.
  *
  * POR QUE NAO HA FK PARA users
  * users vive no sdc (outro banco). treinamentos.created_by,
@@ -88,6 +89,7 @@ return new class extends Migration
         $this->criarAvaliacaoDoCurso();
         $this->criarAcessoDoCurso();
         $this->criarPastas();
+        $this->criarBiblioteca();
     }
 
     public function down(): void
@@ -1148,6 +1150,85 @@ return new class extends Migration
         $this->exec('ALTER TABLE treinamento.treinamentos ALTER COLUMN pasta_id SET NOT NULL');
         $this->chaveEstrangeira('treinamento.treinamentos', 'treinamentos_pasta_id_foreign', 'pasta_id', 'treinamento.pastas', 'RESTRICT');
         $this->indices('treinamento.treinamentos', ['treinamentos_pasta_id_fkidx' => 'pasta_id']);
+    }
+
+    /**
+     * Biblioteca (Integracao de Saberes): acervo de materiais de apoio (cartilhas,
+     * folders, banners...) com visualizacao e download liberados, separado do
+     * conteudo das salas de aula (la o arquivo nunca sai como download).
+     *
+     * - biblioteca_materiais: um registro por material; o arquivo e a capa ficam no
+     *   disco `treinamentos`. RESTRITO so aparece para servidor. Retirar e
+     *   exclusao logica (deleted_at): o historico de acessos continua.
+     * - biblioteca_acessos: uma linha por visualizacao ou download, com o municipio
+     *   do cadastro de quem acessou no momento do acesso (servidor: orgao principal;
+     *   cidadao: cadastro).
+     *   Alimenta os indicadores; trocar o arquivo do material nao mexe nela.
+     *
+     * A pasta INTEGRACAO_SABERES nasceu "em breve" (criarPastas): com a Biblioteca
+     * pronta ela deixa de ser "em breve", mas nao recebe capacitacao; o card dela
+     * leva a pagina da Biblioteca.
+     */
+    private function criarBiblioteca(): void
+    {
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.biblioteca_materiais (
+                id bigserial PRIMARY KEY,
+                titulo varchar(160) NOT NULL,
+                descricao text,
+                tipo varchar(20) NOT NULL,
+                tema varchar(80),
+                visibilidade varchar(10) NOT NULL DEFAULT 'PUBLICO',
+                destaque boolean NOT NULL DEFAULT false,
+                arquivo_path varchar(255) NOT NULL,
+                arquivo_nome varchar(255) NOT NULL,
+                arquivo_mime varchar(150),
+                arquivo_tamanho bigint,
+                paginas integer,
+                capa_path varchar(255),
+                publicado_em timestamp(0) NOT NULL,
+                created_by bigint,
+                updated_by bigint,
+                created_at timestamp(0),
+                updated_at timestamp(0),
+                deleted_at timestamp(0),
+                CONSTRAINT biblioteca_materiais_tipo_check CHECK (tipo IN ('CARTILHA', 'FOLDER', 'BANNER', 'MANUAL', 'APRESENTACAO', 'LOGOMARCA', 'MAPA', 'MODELO', 'VIDEO', 'OUTRO')),
+                CONSTRAINT biblioteca_materiais_visibilidade_check CHECK (visibilidade IN ('PUBLICO', 'RESTRITO')),
+                CONSTRAINT biblioteca_materiais_paginas_check CHECK (paginas IS NULL OR paginas > 0)
+            )
+            SQL);
+        $this->exec("COMMENT ON COLUMN treinamento.biblioteca_materiais.visibilidade IS 'PUBLICO: servidor e cidadao logado; RESTRITO: so servidor'");
+        $this->exec("COMMENT ON COLUMN treinamento.biblioteca_materiais.paginas IS 'Informado no envio (PDF: lido no navegador); NULL = desconhecido'");
+        $this->indices('treinamento.biblioteca_materiais', [
+            'biblioteca_materiais_tipo_index' => 'tipo',
+            'biblioteca_materiais_vitrine_index' => 'visibilidade, destaque, publicado_em',
+            'biblioteca_materiais_created_by_fkidx' => 'created_by',
+        ]);
+
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.biblioteca_acessos (
+                id bigserial PRIMARY KEY,
+                material_id bigint NOT NULL,
+                acao varchar(12) NOT NULL,
+                ator_tipo varchar(10) NOT NULL,
+                ator_id bigint NOT NULL,
+                municipio_id integer,
+                created_at timestamp(0) NOT NULL,
+                CONSTRAINT biblioteca_acessos_acao_check CHECK (acao IN ('VISUALIZACAO', 'DOWNLOAD')),
+                CONSTRAINT biblioteca_acessos_ator_tipo_check CHECK (ator_tipo IN ('SERVIDOR', 'CIDADAO')),
+                CONSTRAINT biblioteca_acessos_material_id_foreign
+                    FOREIGN KEY (material_id) REFERENCES treinamento.biblioteca_materiais (id) ON UPDATE CASCADE ON DELETE CASCADE
+            )
+            SQL);
+        $this->exec("COMMENT ON COLUMN treinamento.biblioteca_acessos.municipio_id IS 'Municipio do cadastro de quem acessou, no momento do acesso; NULL = sem vinculo'");
+        $this->indices('treinamento.biblioteca_acessos', [
+            'biblioteca_acessos_material_acao_index' => 'material_id, acao, created_at',
+            'biblioteca_acessos_municipio_id_index' => 'municipio_id',
+            'biblioteca_acessos_created_at_index' => 'created_at',
+            'biblioteca_acessos_ator_index' => 'ator_tipo, ator_id',
+        ]);
+
+        $this->exec("UPDATE treinamento.pastas SET em_breve = false WHERE chave = 'INTEGRACAO_SABERES' AND em_breve");
     }
 
     /**

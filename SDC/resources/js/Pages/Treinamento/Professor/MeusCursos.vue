@@ -44,6 +44,7 @@ const { busca, situacao, opcoes, filtrados } = useFiltroDeCursos(
 
 // Abrir/fechar a pasta e navegar (?categoria=), sem replace: o "voltar" do navegador retorna as pastas.
 function abrirPasta(valor) {
+  if (valor === 'INTEGRACAO_SABERES') return router.visit(route('treinamentos.biblioteca.index'));
   router.get(route('treinamentos.professor.index'), valor ? { categoria: valor } : {}, {
     preserveState: true,
     preserveScroll: false,
