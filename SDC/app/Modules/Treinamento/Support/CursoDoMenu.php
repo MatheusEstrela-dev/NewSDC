@@ -13,7 +13,7 @@ use App\Modules\Treinamento\Models\Treinamento;
  */
 final class CursoDoMenu
 {
-    /** @return array{id: int, titulo: string, publicado: bool, versao: int|null, cancelavel: bool} */
+    /** @return array{id: int, titulo: string, publicado: bool, versao: int|null, cancelavel: bool, ead: bool} */
     public static function de(Treinamento $treinamento): array
     {
         return [
@@ -22,6 +22,8 @@ final class CursoDoMenu
             'publicado' => $treinamento->estaPublicado(),
             'versao' => $treinamento->versao,
             'cancelavel' => $treinamento->podeSerCancelado(),
+            // Fora do EAD o menu esconde a estrutura da turma (conteudo, provas...) e o publicar.
+            'ead' => $treinamento->isEad(),
         ];
     }
 }

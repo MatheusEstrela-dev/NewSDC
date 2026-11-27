@@ -1,20 +1,19 @@
 <script setup>
 /**
- * Gestao do curso aberta pelo detalhe do curso, para as modalidades sem Area
- * do Gestor (presencial, semipresencial, online). O curso EAD usa a aba
- * Gestao da Area do Gestor (Professor/Gestao), com o mesmo painel.
+ * Gestao do curso aberta pelo detalhe do curso, para as modalidades sem area do professor
+ * (presencial, semipresencial, online). Mesmo padrao das telas do curso EAD (Professor/Gestao):
+ * o menu lateral do curso ao lado do painel, sem a estrutura da turma, que e so do EAD. Lista
+ * VIP, inscritos, detalhes e cancelar ficam no menu, nao soltos no cabecalho.
  */
-import { computed } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
-import Button from '@/Components/Atoms/Button/Button.vue';
+import MenuCurso from '@/Components/Organisms/Treinamento/Professor/MenuCurso.vue';
 import GestaoCursoPainel from '@/Components/Organisms/Treinamento/Gestao/GestaoCursoPainel.vue';
 import { moduleIcon } from '@/Support/moduleIcons';
-import { usePermissions } from '@/Composables/usePermissions';
 
 defineOptions({ layout: AuthenticatedLayout });
 
-const props = defineProps({
+defineProps({
   curso: { type: Object, required: true },
   historico: { type: Object, required: true },
   tipoEventoCronogramaOptions: { type: Array, default: () => [] },
@@ -24,34 +23,30 @@ const props = defineProps({
   links: { type: Object, default: () => ({}) },
   lista_vip: { type: Object, default: null },
 });
-
-const { can } = usePermissions();
-
-const rotuloListaVip = computed(() => (props.lista_vip?.modo === 'LISTA_VIP' ? `Lista VIP (${props.lista_vip.total})` : 'Lista VIP'));
 </script>
 
 <template>
-  <div class="w-full space-y-6 pb-8">
+  <div>
     <PageHeader
       :title="curso.titulo"
       :description="`Gestão do curso · ${curso.modalidade_label}`"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
-    >
-      <template #actions>
-        <Button v-if="can('treinamento.gestor.acessar')" variant="outline" size="sm" :href="links.lista_vip">{{ rotuloListaVip }}</Button>
-        <Button variant="outline" size="sm" :href="links.detalhes">Ver detalhes do curso</Button>
-      </template>
-    </PageHeader>
-
-    <GestaoCursoPainel
-      :curso="curso"
-      :historico="historico"
-      :tipo-evento-cronograma-options="tipoEventoCronogramaOptions"
-      :turmas="turmas"
-      :turmas-config="turmas_config"
-      :provas-da-versao="provas_da_versao"
-      :inscricoes-url="links.inscricoes"
     />
+
+    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
+      <MenuCurso :curso="curso" ativo="gestao" :lista-vip="lista_vip" />
+
+      <GestaoCursoPainel
+        :curso="curso"
+        :historico="historico"
+        :tipo-evento-cronograma-options="tipoEventoCronogramaOptions"
+        :turmas="turmas"
+        :turmas-config="turmas_config"
+        :provas-da-versao="provas_da_versao"
+        :inscricoes-url="links.inscricoes"
+        :acoes-no-topo="false"
+      />
+    </div>
   </div>
 </template>
