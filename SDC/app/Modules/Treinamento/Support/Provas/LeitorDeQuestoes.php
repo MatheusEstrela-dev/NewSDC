@@ -23,19 +23,38 @@ final class LeitorDeQuestoes
 
     private const TAMANHO_MINIMO_DE_CABECALHO = 12;
 
-    private const QUESTAO_POR_TITULO = '/^\s*quest[ãa]o\s*(?:n[º°o.]?\s*)?(\d{1,3})\b\s*(?:\([^)]*\))?\s*[:.\-–]?\s*(.*)$/iu';
+    private const QUESTAO_POR_TITULO = '/^\s*(?:quest[ãa]o|pergunta)\s*(?:n[º°o.]?\s*)?(\d{1,3})\b\s*(?:\([^)]*\))?\s*[:.\-–—]?\s*(.*)$/iu';
 
-    private const QUESTAO_NUMERADA = '/^\s*(\d{1,3})\s*[.)\-–]\s+(\S.*)$/u';
+    private const QUESTAO_NUMERADA = '/^\s*(\d{1,3})\s*[.)\-–—]\s+(\S.*)$/u';
 
-    private const ALTERNATIVA = '/^\s*\(?([a-jA-J])\s*[).\-–]\s*(.*)$/u';
+    // Grupo 1: marca antes da letra ("(X) a)", "[X] b)", "*c)", "✓ d)", "( ) a)"); 2: letra; 3: texto.
+    private const ALTERNATIVA = '/^\s*(?:[•▪◦●]\s*)?((?:\(\s*[xX✓✔]?\s*\)|\[\s*[xX✓✔]?\s*\]|[*✓✔☒☐])\s*)?\(?([a-jA-J])\s*[).\-–—]\s*(.*)$/u';
 
-    private const RESPOSTA_DA_QUESTAO = '/^\s*(?:gabarito|resposta(?:\s+correta)?|alternativa\s+correta|letra\s+correta)\s*:?\s*\(?([a-jA-J])\)?\s*\.?\s*$/iu';
+    private const MARCA_DE_CORRETA = '/[xX✓✔☒*]/u';
 
-    private const INICIO_DO_GABARITO = '/^\s*(?:gabarito|respostas\b)/iu';
+    private const RESPOSTA_DA_QUESTAO = '/^\s*(?:gabarito|gab|resp|resposta(?:\s+(?:correta|certa))?|alternativa\s+correta|op[çc][ãa]o\s+correta|letra\s+correta)\s*\.?\s*:?\s*(?:letra\s+)?\(?([a-jA-J])(?:\s*$|\s*[).:,;\-–—]\s*(?:\S.*)?$|\s+\(.*$)/iu';
 
-    private const ENTRADA_DO_GABARITO = '/^\s*(\d{1,3})\s*[.)\-–]\s*(?:gabarito|resposta)\s*:?\s*\(?([a-jA-J])\)?(?=[\s.,;]|$)\s*[.,;]?\s*(.*)$/iu';
+    private const INICIO_DO_GABARITO = '/^\s*(?:gabarito|gab\b|respostas\s*(?::|$)|(?:folha|chave)\s+de\s+respostas?)/iu';
 
-    private const PAR_DO_GABARITO = '/(?<![\d\p{L}])(\d{1,3})\s*[.)\-–:]\s*\(?([a-jA-J])\)?(?![\p{L}\d])/u';
+    // Linha so de pares ("1-B; 2-C; 3-A"): gabarito sem titulo.
+    private const LINHA_DE_PARES = '/^\s*(?:\d{1,3}\s*[.)\-–—:]\s*\(?[a-jA-J]\)?\s*[;,]?\s*){2,}$/u';
+
+    private const ENTRADA_DO_GABARITO = '/^\s*(\d{1,3})\s*[.)\-–—]\s*(?:gabarito|resposta)\s*:?\s*\(?([a-jA-J])\)?(?=[\s.,;]|$)\s*[.,;]?\s*(.*)$/iu';
+
+    private const PAR_DO_GABARITO = '/(?<![\d\p{L}])(\d{1,3})[ªº]?\s*[.)\-–—:|]\s*(?:(?:alternativa|resposta|letra|op[çc][ãa]o)\s+correta\s*:?\s*)?\(?([a-jA-J])\)?(?![\p{L}\d])/iu';
+
+    // Sem pontuacao ("1 B", celulas de tabela em linhas seguidas): so quando nada acima achou par.
+    private const PAR_SEPARADO_POR_ESPACO = '/(?<![\d\p{L}])(\d{1,3})\s+\(?([a-jA-J])\)?(?![\p{L}\d])/u';
+
+    // So linha feita apenas desses pares ("1 B", "1 B   2 C", "Questao 1 B"): na prosa, "art. 2 a Lei"
+    // viraria correta.
+    private const LINHA_SO_DE_PARES_POR_ESPACO = '/^\s*(?:(?:quest[ãa]o\s+)?\d{1,3}\s+\(?[a-jA-J]\)?(?:\s+|$))+$/iu';
+
+    // "Pagina 2", "Pag. 2 de 5": sempre rodape.
+    private const PAGINA_POR_EXTENSO = '/^\s*p[áa]g(?:ina|\.)?\s*\d{1,3}(?:\s*(?:de|\/)\s*\d{1,3})?\s*$/iu';
+
+    // "2 de 5", "2/5", "- 2 -", "2": so e rodape entre linhas em branco ("2/3" colado e resposta).
+    private const NUMERO_DE_PAGINA = '/^\s*(?:\d{1,3}\s*(?:de|\/)\s*\d{1,3}|[-–—]\s*\d{1,3}\s*[-–—]|\d{1,3})\s*$/iu';
 
     /** Item de lista dentro do enunciado: fica em linha propria. */
     private const ITEM_DE_LISTA = '/^\s*(?:\d{1,3}\s*[.)\-–]\s|[IVXLC]{1,5}\s*[.)\-–:]\s|[Ss]itua[çc][ãa]o\s+(?:[IVXLC]{1,5}|\d{1,3})\b|[•▪◦●]\s)/u';
@@ -43,7 +62,9 @@ final class LeitorDeQuestoes
     private const MARCA_NO_INICIO = '/^\s*(?:\(\s*[xX✓✔]\s*\)|\[\s*[xX✓✔]\s*\]|[*✓✔])\s*/u';
 
     // No fim so a marca explicita: um asterisco ali costuma ser nota de rodape.
-    private const MARCA_NO_FIM = '/\s*(?:\(\s*(?:correta|certa|[xX])\s*\)|[✓✔])\s*$/iu';
+    // "(X)" so separado por espaco: em "f(x)" o x e parte da resposta, nao a marca. Comeca logo depois
+    // de um caractere visivel: sem isso, uma sequencia longa de espacos vira busca quadratica.
+    private const MARCA_NO_FIM = '/(?<=\S)(?:\s*\(\s*(?:(?:resposta\s+)?correta|certa|gabarito)\s*\)|\s+\(\s*[xX]\s*\)|\s+[-–—]\s*correta|\s*[✓✔])\s*$/iu';
 
     /**
      * @return array{
@@ -55,6 +76,7 @@ final class LeitorDeQuestoes
     {
         $linhas = self::linhasSemCabecalho($texto);
         [$corpo, $secaoDoGabarito] = self::separarGabarito($linhas);
+        $corpo = self::semPaginacao($corpo);
         [$gabarito, $comentarios] = self::lerGabarito($secaoDoGabarito);
 
         $questoes = array_map(
@@ -67,6 +89,10 @@ final class LeitorDeQuestoes
             $avisos[] = 'Nenhuma questão encontrada. As questões precisam estar numeradas ("Questão 1" ou "1.") e as alternativas com letra ("a)").';
         } elseif ($gabarito !== [] && count($gabarito) !== count($questoes)) {
             $avisos[] = 'O gabarito tem '.count($gabarito).' resposta(s) para '.count($questoes).' questão(ões): confira a correta de cada uma.';
+        } elseif ($gabarito === [] && $secaoDoGabarito !== []) {
+            // O texto daqui em diante saiu das questoes: sem resposta reconhecida, o professor precisa saber.
+            $avisos[] = 'O texto a partir de "'.mb_strimwidth(trim($secaoDoGabarito[0]), 0, 60, '...')
+                .'" foi tratado como gabarito, mas nenhuma resposta foi reconhecida: confira se faltam questões e marque as corretas.';
         }
 
         return ['questoes' => $questoes, 'avisos' => $avisos];
@@ -108,6 +134,26 @@ final class LeitorDeQuestoes
         return array_values(array_filter($linhas, fn (string $linha) => ! isset($repetidas[trim($linha)])));
     }
 
+    /**
+     * Rodape numerado vira linha em branco (ele nunca se repete igual, entao a deteccao de cabecalho
+     * nao pega): "Pagina 2 de 5" sempre; "2/5", "2 de 5", "- 2 -" e "2" so entre linhas em branco.
+     *
+     * @param  list<string>  $linhas
+     * @return list<string>
+     */
+    private static function semPaginacao(array $linhas): array
+    {
+        $vazia = fn (int $i) => ! isset($linhas[$i]) || trim($linhas[$i]) === '';
+        $rodapes = array_keys(array_filter($linhas, fn (string $linha, int $i) => preg_match(self::PAGINA_POR_EXTENSO, $linha) === 1
+            || (preg_match(self::NUMERO_DE_PAGINA, $linha) === 1 && $vazia($i - 1) && $vazia($i + 1)), ARRAY_FILTER_USE_BOTH));
+
+        foreach ($rodapes as $i) {
+            $linhas[$i] = '';
+        }
+
+        return $linhas;
+    }
+
     private static function comecaQuestaoOuAlternativa(string $linha): bool
     {
         return preg_match(self::QUESTAO_POR_TITULO, $linha) === 1
@@ -133,7 +179,8 @@ final class LeitorDeQuestoes
                 continue;
             }
 
-            if (preg_match(self::INICIO_DO_GABARITO, $linha) === 1 && preg_match(self::RESPOSTA_DA_QUESTAO, $linha) !== 1) {
+            $comecaGabarito = preg_match(self::INICIO_DO_GABARITO, $linha) === 1 && preg_match(self::RESPOSTA_DA_QUESTAO, $linha) !== 1;
+            if ($comecaGabarito || preg_match(self::LINHA_DE_PARES, $linha) === 1) {
                 return [array_slice($linhas, 0, $indice), array_slice($linhas, $indice)];
             }
         }
@@ -174,14 +221,61 @@ final class LeitorDeQuestoes
             }
         }
 
-        if ($letras === [] && $linhas !== []) {
-            preg_match_all(self::PAR_DO_GABARITO, implode("\n", $linhas), $pares, PREG_SET_ORDER);
-            foreach ($pares as $par) {
-                $letras[(int) $par[1]] ??= strtolower($par[2]);
-            }
+        // Sem entradas "N. Gabarito: X": pares "1-B"; depois a tabela lida por coluna; por ultimo as
+        // linhas so de pares sem pontuacao. Cada tentativa so vale se a anterior nao achou nada.
+        if ($letras === []) {
+            $letras = self::pares(self::PAR_DO_GABARITO, $linhas)
+                ?: self::tabelaEmColunas($linhas)
+                ?: self::pares(self::PAR_SEPARADO_POR_ESPACO, preg_grep(self::LINHA_SO_DE_PARES_POR_ESPACO, $linhas) ?: []);
         }
 
         return [$letras, array_filter($comentarios, fn (string $comentario) => $comentario !== '')];
+    }
+
+    /**
+     * @param  array<int, string>  $linhas
+     * @return array<int, string> numero da questao => letra (vale o primeiro par de cada numero)
+     */
+    private static function pares(string $padrao, array $linhas): array
+    {
+        preg_match_all($padrao, implode("\n", $linhas), $pares, PREG_SET_ORDER);
+
+        $letras = [];
+        foreach ($pares as $par) {
+            $letras[(int) $par[1]] ??= strtolower($par[2]);
+        }
+
+        return $letras;
+    }
+
+    /**
+     * Tabela de gabarito lida por coluna ("1\n2\n3" e "B\nC\nA") ou por linha ("Questao | 1 | 2" e
+     * "Resposta | B | C"): palavras-rotulo saem, e os numeros casam com as letras na ordem.
+     *
+     * @param  list<string>  $linhas
+     * @return array<int, string>
+     */
+    private static function tabelaEmColunas(array $linhas): array
+    {
+        $numeros = [];
+        $letras = [];
+
+        foreach ($linhas as $linha) {
+            $fichas = array_values(array_filter(
+                (array) preg_split('/[\s|;,]+/u', $linha, -1, PREG_SPLIT_NO_EMPTY),
+                fn (string $ficha) => preg_match('/^\p{L}{2,}:?$/u', $ficha) !== 1,
+            ));
+            if ($fichas === []) {
+                continue;
+            }
+            if (preg_grep('/^\d{1,3}$/', $fichas) === $fichas) {
+                array_push($numeros, ...array_map('intval', $fichas));
+            } elseif (preg_grep('/^\(?[a-jA-J]\)?$/u', $fichas) === $fichas) {
+                array_push($letras, ...array_map(fn (string $f) => strtolower(trim($f, '()')), $fichas));
+            }
+        }
+
+        return count($numeros) >= 2 && count($numeros) === count($letras) ? array_combine($numeros, $letras) : [];
     }
 
     /**
@@ -228,8 +322,10 @@ final class LeitorDeQuestoes
             }
 
             $esperada = chr(ord('a') + count($atual['alternativas']));
-            if (preg_match(self::ALTERNATIVA, $linha, $partes) === 1 && strtolower($partes[1]) === $esperada) {
-                $atual['alternativas'][] = ['letra' => $esperada, 'texto' => trim($partes[2])];
+            if (preg_match(self::ALTERNATIVA, $linha, $partes) === 1 && strtolower($partes[2]) === $esperada) {
+                foreach (self::alternativasDaLinha($partes[2], $partes[1], $partes[3]) as $alternativa) {
+                    $atual['alternativas'][] = $alternativa;
+                }
                 $quebra = false;
 
                 continue;
@@ -246,6 +342,39 @@ final class LeitorDeQuestoes
         }
 
         return $questoes;
+    }
+
+    /**
+     * Alternativa da linha; a marca antes da letra ("(X) a)") passa para o texto, onde o fechamento
+     * a le. Varias na mesma linha se dividem na letra seguinte, da mesma caixa, so com tabulacao, dois
+     * espacos ou a barra da tabela do Word antes dela ("a) 3   b) 4", "a) 3 | b) 4"): numa frase
+     * comum, "vitamina b) do complexo" e "livro  B. Silva" ficam inteiras.
+     *
+     * @param  string  $letra  letra como veio no texto (a caixa define a da seguinte)
+     * @return list<array{letra: string, texto: string}>
+     */
+    private static function alternativasDaLinha(string $letra, string $marca, string $texto): array
+    {
+        $alternativas = [];
+
+        while (true) {
+            $proxima = chr(ord($letra) + 1);
+            $divide = stripos('abcdefghij', $proxima) !== false
+                && preg_match('/^(.*?\S)(?:\s{2,}|\t|\s\|\s)((?:\(\s*[xX]\s*\)|\[\s*[xX]\s*\])?\s*)\(?'.$proxima.'\s*[).\-–—]\s*(\S.*)$/u', $texto, $partes) === 1;
+
+            $alternativas[] = ['letra' => strtolower($letra), 'texto' => self::comMarca($marca, $divide ? $partes[1] : $texto)];
+            if (! $divide) {
+                return $alternativas;
+            }
+
+            [$letra, $marca, $texto] = [$proxima, $partes[2], $partes[3]];
+        }
+    }
+
+    /** A marca de correta antes da letra vira "(X) " no comeco do texto, que o fechamento le. */
+    private static function comMarca(string $marca, string $texto): string
+    {
+        return trim((preg_match(self::MARCA_DE_CORRETA, $marca) === 1 ? '(X) ' : '').$texto);
     }
 
     /** @return array{0: int, 1: string}|null numero e o resto da linha (comeco do enunciado) */
@@ -322,7 +451,8 @@ final class LeitorDeQuestoes
             $alternativas[] = ['texto' => self::espacos($semMarca), 'correta' => false];
         }
 
-        $letra = $marcadas !== [] ? null : ($questao['resposta'] ?? ($gabarito[$questao['numero']] ?? null));
+        $letraDoArquivo = $questao['resposta'] ?? ($gabarito[$questao['numero']] ?? null);
+        $letra = $marcadas !== [] ? null : $letraDoArquivo;
         $indiceDaLetra = $letra === null ? null : ord($letra) - ord('a');
 
         $avisos = [];
@@ -334,6 +464,10 @@ final class LeitorDeQuestoes
             $avisos[] = 'Mais de uma alternativa marcada como correta: deixe só uma.';
         } elseif (count($marcadas) === 1) {
             $alternativas[$marcadas[0]]['correta'] = true;
+            if ($letraDoArquivo !== null && ord($letraDoArquivo) - ord('a') !== $marcadas[0]) {
+                $avisos[] = 'A alternativa marcada no texto ('.strtoupper(chr(ord('a') + $marcadas[0])).') difere do gabarito ('
+                    .strtoupper($letraDoArquivo).'): confira qual é a correta.';
+            }
         } elseif ($indiceDaLetra !== null && isset($alternativas[$indiceDaLetra])) {
             $alternativas[$indiceDaLetra]['correta'] = true;
         } elseif ($letra !== null) {

@@ -44,7 +44,8 @@ final class TextoRico
             return '';
         }
 
-        if (! preg_match('/<[a-zA-Z\/!]/', $texto)) {
+        // HTML so com tag fechada por ">": a descricao antiga em texto puro com "x<y" nao perde o resto.
+        if (! preg_match('/<[a-zA-Z\/!][^<>]*>/', $texto)) {
             return self::deTextoPuro($texto);
         }
 

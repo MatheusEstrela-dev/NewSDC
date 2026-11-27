@@ -18,16 +18,34 @@ final class NumeracaoDoWord
 {
     private const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
+    /** `w:start` maior que isso so vem de arquivo forjado. */
+    private const INICIO_MAXIMO = 100000;
+
     /** @var array<string, array<int, array{formato: string, texto: string, inicio: int}>> numId => nivel => definicao */
     private array $niveis = [];
 
     /** @var array<string, array<int, int>> numId => nivel => item atual */
     private array $contadores = [];
 
-    public function __construct(?DOMDocument $numeracao)
+    /** @var array<string, array{0: string, 1: int}> styleId => [numId, nivel] (numeracao herdada do estilo) */
+    private array $estilos = [];
+
+    public function __construct(?DOMDocument $numeracao, ?DOMDocument $estilos = null)
     {
         if ($numeracao === null) {
             return;
+        }
+
+        if ($estilos !== null) {
+            $xs = TextoDoDocumento::xpath($estilos);
+            foreach ($xs->query('//w:style[w:pPr/w:numPr/w:numId]') ?: [] as $estilo) {
+                /** @var DOMElement $estilo */
+                $numPr = $xs->query('w:pPr/w:numPr', $estilo)->item(0);
+                $this->estilos[$estilo->getAttributeNS(self::W, 'styleId')] = [
+                    (string) self::valor($xs, 'w:numId', $numPr),
+                    (int) (self::valor($xs, 'w:ilvl', $numPr) ?? 0),
+                ];
+            }
         }
 
         $xpath = TextoDoDocumento::xpath($numeracao);
@@ -42,7 +60,7 @@ final class NumeracaoDoWord
                 $abstratas[$id][$ilvl] = [
                     'formato' => self::valor($xpath, 'w:numFmt', $nivel) ?? 'decimal',
                     'texto' => self::valor($xpath, 'w:lvlText', $nivel) ?? '%'.($ilvl + 1).'.',
-                    'inicio' => (int) (self::valor($xpath, 'w:start', $nivel) ?? 1),
+                    'inicio' => max(0, min(self::INICIO_MAXIMO, (int) (self::valor($xpath, 'w:start', $nivel) ?? 1))),
                 ];
             }
         }
@@ -60,12 +78,16 @@ final class NumeracaoDoWord
     public function rotuloDe(DOMXPath $xpath, DOMElement $paragrafo): ?string
     {
         $propriedades = $xpath->query('w:pPr/w:numPr', $paragrafo)?->item(0);
-        if (! $propriedades instanceof DOMElement) {
-            return null;
+        if ($propriedades instanceof DOMElement) {
+            $lista = self::valor($xpath, 'w:numId', $propriedades);
+            $nivel = (int) (self::valor($xpath, 'w:ilvl', $propriedades) ?? 0);
+        } else {
+            $estilo = $this->estilos[self::valor($xpath, 'w:pPr/w:pStyle', $paragrafo) ?? ''] ?? null;
+            if ($estilo === null) {
+                return null;
+            }
+            [$lista, $nivel] = $estilo;
         }
-
-        $lista = self::valor($xpath, 'w:numId', $propriedades);
-        $nivel = (int) (self::valor($xpath, 'w:ilvl', $propriedades) ?? 0);
         if ($lista === null || ! isset($this->niveis[$lista][$nivel])) {
             return null;
         }
@@ -117,6 +139,11 @@ final class NumeracaoDoWord
 
     private static function romano(int $item): string
     {
+        // Fora do que o romano escreve (I a MMMCMXCIX) vai em algarismos: sem laco de milhoes de "M".
+        if ($item < 1 || $item > 3999) {
+            return (string) $item;
+        }
+
         $valores = ['M' => 1000, 'CM' => 900, 'D' => 500, 'CD' => 400, 'C' => 100, 'XC' => 90, 'L' => 50, 'XL' => 40, 'X' => 10, 'IX' => 9, 'V' => 5, 'IV' => 4, 'I' => 1];
         $romano = '';
 

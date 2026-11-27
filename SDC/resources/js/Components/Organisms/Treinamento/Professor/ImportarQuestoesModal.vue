@@ -37,8 +37,16 @@ const avisos = ref([]);
 const erros = ref([]);
 // chave do rascunho -> mensagens do servidor para aquela questao.
 const errosDaQuestao = ref({});
+// Quantas vieram do arquivo: com todas tiradas, a previa avisa em vez de ficar vazia.
+const lidas = ref(0);
+// Cada leitura ganha um numero: a resposta de uma leitura antiga (modal fechado e reaberto no meio)
+// e descartada, senao preencheria a previa de um arquivo que nao esta mais na tela.
+let leitura = 0;
 
 function recomecar() {
+  leitura += 1;
+  lendo.value = false;
+  lidas.value = 0;
   arquivo.value = null;
   questoes.value = [];
   avisos.value = [];
@@ -48,7 +56,23 @@ function recomecar() {
 
 watch(() => props.show, (aberto) => { if (aberto) recomecar(); });
 
+// Aviso da leitura (marca que difere do gabarito, questao lida pela metade) vale ate o professor
+// mexer na questao; problema (falta a correta, texto vazio) bloqueia o envio.
+const avisosDaLeitura = (questao) => (JSON.stringify(corpoDo(questao.rascunho)) === questao.original ? questao.avisos : []);
+
+function situacao(questao) {
+  if (problemasDo(questao.rascunho).length || errosDaQuestao.value[questao.rascunho.chave]) return 'ajustar';
+  return avisosDaLeitura(questao).length ? 'conferir' : 'pronta';
+}
+
+const SELO = {
+  ajustar: { variant: 'warning', texto: 'Ajustar' },
+  conferir: { variant: 'info', texto: 'Conferir' },
+  pronta: { variant: 'success', texto: 'Pronta' },
+};
+
 const pendentes = computed(() => questoes.value.filter((questao) => problemasDo(questao.rascunho).length > 0).length);
+const paraConferir = computed(() => questoes.value.filter((questao) => situacao(questao) === 'conferir').length);
 const excedeu = computed(() => questoes.value.length > MAX_POR_IMPORTACAO);
 const podeAdicionar = computed(() => questoes.value.length > 0 && pendentes.value === 0 && !excedeu.value);
 
@@ -65,20 +89,27 @@ const rotuloDoBotao = computed(() => {
 
 async function ler(escolhido) {
   recomecar();
+  const minha = leitura;
   arquivo.value = escolhido;
   lendo.value = true;
   try {
     const lido = await api.importar(props.provaId, escolhido);
+    if (minha !== leitura) return;
     avisos.value = lido.avisos ?? [];
-    questoes.value = (lido.questoes ?? []).map((questao) => ({
-      rascunho: rascunhoDe(questao),
-      avisos: questao.avisos ?? [],
-      comentario: questao.comentario ?? '',
-    }));
+    questoes.value = (lido.questoes ?? []).map((questao) => {
+      const rascunho = rascunhoDe(questao);
+      return {
+        rascunho,
+        avisos: questao.avisos ?? [],
+        comentario: questao.comentario ?? '',
+        original: JSON.stringify(corpoDo(rascunho)),
+      };
+    });
+    lidas.value = questoes.value.length;
   } catch (e) {
-    erros.value = mensagensDeErro(e, 'Não foi possível ler o arquivo.');
+    if (minha === leitura) erros.value = mensagensDeErro(e, 'Não foi possível ler o arquivo.');
   } finally {
-    lendo.value = false;
+    if (minha === leitura) lendo.value = false;
   }
 }
 
@@ -169,28 +200,25 @@ async function adicionar() {
             v-for="(questao, indice) in questoes"
             :key="questao.rascunho.chave"
             class="space-y-3 rounded-xl border p-4"
-            :class="problemasDo(questao.rascunho).length || errosDaQuestao[questao.rascunho.chave]
-              ? 'border-amber-300 dark:border-amber-500/40'
-              : 'border-slate-200 dark:border-slate-700'"
+            :class="situacao(questao) === 'pronta'
+              ? 'border-slate-200 dark:border-slate-700'
+              : 'border-amber-300 dark:border-amber-500/40'"
             :aria-label="`Questão ${indice + 1}`"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <p class="text-sm font-semibold text-slate-900 dark:text-white">Questão {{ indice + 1 }}</p>
-                <Badge v-if="problemasDo(questao.rascunho).length" variant="warning" size="sm">Conferir</Badge>
-                <Badge v-else variant="success" size="sm">Pronta</Badge>
+                <Badge :variant="SELO[situacao(questao)].variant" size="sm">{{ SELO[situacao(questao)].texto }}</Badge>
               </div>
               <Button type="button" size="sm" variant="outline" :disabled="salvando" @click="tirar(questao)">Não importar</Button>
             </div>
 
             <ul
-              v-if="problemasDo(questao.rascunho).length || errosDaQuestao[questao.rascunho.chave]"
+              v-if="situacao(questao) !== 'pronta'"
               class="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
             >
-              <template v-if="problemasDo(questao.rascunho).length">
-                <li v-for="aviso in questao.avisos" :key="`l-${aviso}`">Na leitura: {{ aviso }}</li>
-                <li v-for="problema in problemasDo(questao.rascunho)" :key="`p-${problema}`">{{ problema }}</li>
-              </template>
+              <li v-for="aviso in avisosDaLeitura(questao)" :key="`l-${aviso}`">Na leitura: {{ aviso }}</li>
+              <li v-for="problema in problemasDo(questao.rascunho)" :key="`p-${problema}`">{{ problema }}</li>
               <li v-for="erro in errosDaQuestao[questao.rascunho.chave] ?? []" :key="`e-${erro}`">{{ erro }}</li>
             </ul>
 
@@ -202,12 +230,17 @@ async function adicionar() {
             </details>
           </section>
         </template>
+
+        <p v-else-if="lidas && !lendo" class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
+          Todas as questões lidas foram tiradas da importação. Troque o arquivo ou feche.
+        </p>
       </div>
 
       <div class="sticky bottom-0 flex flex-col gap-2 border-t border-slate-200 bg-white px-5 py-3 dark:border-slate-700 dark:bg-gray-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p class="text-sm text-slate-500 dark:text-slate-400">
           <template v-if="excedeu">Até {{ MAX_POR_IMPORTACAO }} questões por importação: tire {{ questoes.length - MAX_POR_IMPORTACAO }}.</template>
           <template v-else-if="pendentes">{{ pendentes === 1 ? '1 questão precisa' : `${pendentes} questões precisam` }} de ajuste.</template>
+          <template v-else-if="paraConferir">{{ paraConferir === 1 ? '1 questão tem' : `${paraConferir} questões têm` }} aviso da leitura: confira antes de adicionar.</template>
         </p>
         <div class="flex justify-end gap-2">
           <Button type="button" variant="outline" @click="emit('fechar')">Cancelar</Button>

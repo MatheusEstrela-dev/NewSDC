@@ -21,6 +21,9 @@ class ImportarQuestoesController extends Controller
 {
     private const MAX_KB = 20480;
 
+    /** Uma prova tem algumas dezenas de KB de texto; acima disso e apostila ou livro (e pesa no worker). */
+    private const MAX_TEXTO_BYTES = 2 * 1024 * 1024;
+
     public function __construct(private readonly ProvaConteudoService $conteudo) {}
 
     public function __invoke(Request $request, Treinamento $treinamento, Prova $prova): JsonResponse
@@ -35,14 +38,16 @@ class ImportarQuestoesController extends Controller
         $arquivo = $request->file('arquivo');
         $texto = TextoDoDocumento::extrair((string) $arquivo->getRealPath(), $arquivo->getClientOriginalExtension());
 
-        if ($texto === null) {
-            return response()->json(['questoes' => [], 'avisos' => ['Não foi possível ler este arquivo. Envie o PDF salvo pelo Word ou o próprio .docx.']]);
-        }
+        return match (true) {
+            $texto === null => $this->semQuestoes('Não foi possível ler este arquivo. Envie o PDF salvo pelo Word ou o próprio .docx.'),
+            trim($texto) === '' => $this->semQuestoes('Este PDF é uma imagem escaneada, sem texto para ler.'),
+            strlen($texto) > self::MAX_TEXTO_BYTES => $this->semQuestoes('O arquivo tem texto demais para uma prova (mais de 2 MB de texto). Envie só as questões e o gabarito.'),
+            default => response()->json(LeitorDeQuestoes::ler($texto)),
+        };
+    }
 
-        if (trim($texto) === '') {
-            return response()->json(['questoes' => [], 'avisos' => ['Este PDF é uma imagem escaneada, sem texto para ler.']]);
-        }
-
-        return response()->json(LeitorDeQuestoes::ler($texto));
+    private function semQuestoes(string $aviso): JsonResponse
+    {
+        return response()->json(['questoes' => [], 'avisos' => [$aviso]]);
     }
 }
