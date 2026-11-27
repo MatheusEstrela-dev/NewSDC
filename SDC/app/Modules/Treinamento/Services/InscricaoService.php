@@ -269,6 +269,10 @@ class InscricaoService extends BaseService
             throw new \DomainException('Treinamento da inscricao nao encontrado.');
         }
 
+        if ($inscricao->treinamento->fechadoParaNovosAlunos()) {
+            throw new \DomainException('Este curso está encerrado: a inscrição não pode mais ser aprovada.');
+        }
+
         $turma = $this->turmas->daInscricao($inscricao);
 
         if ($turma->estaCancelada()) {

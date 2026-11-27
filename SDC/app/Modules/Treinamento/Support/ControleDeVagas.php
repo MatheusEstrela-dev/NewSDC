@@ -36,6 +36,9 @@ use LogicException;
  */
 final class ControleDeVagas
 {
+    /** Motivo unico de turma sem vaga: inscrever, aprovar e a escolha da turma dizem o mesmo. */
+    public const SEM_VAGA = 'Não há mais vagas nesta turma.';
+
     /**
      * Trava o limite de vagas da turma e devolve o que ele diz hoje.
      *
@@ -81,7 +84,7 @@ final class ControleDeVagas
             return;
         }
 
-        throw new DomainException('Não há mais vagas nesta turma.');
+        throw new DomainException(self::SEM_VAGA);
     }
 
     /**

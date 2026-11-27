@@ -131,7 +131,7 @@ class TurmaService
             throw new DomainException('Escolha a turma em que deseja se inscrever.');
         }
 
-        return $abertas->first() ?? throw new DomainException('Nenhuma turma está com inscrições abertas.');
+        return $abertas->first() ?? throw new DomainException($this->motivoSemTurmaAberta($versao));
     }
 
     /** Atualizacao de versao nao tem tela de escolha: fora de tutoria a padrao; em tutoria, a primeira aberta. */
@@ -142,7 +142,22 @@ class TurmaService
         }
 
         return $this->abertasParaInscricao($vigente)->first()
-            ?? throw new DomainException('Nenhuma turma está com inscrições abertas.');
+            ?? throw new DomainException($this->motivoSemTurmaAberta($vigente));
+    }
+
+    /**
+     * Nenhuma turma recebe inscricao agora. Turma no periodo que so lotou sai da lista de
+     * abertas, mas o motivo verdadeiro e a vaga, com a mesma frase de quem escolheu a turma.
+     */
+    private function motivoSemTurmaAberta(Treinamento $versao): string
+    {
+        $lotadas = $versao->turmasAtivas()->filter(fn (Turma $turma) => $turma->inscricoesAbertas() && ! $turma->temVaga());
+
+        return match (true) {
+            $lotadas->count() === 1 => ControleDeVagas::SEM_VAGA,
+            $lotadas->count() > 1 => 'Não há mais vagas nas turmas com inscrições abertas.',
+            default => 'Nenhuma turma está com inscrições abertas.',
+        };
     }
 
     /**
