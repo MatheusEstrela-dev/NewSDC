@@ -364,6 +364,17 @@ class Treinamento extends Model implements Rastreavel
         return $this->encerrado_em !== null || $this->prazoVencido();
     }
 
+    /**
+     * O curso nao recebe mais alunos: concluido ou cancelado, encerrado (pelo gestor ou pela data) ou
+     * desativado. A pausa fica de fora: e temporaria, e o aprovado entra quando o curso voltar.
+     */
+    public function fechadoParaNovosAlunos(): bool
+    {
+        return ($this->status?->encerraOCurso() ?? false)
+            || $this->estaEncerrado()
+            || $this->situacaoEfetiva() === SituacaoCurso::DESATIVADO;
+    }
+
     /** Por que o aluno esta fora da sala agora (pausa, desativacao, encerramento); null = pode usar. */
     public function bloqueioDoAluno(): ?string
     {
