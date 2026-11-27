@@ -13,6 +13,7 @@ use App\Modules\Treinamento\Models\Curso;
 use App\Modules\Treinamento\Models\ListaVip;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
+use App\Modules\Treinamento\Models\TreinamentoCompdec;
 use App\Modules\Treinamento\Models\TreinamentoRedec;
 use App\Modules\Treinamento\Services\CatalogoService;
 use App\Modules\Treinamento\Services\HistoricoDoCursoService;
@@ -161,7 +162,7 @@ class NovaVersaoDoCursoService
             ]));
     }
 
-    /** REDECs e lista VIP da origem para o destino, em dois INSERT ... SELECT (sem consulta por linha). */
+    /** REDECs, COMPDECs e lista VIP da origem para o destino, em INSERT ... SELECT (sem consulta por linha). */
     private function copiarAcesso(Treinamento $origem, Treinamento $destino): void
     {
         $destinoId = (int) $destino->id;
@@ -179,6 +180,13 @@ class NovaVersaoDoCursoService
             TreinamentoRedec::query()
                 ->where('treinamento_id', $origem->id)
                 ->selectRaw("{$destinoId}, redec_id"),
+        );
+
+        TreinamentoCompdec::query()->insertUsing(
+            ['treinamento_id', 'municipio_id'],
+            TreinamentoCompdec::query()
+                ->where('treinamento_id', $origem->id)
+                ->selectRaw("{$destinoId}, municipio_id"),
         );
     }
 }

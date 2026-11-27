@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services\ListaVip;
 
+use App\Models\Municipio;
 use App\Models\User;
 use App\Modules\Decretacoes\Services\RedecService;
 use App\Modules\Shared\Support\PadraoBusca;
@@ -26,7 +27,7 @@ class ListaVipConsulta
 
     private const MINIMO_BUSCA = 3;
 
-    /** @return array{modo: string, modo_label: string, total: int, redecs: list<array{id: int, label: ?string}>} */
+    /** @return array{modo: string, modo_label: string, total: int, redecs: list<array{id: int, label: ?string}>, compdecs: list<array{id: int, label: ?string}>} */
     public function resumo(Treinamento $curso): array
     {
         $modo = $curso->modo_acesso ?? ModoAcesso::ABERTO;
@@ -38,7 +39,25 @@ class ListaVipConsulta
             'redecs' => $curso->redecsDeAcesso()->orderBy('redec_id')->pluck('redec_id')
                 ->map(fn ($id) => ['id' => (int) $id, 'label' => RedecService::labelFor((int) $id)])
                 ->all(),
+            'compdecs' => $this->compdecs($curso),
         ];
+    }
+
+    /** @return list<array{id: int, label: ?string}> municipios do modo COMPDECS, com o nome */
+    private function compdecs(Treinamento $curso): array
+    {
+        $ids = $curso->compdecsDeAcesso()->pluck('municipio_id')->map(fn ($id) => (int) $id)->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        $nomes = Municipio::catalogo()->whereIn('id', $ids)->pluck('nome', 'id');
+
+        return collect($ids)
+            ->map(fn (int $id) => ['id' => $id, 'label' => $nomes[$id] ?? null])
+            ->sortBy(fn (array $m) => (string) $m['label'])
+            ->values()
+            ->all();
     }
 
     /** Numero fixo de consultas por pagina: pessoa, inscricao e autor entram por eager load. */

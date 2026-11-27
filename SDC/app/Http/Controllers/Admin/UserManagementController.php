@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Contracts\HierarchyServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\PermissionAuditLog;
@@ -24,6 +25,8 @@ use Spatie\Permission\PermissionRegistrar;
 
 class UserManagementController extends Controller
 {
+    use Concerns\ResolveNivelDeCargo;
+
     public function __construct(
         private readonly OnboardingService $onboarding,
     ) {
@@ -45,9 +48,14 @@ class UserManagementController extends Controller
         if ($request->filled('search')) {
             $search = (string) $request->search;
             $like = OperadorLike::insensivel();
-            $query->where(function ($q) use ($search, $like) {
+            $cpf = $this->termoDeCpf($search);
+            $query->where(function ($q) use ($search, $like, $cpf) {
                 $q->where('name', $like, "%{$search}%")
                     ->orWhere('email', $like, "%{$search}%");
+                // CPF e guardado so com digitos; busca parcial a partir de 3 digitos.
+                if ($cpf !== null) {
+                    $q->orWhere('cpf', 'like', "%{$cpf}%");
+                }
             });
         }
 
@@ -65,6 +73,17 @@ class UserManagementController extends Controller
             'filters' => $request->only(['search', 'role']),
             'roles' => $roles,
         ]);
+    }
+
+    /**
+     * Termo de busca como digitos de CPF (aceita mascara e espacos), ou null se
+     * o termo tem letras ou menos de 3 digitos.
+     */
+    private function termoDeCpf(string $search): ?string
+    {
+        $limpo = str_replace(['.', '-', ' '], '', $search);
+
+        return preg_match('/^\d{3,11}$/', $limpo) === 1 ? $limpo : null;
     }
 
     public function create(): Response
@@ -88,6 +107,8 @@ class UserManagementController extends Controller
             'plantonista' => 'sometimes|boolean',
             'plantonista_posto' => 'nullable|string|max:20',
         ]);
+
+        $this->exigirCargosPermitidos(Role::whereIn('id', $validated['roles'])->get());
 
         // Cria usuario em status='pending' com senha provisoria + envia e-mail
         // de onboarding. O usuario sera ativado quando trocar a senha no primeiro
@@ -477,6 +498,14 @@ class UserManagementController extends Controller
             'orgao_principal_id' => 'nullable|integer|exists:compdec_orgaos,id',
         ]);
 
+        $this->exigirGestaoDe($user, permitirProprio: true);
+        if (isset($validated['roles'])) {
+            $this->exigirCargosPermitidos(Role::whereIn('id', $validated['roles'])->get(), $user);
+        }
+        if (array_key_exists('direct_permissions', $validated)) {
+            $this->exigirPermissoesPermitidas($user, $validated['direct_permissions'] ?? []);
+        }
+
         $canSensitive = auth()->user()->hasAnyRole('super-admin', 'admin');
 
         $payload = [
@@ -574,7 +603,11 @@ class UserManagementController extends Controller
             'roles.*' => 'exists:roles,id',
         ]);
 
-        $this->sincronizarCargos($user, Role::whereIn('id', $validated['roles'])->get());
+        $this->exigirGestaoDe($user);
+        $roles = Role::whereIn('id', $validated['roles'])->get();
+        $this->exigirCargosPermitidos($roles, $user);
+
+        $this->sincronizarCargos($user, $roles);
 
         $this->invalidarCachesDoUsuario($user);
 
@@ -591,6 +624,9 @@ class UserManagementController extends Controller
         ]);
 
         $permissionNames = Permission::whereIn('id', $validated['permissions'])->pluck('name')->toArray();
+        $this->exigirGestaoDe($user);
+        $this->exigirPermissoesPermitidas($user, $permissionNames);
+
         $this->sincronizarPermissoes($user, $permissionNames);
 
         $this->invalidarCachesDoUsuario($user);
@@ -600,6 +636,85 @@ class UserManagementController extends Controller
             ->with('success', 'Permissoes atualizadas com sucesso');
     }
 
+    /** Super-admin passa por todas as regras de hierarquia. */
+    private function atorEhSuperAdmin(): bool
+    {
+        return auth()->user()->getHierarchyLevel() === (int) config('permissions.levels.super-admin', 0);
+    }
+
+    /**
+     * So mexe em usuario que esta ABAIXO de quem age na hierarquia (super-admin
+     * exceto). O proprio usuario so passa quando $permitirProprio (edicao de perfil);
+     * mudanca de cargo/permissao em si mesmo e barrada nos outros metodos.
+     */
+    private function exigirGestaoDe(User $alvo, bool $permitirProprio = false): void
+    {
+        $ator = auth()->user();
+
+        if ($this->atorEhSuperAdmin() || ($permitirProprio && $ator->id === $alvo->id)) {
+            return;
+        }
+
+        if (!app(HierarchyServiceInterface::class)->canUserManageTarget($ator, $alvo)) {
+            abort(403, 'Você não pode alterar usuários de hierarquia igual ou superior à sua.');
+        }
+    }
+
+    /**
+     * Cargos NOVOS (que o alvo ainda nao tem) precisam ter nivel estritamente maior
+     * que o de quem age; ninguem altera os proprios cargos. Reenviar o conjunto
+     * atual nao conta como atribuicao.
+     */
+    private function exigirCargosPermitidos($roles, ?User $alvo = null): void
+    {
+        if ($this->atorEhSuperAdmin()) {
+            return;
+        }
+
+        $ator = auth()->user();
+        $atuais = $alvo ? $alvo->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all() : [];
+        $novos = collect($roles)->filter(fn ($r) => !in_array((int) $r->id, $atuais, true));
+        $removidos = $alvo ? array_diff($atuais, collect($roles)->pluck('id')->map(fn ($id) => (int) $id)->all()) : [];
+
+        if ($alvo && $alvo->id === $ator->id && ($novos->isNotEmpty() || !empty($removidos))) {
+            abort(403, 'Você não pode alterar os seus próprios cargos.');
+        }
+
+        $nivelDoAtor = $ator->getHierarchyLevel();
+        foreach ($novos as $role) {
+            if ($nivelDoAtor >= $this->nivelDoCargo($role)) {
+                abort(403, "Você não pode atribuir o cargo \"{$role->name}\": ele tem hierarquia igual ou superior à sua.");
+            }
+        }
+    }
+
+    /**
+     * Permissao direta NOVA so e concedida por quem a tem (cargo ou direta), para
+     * nao escalar privilegio por esse caminho; ninguem altera as proprias.
+     *
+     * @param  array<int, string>  $nomes
+     */
+    private function exigirPermissoesPermitidas(User $alvo, array $nomes): void
+    {
+        if ($this->atorEhSuperAdmin()) {
+            return;
+        }
+
+        $ator = auth()->user();
+        $atuais = $alvo->permissions()->pluck('name')->all();
+        $novas = array_values(array_diff($nomes, $atuais));
+        $removidas = array_diff($atuais, $nomes);
+
+        if ($alvo->id === $ator->id && (!empty($novas) || !empty($removidas))) {
+            abort(403, 'Você não pode alterar as suas próprias permissões.');
+        }
+
+        $dele = $ator->getAllPermissions()->pluck('name')->all();
+        $faltam = array_diff($novas, $dele);
+        if (!empty($faltam)) {
+            abort(403, 'Você só pode conceder permissões que você mesmo possui: ' . implode(', ', $faltam) . '.');
+        }
+    }
     /**
      * Invalida os DOIS caches que decidem o que o usuario-alvo enxerga.
      *

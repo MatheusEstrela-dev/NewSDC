@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 
@@ -40,38 +41,47 @@ class AuthServiceProvider extends ServiceProvider
     ];
 
     /**
+     * Regras de cargo (hierarquia): so o cargo as satisfaz. Uma permissao com o mesmo nome
+     * (ex.: "is-admin" vinda de carga antiga) nao pode transformar ninguem em admin.
+     *
+     * @var array<string, list<string>>
+     */
+    private const REGRAS_DE_CARGO = [
+        'is-admin' => ['super-admin', 'admin'],
+        'is-manager' => ['super-admin', 'admin', 'manager'],
+        'is-analyst' => ['super-admin', 'admin', 'manager', 'analyst'],
+        'is-operator' => ['super-admin', 'admin', 'manager', 'analyst', 'operator'],
+    ];
+
+    /**
      * Register any authentication / authorization services.
      */
     public function boot(): void
     {
-        // Super Admin tem todas as permissoes (bypass via role apenas).
-        // Checa instanceof: guards como "cidadao" (Portal de Treinamentos)
-        // autenticam models sem hasRole() (Spatie), e este hook roda para
-        // qualquer Gate/Policy check, independente do guard autenticado.
-        Gate::before(function ($user, $ability) {
-            if ($user instanceof \App\Models\User && $user->hasRole('super-admin')) {
+        // Ponto unico de checagem no Gate (a do Spatie esta desligada em config/permission.php):
+        // 1) super-admin passa em tudo; 2) regra de cargo decide so pelo cargo, antes de olhar
+        // permissoes; 3) o resto e a checagem de permissao do Spatie, igual a original. Checa
+        // instanceof: guards como "cidadao" (Portal de Treinamentos) autenticam models sem cargo.
+        Gate::before(function ($user, string $ability, array &$args = []) {
+            if ($user instanceof User && $user->hasRole('super-admin')) {
                 return true;
             }
+
+            if (isset(self::REGRAS_DE_CARGO[$ability])) {
+                return $user instanceof User && $user->hasAnyRole(self::REGRAS_DE_CARGO[$ability]);
+            }
+
+            if (is_string($args[0] ?? null) && ! class_exists($args[0])) {
+                $guard = array_shift($args);
+            }
+
+            return method_exists($user, 'checkPermissionTo')
+                ? ($user->checkPermissionTo($ability, $guard ?? null) ?: null)
+                : null;
         });
 
-        // ==================================================================
-        // GATES BASEADOS EM ROLES (Hierarquia)
-        // ==================================================================
-
-        Gate::define('is-admin', function ($user) {
-            return $user->hasAnyRole(['super-admin', 'admin']);
-        });
-
-        Gate::define('is-manager', function ($user) {
-            return $user->hasAnyRole(['super-admin', 'admin', 'manager']);
-        });
-
-        Gate::define('is-analyst', function ($user) {
-            return $user->hasAnyRole(['super-admin', 'admin', 'manager', 'analyst']);
-        });
-
-        Gate::define('is-operator', function ($user) {
-            return $user->hasAnyRole(['super-admin', 'admin', 'manager', 'analyst', 'operator']);
-        });
+        foreach (self::REGRAS_DE_CARGO as $regra => $cargos) {
+            Gate::define($regra, fn ($user) => $user instanceof User && $user->hasAnyRole($cargos));
+        }
     }
 }

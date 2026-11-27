@@ -36,8 +36,9 @@ use Illuminate\Support\Facades\DB;
  *   progresso_pastas, projeto_entregas, videos, video_uploads, provas,
  *   prova_questoes, prova_alternativas, prova_tentativas, prova_respostas,
  *   prova_liberacoes; do acesso ao curso: lista_vip (CPFs do modo LISTA_VIP) e
- *   treinamento_redecs (REDECs do modo REDECS), com treinamentos.modo_acesso
- *   escolhendo o modo (ABERTO, REDECS ou LISTA_VIP); das vitrines: pastas; da
+ *   treinamento_redecs (REDECs do modo REDECS) e treinamento_compdecs (municipios
+ *   do modo COMPDECS), com treinamentos.modo_acesso escolhendo o modo (ABERTO,
+ *   REDECS, COMPDECS ou LISTA_VIP); das vitrines: pastas; da
  *   Biblioteca (Integracao de Saberes): biblioteca_materiais e biblioteca_acessos.
  *
  * POR QUE NAO HA FK PARA users
@@ -1064,12 +1065,14 @@ return new class extends Migration
      *   adicionado_por e bigint indexado, sem FK (users vive no sdc).
      * - treinamento_redecs: REDECs liberadas no modo REDECS; redec_id e o numero
      *   da REDEC (dec_redecs.id no sdc), sem FK.
+     * - treinamento_compdecs: municipios (COMPDECs) liberados no modo COMPDECS;
+     *   municipio_id e municipios.id no sdc, sem FK.
      */
     private function criarAcessoDoCurso(): void
     {
         $this->exec("ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS modo_acesso varchar(12) NOT NULL DEFAULT 'ABERTO'");
         $this->exec('ALTER TABLE treinamento.treinamentos DROP CONSTRAINT IF EXISTS treinamentos_modo_acesso_check');
-        $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_modo_acesso_check CHECK (modo_acesso IN ('ABERTO', 'REDECS', 'LISTA_VIP'))");
+        $this->exec("ALTER TABLE treinamento.treinamentos ADD CONSTRAINT treinamentos_modo_acesso_check CHECK (modo_acesso IN ('ABERTO', 'REDECS', 'COMPDECS', 'LISTA_VIP'))");
 
         $this->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS treinamento.lista_vip (
@@ -1101,6 +1104,19 @@ return new class extends Migration
             SQL);
         $this->indices('treinamento.treinamento_redecs', [
             'treinamento_redecs_redec_id_index' => 'redec_id',
+        ]);
+
+        $this->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS treinamento.treinamento_compdecs (
+                treinamento_id bigint NOT NULL,
+                municipio_id bigint NOT NULL,
+                CONSTRAINT treinamento_compdecs_pkey PRIMARY KEY (treinamento_id, municipio_id),
+                CONSTRAINT treinamento_compdecs_treinamento_id_foreign
+                    FOREIGN KEY (treinamento_id) REFERENCES treinamento.treinamentos (id) ON DELETE CASCADE
+            )
+            SQL);
+        $this->indices('treinamento.treinamento_compdecs', [
+            'treinamento_compdecs_municipio_id_index' => 'municipio_id',
         ]);
     }
 

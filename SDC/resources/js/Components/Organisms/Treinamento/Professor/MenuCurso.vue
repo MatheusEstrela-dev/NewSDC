@@ -121,6 +121,16 @@ const textoAcesso = computed(() => {
     return `Acesso: só as REDECs: ${visiveis}${resto > 0 ? ` e mais ${resto}` : ''}`;
   }
 
+  if (lista.modo === 'COMPDECS') {
+    const rotulos = (lista.compdecs ?? []).map((c) => c.label ?? c.nome ?? `Município ${c.id}`);
+    const resto = rotulos.length - ROTULOS_REDEC_VISIVEIS;
+    const visiveis = rotulos.slice(0, ROTULOS_REDEC_VISIVEIS).join(', ');
+
+    return rotulos.length
+      ? `Acesso: só as COMPDECs de ${visiveis}${resto > 0 ? ` e mais ${resto}` : ''}`
+      : 'Acesso: só as COMPDECs escolhidas';
+  }
+
   return null;
 });
 

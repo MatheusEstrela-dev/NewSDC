@@ -61,7 +61,8 @@ final class RedecDaPessoa
         return OrgaoDeLotacao::resolver($servidor)?->tipo === TipoOrgao::CEDEC;
     }
 
-    private static function municipioId(Model $pessoa): ?int
+    /** Municipio da lotacao (servidor) ou do cadastro (cidadao); null sem um dos dois. */
+    public static function municipioId(Model $pessoa): ?int
     {
         if ($pessoa instanceof Cidadao) {
             return $pessoa->municipio_id !== null ? (int) $pessoa->municipio_id : null;

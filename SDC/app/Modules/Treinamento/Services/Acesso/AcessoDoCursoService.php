@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Treinamento\Enums\ModoAcesso;
 use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\TreinamentoCompdec;
 use App\Modules\Treinamento\Models\TreinamentoRedec;
 use App\Modules\Treinamento\Services\HistoricoDoCursoService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipComandos;
@@ -25,26 +26,29 @@ class AcessoDoCursoService
     }
 
     /**
-     * REDECs so existem no modo REDECS (nos outros sao apagadas); a lista VIP nunca e
-     * apagada aqui, fica guardada ao sair do modo LISTA_VIP.
+     * REDECs e COMPDECs so existem no seu modo (nos outros sao apagadas); a lista VIP
+     * nunca e apagada aqui, fica guardada ao sair do modo LISTA_VIP.
      *
      * @param  list<int>  $redecIds
+     * @param  list<int>  $compdecIds  municipios.id
      * @return array{adicionados: int, ja_estavam: int}
      */
-    public function definir(Treinamento $curso, ModoAcesso $modo, array $redecIds, ?string $cpfs, ?User $autor): array
+    public function definir(Treinamento $curso, ModoAcesso $modo, array $redecIds, ?string $cpfs, ?User $autor, array $compdecIds = []): array
     {
-        $resultado = ConexaoTreinamento::transacao(function () use ($curso, $modo, $redecIds, $cpfs, $autor): array {
+        $resultado = ConexaoTreinamento::transacao(function () use ($curso, $modo, $redecIds, $compdecIds, $cpfs, $autor): array {
             $modoAntes = $curso->modo_acesso;
             $redecsAntes = $this->redecsGravadas($curso);
             $redecsDepois = $modo === ModoAcesso::REDECS ? $this->ordenar($redecIds) : [];
+            $compdecsAntes = $this->ordenar($curso->compdecsDeAcesso()->pluck('municipio_id')->all());
+            $compdecsDepois = $modo === ModoAcesso::COMPDECS ? $this->ordenar($compdecIds) : [];
 
             $curso->forceFill(['modo_acesso' => $modo])->save();
 
             if ($redecsDepois !== $redecsAntes) {
-                TreinamentoRedec::query()->where('treinamento_id', $curso->id)->delete();
-                foreach ($redecsDepois as $redecId) {
-                    TreinamentoRedec::query()->create(['treinamento_id' => $curso->id, 'redec_id' => $redecId]);
-                }
+                $this->regravar(TreinamentoRedec::class, 'redec_id', $curso, $redecsDepois);
+            }
+            if ($compdecsDepois !== $compdecsAntes) {
+                $this->regravar(TreinamentoCompdec::class, 'municipio_id', $curso, $compdecsDepois);
             }
 
             $resultado = ['adicionados' => 0, 'ja_estavam' => 0];
@@ -52,12 +56,12 @@ class AcessoDoCursoService
                 $resultado = $this->lista->adicionarCpfs($curso, ColagemDeCpfs::analisar((string) $cpfs)['validos'], $autor);
             }
 
-            if ($modoAntes !== $modo || $redecsDepois !== $redecsAntes) {
+            if ($modoAntes !== $modo || $redecsDepois !== $redecsAntes || $compdecsDepois !== $compdecsAntes) {
                 $this->historico->registrar(
                     (int) $curso->id,
                     TipoEventoCurso::CURSO_ATUALIZADO,
                     'Acesso ao curso alterado para '.$modo->getLabel().'.',
-                    ['modo_acesso' => $modo->value, 'redecs' => $redecsDepois],
+                    ['modo_acesso' => $modo->value, 'redecs' => $redecsDepois, 'compdecs' => $compdecsDepois],
                     $autor?->id,
                 );
             }
@@ -78,6 +82,20 @@ class AcessoDoCursoService
         }
 
         return "Lista VIP: {$resultado['adicionados']} adicionado(s), {$resultado['ja_estavam']} já estava(m).";
+    }
+
+    /**
+     * Troca as linhas do curso na tabela de acesso (REDEC ou COMPDEC).
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $modelo
+     * @param  list<int>  $ids
+     */
+    private function regravar(string $modelo, string $coluna, Treinamento $curso, array $ids): void
+    {
+        $modelo::query()->where('treinamento_id', $curso->id)->delete();
+        foreach ($ids as $id) {
+            $modelo::query()->create(['treinamento_id' => $curso->id, $coluna => $id]);
+        }
     }
 
     /** @return list<int> */

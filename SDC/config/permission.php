@@ -21,8 +21,9 @@ return [
         'team_foreign_key' => 'team_id',
     ],
 
-    // Integra o método de checagem no Gate (User::can / Gate::allows) automaticamente
-    'register_permission_check_method' => true,
+    // Desligado de proposito: o AuthServiceProvider registra a mesma checagem no Gate, mas antes
+    // trata as regras de cargo (is-admin, is-manager...), que permissao de mesmo nome nao satisfaz.
+    'register_permission_check_method' => false,
 
     // Octane: manter falso por padrão; pode ser ativado se necessário
     'register_octane_reset_listener' => false,

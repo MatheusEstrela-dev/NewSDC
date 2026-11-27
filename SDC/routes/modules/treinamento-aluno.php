@@ -4,6 +4,7 @@ use App\Modules\Treinamento\Controllers\Aluno\AtualizarVersaoController;
 use App\Modules\Treinamento\Controllers\Aluno\AvaliacaoStoreController;
 use App\Modules\Treinamento\Controllers\Aluno\CredencialRegerarController;
 use App\Modules\Treinamento\Controllers\Aluno\EntregaStoreController;
+use App\Modules\Treinamento\Controllers\Aluno\GradeDoCursoController;
 use App\Modules\Treinamento\Controllers\Aluno\ItemArquivoController;
 use App\Modules\Treinamento\Controllers\Aluno\MeusCursosController;
 use App\Modules\Treinamento\Controllers\Aluno\ProgressoController;
@@ -31,6 +32,7 @@ Route::post('/sessao/pulso', SessaoPulsoController::class)
 Route::prefix('aluno')->name('aluno.')->middleware('can:treinamento.cursos.view')->group(function () {
     Route::get('/', MeusCursosController::class)->name('index');
     Route::post('/credencial/regerar', CredencialRegerarController::class)->name('credencial.regerar');
+    Route::get('/cursos/{treinamento}/grade', GradeDoCursoController::class)->name('grade');
     Route::get('/cursos/{treinamento}', SalaDeAulaController::class)->name('sala');
     Route::post('/cursos/{treinamento}/atualizar', AtualizarVersaoController::class)->name('atualizar');
     Route::get('/cursos/{treinamento}/itens/{item}/arquivo', ItemArquivoController::class)->name('itens.arquivo');

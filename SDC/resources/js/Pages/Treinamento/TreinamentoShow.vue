@@ -199,6 +199,13 @@ const confirmarCancelar = () => pedirConfirmacao({
 
 // O EAD publica pelo conteúdo do curso (item, prova e notas da versão são conferidos lá).
 const ehEad = computed(() => props.treinamento.modalidade === 'EAD');
+// A rota do professor exige acesso de professor ou cursos.edit: sem isso o botao levaria a 403.
+const podeAbrirConteudo = computed(() => can('treinamento.professor.acessar') || can('treinamento.cursos.edit'));
+const mostrarPublicarGrade = computed(() => can('treinamento.cursos.configurar')
+  && !props.treinamento.esta_publicado
+  && (!ehEad.value || podeAbrirConteudo.value));
+// ?publicar=1: o Conteudo dispara a publicacao (modal de "O que mudou" na versao > 1; pendencias na propria tela).
+const publicarGradeEad = () => router.visit(route('treinamentos.professor.conteudo', props.treinamento.id), { data: { publicar: 1 } });
 // Link e selo do Portal do Cidadão só fazem sentido em curso de cidadãos (o de servidores não tem página pública).
 const publicoCidadao = computed(() => props.treinamento.publico_alvo === 'CIDADAOS');
 
@@ -316,16 +323,6 @@ function copiarLinkPublico() {
             Continuar rascunho da nova versão
           </Button>
         </Link>
-      </div>
-
-      <!-- Publicacao (as demais acoes ficam no resumo da turma) -->
-      <div v-if="can('treinamento.cursos.configurar') && !treinamento.esta_publicado" class="mb-6 flex flex-wrap items-center gap-2">
-        <Link v-if="ehEad" :href="route('treinamentos.professor.conteudo', treinamento.id)">
-          <Button variant="secondary" size="sm">Publicar pelo conteúdo do curso</Button>
-        </Link>
-        <Button v-else variant="secondary" size="sm" :loading="acaoOcupada('treinamentos.publicar')" @click="publicar">
-          Publicar no Portal
-        </Button>
       </div>
 
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -582,6 +579,29 @@ function copiarLinkPublico() {
                   <Text v-else size="sm" color="muted">
                     {{ motivo_sem_inscricao ?? 'Este treinamento não está recebendo inscrições no momento.' }}
                   </Text>
+
+                  <!-- Publicar grade: EAD abre o Conteudo ja pedindo a publicacao (pendencias e "O que mudou" la); os demais publicam direto -->
+                  <template v-if="mostrarPublicarGrade">
+                    <Button
+                      v-if="ehEad"
+                      variant="outline"
+                      full-width
+                      class="min-h-[44px] lg:min-h-0"
+                      @click="publicarGradeEad"
+                    >
+                      Publicar grade
+                    </Button>
+                    <Button
+                      v-else
+                      variant="outline"
+                      full-width
+                      class="min-h-[44px] lg:min-h-0"
+                      :loading="acaoOcupada('treinamentos.publicar')"
+                      @click="publicar"
+                    >
+                      Publicar no Portal
+                    </Button>
+                  </template>
 
                   <!-- Check-in (presencial e evento): so com o treinamento em andamento -->
                   <template v-if="treinamento.usa_controle_presenca && can('treinamento.presencas.registrar')">

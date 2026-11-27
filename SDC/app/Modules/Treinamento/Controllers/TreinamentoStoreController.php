@@ -28,7 +28,7 @@ class TreinamentoStoreController extends Controller
                 $treinamento = $this->treinamentoService->create($request->dadosDoCurso(), (int) $request->user()->getKey());
 
                 if ($acesso !== null) {
-                    $resultado = $this->acesso->definir($treinamento, $acesso['modo'], $acesso['redecs'], $acesso['cpfs'], $request->user());
+                    $resultado = $this->acesso->definir($treinamento, $acesso['modo'], $acesso['redecs'], $acesso['cpfs'], $request->user(), $acesso['compdecs']);
                     $aviso = $this->acesso->avisoDaLista($acesso['modo'], $acesso['cpfs'], $resultado);
                 }
 

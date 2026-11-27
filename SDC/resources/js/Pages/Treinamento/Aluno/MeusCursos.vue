@@ -5,6 +5,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import CertificadoItem from '@/Components/Molecules/Treinamento/CertificadoItem.vue';
 import AvaliacaoCursoCard from '@/Components/Organisms/Treinamento/AvaliacaoCursoCard.vue';
+import GradeDoCursoModal from '@/Components/Organisms/Treinamento/GradeDoCursoModal.vue';
 import InscricaoSexoModal from '@/Components/Organisms/Treinamento/InscricaoSexoModal.vue';
 import PastasDeCategoria from '@/Components/Organisms/Treinamento/PastasDeCategoria.vue';
 import BarraDaPasta from '@/Components/Molecules/Treinamento/BarraDaPasta.vue';
@@ -65,6 +66,13 @@ const inscrevendo = ref(null);
 
 const atualizando = ref(null);
 const cursoEscolhido = ref(null);
+const cursoDaGrade = ref(null);
+
+// O Inscrever-se do modal da grade segue o mesmo caminho do cartao.
+function inscreverDaGrade(curso) {
+  cursoDaGrade.value = null;
+  cursoEscolhido.value = curso;
+}
 
 function atualizar(curso) {
   atualizando.value = curso.id;
@@ -185,10 +193,19 @@ function inscrever(perfil) {
             modo="disponivel"
             :loading="inscrevendo === curso.id"
             @inscrever="cursoEscolhido = $event"
+            @cronograma="cursoDaGrade = $event"
           />
         </div>
       </SecaoRecolhivel>
     </section>
+
+    <GradeDoCursoModal
+      :show="cursoDaGrade !== null"
+      :curso="cursoDaGrade"
+      :inscrevendo="inscrevendo !== null"
+      @fechar="cursoDaGrade = null"
+      @inscrever="inscreverDaGrade"
+    />
 
     <InscricaoSexoModal
       :show="cursoEscolhido !== null"
