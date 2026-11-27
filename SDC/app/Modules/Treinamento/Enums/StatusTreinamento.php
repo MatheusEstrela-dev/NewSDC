@@ -41,6 +41,12 @@ enum StatusTreinamento: string
         return $this === self::EM_ANDAMENTO;
     }
 
+    /** Concluir ou cancelar encerram o curso para o aluno, sem volta. */
+    public function encerraOCurso(): bool
+    {
+        return $this === self::CONCLUIDO || $this === self::CANCELADO;
+    }
+
     public function canTransitionTo(StatusTreinamento $newStatus): bool
     {
         return in_array($newStatus, $this->getAllowedTransitions(), true);

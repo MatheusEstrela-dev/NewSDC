@@ -28,7 +28,8 @@ final class InscricaoDoAluno
         abort_if($inscrito === null || ! $treinamento->isEad() || ! $treinamento->estaPublicado(), 404);
 
         $inscricao = self::inscricaoAprovadaOu403($treinamento, $inscrito);
-        abort_unless($treinamento->situacaoEfetiva()->permiteAcessoDoAluno(), 403, $treinamento->situacaoEfetiva()->mensagemDeBloqueio());
+        $bloqueio = $treinamento->bloqueioDoAluno();
+        abort_if($bloqueio !== null, 403, (string) $bloqueio);
 
         return $inscricao;
     }

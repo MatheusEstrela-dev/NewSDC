@@ -1402,10 +1402,10 @@ const canSeeEstoque = computed(() => {
 const canSeeEstoqueExport = computed(() => {
   return hasPermission(['estoque.produtos.export', 'estoque.movimentacoes.export']);
 });
-// Capacitacoes unifica a lista geral e a antiga Area do Gestor: a regra e a da rota
-// (cursos.view, professor designado ou quem edita cursos).
+// Area do Gestor (lista unica de Capacitacoes): so quem gerencia, a regra da rota.
+// cursos.view e a permissao do aluno (Meus cursos) e nao basta.
 const canSeeTreinamento = computed(() => {
-  return hasPermission(['treinamento.cursos.view', 'treinamento.professor.acessar', 'treinamento.cursos.edit']);
+  return hasPermission(['treinamento.professor.acessar', 'treinamento.cursos.edit', 'treinamento.gestor.acessar']);
 });
 const canSeeTreinamentoAluno = computed(() => {
   return hasPermission(['treinamento.cursos.view']);

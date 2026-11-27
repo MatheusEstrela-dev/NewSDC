@@ -179,3 +179,7 @@ Schedule::command('acessos:diretorio:reconciliar')
 
 // Treinamento EAD: uploads vencidos, originais ja processados e versoes HLS antigas.
 Schedule::job(new LimparVideosOrfaosJob)->dailyAt('03:30')->onOneServer();
+
+// Treinamento: curso com a data de fim vencida fica encerrado para o aluno. O acesso ja olha a
+// data na hora; aqui grava encerrado_em e reabre quem teve o prazo estendido.
+Schedule::command('treinamento:encerrar-vencidos')->dailyAt('00:05')->onOneServer()->withoutOverlapping(30);

@@ -151,7 +151,7 @@ const selo = computed(() => situacao.value);
           </div>
           <div v-else-if="curso.aprovada" class="flex flex-wrap items-center gap-2">
             <Button v-if="curso.sala_url" size="sm" :variant="novaVersao ? 'outline' : 'primary'" :href="curso.sala_url">{{ concluido ? 'Revisar' : avaliacaoPendente ? 'Avaliar curso' : 'Continuar' }}</Button>
-            <span v-else class="text-xs text-slate-500 dark:text-slate-400">{{ curso.situacao === 'DESATIVADO' ? 'Curso encerrado' : 'Curso pausado pelo professor' }}</span>
+            <span v-else class="text-xs text-slate-500 dark:text-slate-400">{{ curso.encerrado || curso.situacao === 'DESATIVADO' ? 'Curso encerrado' : 'Curso pausado pelo professor' }}</span>
             <Button v-if="novaVersao" size="sm" :loading="atualizando" @click="emit('atualizar', curso)">Atualizar</Button>
           </div>
           <span v-else class="text-xs text-slate-500 dark:text-slate-400">Aguardando aprovação</span>

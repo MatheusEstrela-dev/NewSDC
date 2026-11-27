@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento;
 
 use App\Modules\Treinamento\Console\CopiarParaBancoCommand;
+use App\Modules\Treinamento\Console\EncerrarCursosVencidosCommand;
 use App\Modules\Treinamento\Console\GerarCodigosCertificadosCommand;
 use App\Modules\Treinamento\Console\ImportarBibliotecaCommand;
 use App\Modules\Treinamento\Console\PreencherMunicipioInscritoCommand;
@@ -67,6 +68,7 @@ class TreinamentoServiceProvider extends ServiceProvider
                 VincularCatalogoCommand::class,
                 PreencherMunicipioInscritoCommand::class,
                 ImportarBibliotecaCommand::class,
+                EncerrarCursosVencidosCommand::class,
             ]);
         }
     }
