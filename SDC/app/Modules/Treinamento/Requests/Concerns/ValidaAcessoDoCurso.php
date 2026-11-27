@@ -19,7 +19,7 @@ use Illuminate\Validation\Rules\Enum;
 trait ValidaAcessoDoCurso
 {
     /** Chaves de acesso: nao vao para Treinamento::create/update. */
-    private const CHAVES_DE_ACESSO = ['modo_acesso', 'redecs', 'cpfs_lista_vip'];
+    private const CHAVES_DE_ACESSO = ['modo_acesso', 'redecs', 'compdecs', 'cpfs_lista_vip'];
 
     /** @return array<string, mixed> */
     protected function regrasDeAcesso(): array
@@ -32,6 +32,14 @@ trait ValidaAcessoDoCurso
                 ? ['required', 'array', 'min:1']
                 : ['nullable', 'array'],
             'redecs.*' => ['exclude_unless:modo_acesso,'.ModoAcesso::REDECS->value, 'integer', Rule::in(RedecService::ids())],
+            'compdecs' => $modo === ModoAcesso::COMPDECS
+                ? ['required', 'array', 'min:1']
+                : ['nullable', 'array'],
+            'compdecs.*' => [
+                'exclude_unless:modo_acesso,'.ModoAcesso::COMPDECS->value,
+                'integer',
+                Rule::exists('municipios', 'id')->where('uf', 'MG'),
+            ],
             'cpfs_lista_vip' => array_filter([
                 'nullable',
                 'string',
@@ -48,6 +56,10 @@ trait ValidaAcessoDoCurso
             'redecs.required' => 'Escolha ao menos uma REDEC.',
             'redecs.min' => 'Escolha ao menos uma REDEC.',
             'redecs.*.in' => 'REDEC inválida.',
+            'compdecs.required' => 'Escolha ao menos uma COMPDEC.',
+            'compdecs.min' => 'Escolha ao menos uma COMPDEC.',
+            'compdecs.*.exists' => 'COMPDEC inválida.',
+            'compdecs.*.integer' => 'COMPDEC inválida.',
         ];
     }
 
@@ -69,7 +81,7 @@ trait ValidaAcessoDoCurso
         return array_diff_key($this->validated(), array_flip(self::CHAVES_DE_ACESSO));
     }
 
-    /** @return array{modo: ModoAcesso, redecs: list<int>, cpfs: ?string}|null null quando modo_acesso nao veio */
+    /** @return array{modo: ModoAcesso, redecs: list<int>, compdecs: list<int>, cpfs: ?string}|null null quando modo_acesso nao veio */
     public function acessoDoCurso(): ?array
     {
         $dados = $this->validated();
@@ -82,6 +94,7 @@ trait ValidaAcessoDoCurso
         return [
             'modo' => $modo,
             'redecs' => array_values(array_unique(array_map('intval', $dados['redecs'] ?? []))),
+            'compdecs' => array_values(array_unique(array_map('intval', $dados['compdecs'] ?? []))),
             'cpfs' => $dados['cpfs_lista_vip'] ?? null,
         ];
     }

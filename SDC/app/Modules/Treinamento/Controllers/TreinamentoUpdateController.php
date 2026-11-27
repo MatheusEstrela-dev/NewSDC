@@ -30,7 +30,7 @@ class TreinamentoUpdateController extends Controller
 
                 $curso = $acesso === null ? null : Treinamento::query()->find($id);
                 if ($curso !== null) {
-                    $resultado = $this->acesso->definir($curso, $acesso['modo'], $acesso['redecs'], $acesso['cpfs'], $request->user());
+                    $resultado = $this->acesso->definir($curso, $acesso['modo'], $acesso['redecs'], $acesso['cpfs'], $request->user(), $acesso['compdecs']);
                     $aviso = $this->acesso->avisoDaLista($acesso['modo'], $acesso['cpfs'], $resultado);
                 }
             });

@@ -73,6 +73,7 @@ const form = useForm({
   presenca_autoconfirmavel: props.treinamento.presenca_autoconfirmavel ?? false,
   modo_acesso: props.treinamento.modo_acesso ?? 'ABERTO',
   redecs: [...(props.treinamento.redec_ids ?? [])],
+  compdecs: [...(props.treinamento.compdec_ids ?? [])],
   cpfs_lista_vip: '',
   com_tutoria: props.treinamento.com_tutoria ?? false,
 });
@@ -178,13 +179,14 @@ function cancelar() {
         </div>
 
         <AcessoAoCursoField
-          :model-value="{ modo_acesso: form.modo_acesso, redecs: form.redecs, cpfs_lista_vip: form.cpfs_lista_vip }"
+          :model-value="{ modo_acesso: form.modo_acesso, redecs: form.redecs, compdecs: form.compdecs, cpfs_lista_vip: form.cpfs_lista_vip }"
           :modo-options="modoOptions"
           :redec-options="redecOptions"
+          :municipios="municipios"
           :errors="form.errors"
           :lista-vip-url="route('treinamentos.gestor.lista-vip', treinamento.id)"
           :lista-vip-total="lista_vip_total"
-          @update:model-value="(v) => { form.modo_acesso = v.modo_acesso; form.redecs = v.redecs; form.cpfs_lista_vip = v.cpfs_lista_vip; }"
+          @update:model-value="(v) => { form.modo_acesso = v.modo_acesso; form.redecs = v.redecs; form.compdecs = v.compdecs; form.cpfs_lista_vip = v.cpfs_lista_vip; }"
         />
 
         <ComTutoriaField

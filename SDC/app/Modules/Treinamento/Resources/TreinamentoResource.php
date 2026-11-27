@@ -30,6 +30,7 @@ class TreinamentoResource extends JsonResource
             'modo_acesso_label' => $this->modo_acesso->getLabel(),
             // So no item unico: na lista seria uma consulta por linha.
             'redec_ids' => $this->redecsDeAcesso->pluck('redec_id')->sort()->values()->all(),
+            'compdec_ids' => $this->compdecsDeAcesso->pluck('municipio_id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
             'status' => $this->status->value,
             'status_label' => $this->status->getLabel(),
             'status_color' => $this->status->getBadgeColor(),

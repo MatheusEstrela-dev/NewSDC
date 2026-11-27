@@ -179,6 +179,12 @@ class Treinamento extends Model implements Rastreavel
         return $this->hasMany(ListaVip::class);
     }
 
+    /** COMPDECs (municipios) liberadas no modo COMPDECS. */
+    public function compdecsDeAcesso(): HasMany
+    {
+        return $this->hasMany(TreinamentoCompdec::class);
+    }
+
     /** REDECs liberadas no modo REDECS. */
     public function redecsDeAcesso(): HasMany
     {

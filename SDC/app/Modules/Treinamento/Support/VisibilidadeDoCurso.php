@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\ListaVip;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\TreinamentoCompdec;
 use App\Modules\Treinamento\Models\TreinamentoProfessor;
 use App\Modules\Treinamento\Models\TreinamentoRedec;
 use App\Modules\Treinamento\Services\ProfessorService;
@@ -29,6 +30,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  *  (c) modo ABERTO e publico do ponto (ou sem filtro de publico);
  *  (a) modo restrito e a pessoa gerencia tudo ou e professor designado;
  *  (r) modo REDECS, publico da pessoa e (CEDEC central ou REDEC do curso);
+ *  (m) modo COMPDECS, publico da pessoa e (CEDEC central ou municipio da COMPDEC da pessoa entre os do curso);
  *  (d) modo LISTA_VIP e CPF da pessoa na lista do curso.
  * A gestao so levanta restricoes; nunca muda o filtro de publico do curso ABERTO.
  * Ver nao e se inscrever: no LISTA_VIP so a lista se inscreve, nem a gestao escapa.
@@ -55,11 +57,12 @@ final class VisibilidadeDoCurso
             && $deDaPessoa === PublicoAlvo::SERVIDORES
             && RedecDaPessoa::ehCedecCentral($pessoa);
         $redecId = $pessoa !== null && ! $central ? RedecDaPessoa::redecId($pessoa) : null;
+        $municipioId = $pessoa !== null && ! $central ? CompdecDaPessoa::municipioId($pessoa) : null;
         $cpf = $pessoa !== null ? PessoaPorCpf::cpfDe($pessoa) : '';
         $publicoCompativel = $deDaPessoa !== null && ($publico === null || $publico === $deDaPessoa);
 
         return $query->where(function (Builder $regra) use (
-            $tabela, $modo, $publicoCurso, $publico, $pessoa, $gerencia, $deDaPessoa, $central, $redecId, $cpf, $publicoCompativel
+            $tabela, $modo, $publicoCurso, $publico, $pessoa, $gerencia, $deDaPessoa, $central, $redecId, $municipioId, $cpf, $publicoCompativel
         ) {
             // (c) curso aberto, no publico do ponto
             $regra->where(function (Builder $aberto) use ($modo, $publicoCurso, $publico) {
@@ -116,6 +119,23 @@ final class VisibilidadeDoCurso
                             $sub->selectRaw('1')->from($liberadas)
                                 ->whereColumn("{$liberadas}.treinamento_id", "{$tabela}.id")
                                 ->where("{$liberadas}.redec_id", $redecId);
+                        });
+                    }
+                });
+            }
+
+            // (m) COMPDECS: publico da pessoa e (central ou municipio da COMPDEC do curso)
+            if ($publicoCompativel && ($central || $municipioId !== null)) {
+                $regra->orWhere(function (Builder $compdecs) use ($tabela, $modo, $publicoCurso, $deDaPessoa, $central, $municipioId) {
+                    $compdecs->where($modo, ModoAcesso::COMPDECS->value)
+                        ->where($publicoCurso, $deDaPessoa->value);
+
+                    if (! $central) {
+                        $compdecs->whereExists(function (QueryBuilder $sub) use ($tabela, $municipioId) {
+                            $liberadas = (new TreinamentoCompdec)->getTable();
+                            $sub->selectRaw('1')->from($liberadas)
+                                ->whereColumn("{$liberadas}.treinamento_id", "{$tabela}.id")
+                                ->where("{$liberadas}.municipio_id", $municipioId);
                         });
                     }
                 });
