@@ -15,6 +15,8 @@ use Spatie\Permission\PermissionRegistrar;
 
 class RoleManagementController extends Controller
 {
+    use Concerns\ResolveNivelDeCargo;
+
     public function __construct()
     {
         $this->middleware('can:roles.view')->only(['index', 'show']);
@@ -92,6 +94,10 @@ class RoleManagementController extends Controller
             'permissions.*' => 'exists:permissions,id',
         ]);
 
+        $validated['hierarchy_level'] = $this->nivelPermitidoParaCargo(
+            $request->user(), $validated['slug'], (int) $validated['hierarchy_level']
+        );
+
         $role = Role::create($validated);
 
         if (isset($validated['permissions'])) {
@@ -132,6 +138,10 @@ class RoleManagementController extends Controller
             'description' => 'nullable|string',
             'hierarchy_level' => 'required|integer|min:0',
         ]);
+
+        $validated['hierarchy_level'] = $this->nivelPermitidoParaCargo(
+            $request->user(), $role->slug, (int) $validated['hierarchy_level']
+        );
 
         $role->update($validated);
 
