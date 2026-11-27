@@ -16,9 +16,11 @@ import PendenciasPublicacao from '@/Components/Molecules/Treinamento/PendenciasP
 import MenuCurso from '@/Components/Organisms/Treinamento/Professor/MenuCurso.vue';
 import UploaderVideo from '@/Components/Organisms/Treinamento/Conteudo/UploaderVideo.vue';
 import SeletorVideo from '@/Components/Organisms/Treinamento/Conteudo/SeletorVideo.vue';
+import ItemConteudoModal from '@/Components/Organisms/Treinamento/Conteudo/ItemConteudoModal.vue';
+import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
+import { CalendarDaysIcon, FolderIcon } from '@heroicons/vue/24/outline';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { useToast } from '@/Composables/useToast';
-import { usePdf } from '@/Composables/treinamento/usePdf';
 import { formatarDuracao } from '@/Composables/treinamento/formatarDuracao';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import { useConfirmacao } from '@/Composables/core/useConfirmacao';
@@ -29,12 +31,14 @@ defineOptions({ layout: AuthenticatedLayout });
 const props = defineProps({
   curso: { type: Object, required: true },
   pastas: { type: Array, default: () => [] },
+  // Turmas ativas da versao e a padrao: a data lancada no item vai para o cronograma de uma delas.
+  turmas: { type: Array, default: () => [] },
+  turma_padrao_id: { type: Number, default: null },
   pendentes: { type: Number, default: 0 },
   lista_vip: { type: Object, default: null },
 });
 
 const { show: toast } = useToast();
-const { contarPaginas } = usePdf();
 
 // Copia local (JSON: as props chegam como proxy reativo, que o structuredClone nao aceita): o vuedraggable reordena esta lista; o servidor e a fonte de verdade.
 const copiar = (valor) => JSON.parse(JSON.stringify(valor));
@@ -108,38 +112,20 @@ function reordenarPastas() {
 
 // ---- Itens --------------------------------------------------------------
 
+// O formulario (tipo, arquivo, regras e a data no cronograma) mora no ItemConteudoModal.
 const itemAberto = ref(false);
 const pastaDoItem = ref(null);
 const itemEmEdicao = ref(null);
-const lendoPdf = ref(false);
-const ITEM_VAZIO = {
-  tipo: 'PDF',
-  titulo: '',
-  descricao: '',
-  obrigatorio: true,
-  total_paginas: '',
-  exige_tempo_leitura: true,
-  arquivo: null,
-  nota_minima: 70,
-  max_tentativas: 3,
-};
-const formItem = useForm({ ...ITEM_VAZIO });
-// Troca a chave para recriar o input file e descartar o arquivo escolhido antes.
-const chaveArquivo = ref(0);
 
-const tipoDoItem = computed(() => itemEmEdicao.value?.tipo ?? formItem.tipo);
-const ehPdf = computed(() => tipoDoItem.value === 'PDF');
-const ehVideo = computed(() => tipoDoItem.value === 'VIDEO');
-const ehProva = computed(() => tipoDoItem.value === 'PROVA');
-
-// Prova e sempre obrigatoria e envia nota minima e tentativas (na edicao vem
-// pre-preenchidas com os valores do item). Nos demais tipos nao seguem.
-formItem.transform((dados) => {
-  const { nota_minima: notaMinima, max_tentativas: maxTentativas, ...resto } = dados;
-  if (!ehProva.value) return resto;
-  const base = { ...resto, obrigatorio: true };
-  return { ...base, nota_minima: notaMinima, max_tentativas: maxTentativas };
-});
+// Data do item na turma padrao (ou a primeira que tiver), para a linha da lista.
+function dataNaAgenda(item) {
+  const agenda = item.agenda ?? [];
+  const entrada = agenda.find((a) => a.turma_id === props.turma_padrao_id) ?? agenda[0];
+  if (!entrada) return '';
+  const [dia, hora] = entrada.inicio.split('T');
+  const rotulo = `${dia.split('-').reverse().join('/')} ${hora}`;
+  return agenda.length > 1 ? `${rotulo} (+${agenda.length - 1} turma${agenda.length > 2 ? 's' : ''})` : rotulo;
+}
 
 // O arquivo e servido fora do Inertia: abre em aba propria, com o mesmo botao
 // contornado do Editar (o Button com href vira link Inertia, que nao abre aba).
@@ -150,53 +136,7 @@ function abrirArquivo(item) {
 function abrirItem(pasta, item = null) {
   pastaDoItem.value = pasta;
   itemEmEdicao.value = item;
-  formItem.defaults({ ...ITEM_VAZIO }).reset();
-  formItem.clearErrors();
-  chaveArquivo.value++;
-  if (item) {
-    formItem.tipo = item.tipo;
-    formItem.titulo = item.titulo;
-    formItem.descricao = item.descricao ?? '';
-    formItem.obrigatorio = item.obrigatorio;
-    formItem.total_paginas = item.total_paginas ?? '';
-    formItem.exige_tempo_leitura = item.exige_tempo_leitura ?? true;
-    if (item.tipo === 'PROVA') {
-      formItem.nota_minima = item.nota_minima ?? ITEM_VAZIO.nota_minima;
-      formItem.max_tentativas = item.max_tentativas ?? ITEM_VAZIO.max_tentativas;
-    }
-  }
   itemAberto.value = true;
-}
-
-async function escolherArquivo(evento) {
-  const arquivo = evento.target.files?.[0] ?? null;
-  formItem.arquivo = arquivo;
-
-  if (arquivo && ehPdf.value) {
-    lendoPdf.value = true;
-    try {
-      formItem.total_paginas = await contarPaginas(arquivo);
-    } catch {
-      formItem.total_paginas = '';
-      formItem.setError('arquivo', 'Nao foi possivel ler o PDF.');
-    } finally {
-      lendoPdf.value = false;
-    }
-  }
-}
-
-function salvarItem() {
-  const opcoes = {
-    preserveScroll: true,
-    forceFormData: true,
-    onSuccess: () => { itemAberto.value = false; },
-  };
-
-  if (itemEmEdicao.value) {
-    formItem.post(route('treinamentos.professor.itens.update', [props.curso.id, itemEmEdicao.value.id]), opcoes);
-  } else {
-    formItem.post(route('treinamentos.professor.itens.store', [props.curso.id, pastaDoItem.value.id]), opcoes);
-  }
 }
 
 function excluirItem(item) {
@@ -390,6 +330,14 @@ function enviarPublicacao(dados) {
                           <template v-if="item.tipo === 'PDF'"> - {{ item.total_paginas }} pagina(s){{ item.exige_tempo_leitura === false ? ' - sem tempo mínimo de leitura' : ` - leitura mínima de ${TEMPO_POR_PAGINA_PDF_ROTULO}` }}</template>
                           - {{ item.obrigatorio ? 'Obrigatorio' : 'Opcional' }}
                         </Text>
+                        <span
+                          v-if="dataNaAgenda(item)"
+                          class="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300"
+                          title="Data no cronograma da Gestão"
+                        >
+                          <CalendarDaysIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span class="truncate">{{ dataNaAgenda(item) }}</span>
+                        </span>
                       </div>
                       <Button v-if="item.tem_arquivo" size="sm" variant="outline" @click="abrirArquivo(item)">Abrir</Button>
                       <Button
@@ -442,108 +390,55 @@ function enviarPublicacao(dados) {
 
     <!-- Modal de pasta -->
     <Modal :show="pastaAberta" max-width="lg" @close="pastaAberta = false">
-      <form class="space-y-4 p-6" @submit.prevent="salvarPasta">
-        <Heading :level="3" class="text-lg font-semibold">{{ pastaEmEdicao ? 'Editar pasta' : 'Nova pasta' }}</Heading>
-
-        <div>
-          <label class="mb-1 block text-sm font-medium">Titulo</label>
-          <TextInput v-model="formPasta.titulo" class="w-full" />
-          <p v-if="formPasta.errors.titulo" class="mt-1 text-sm text-red-600">{{ formPasta.errors.titulo }}</p>
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium">Descricao</label>
-          <textarea v-model="formPasta.descricao" rows="3" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" />
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium">Carga horaria (horas)</label>
-          <TextInput v-model="formPasta.carga_horaria" type="number" class="w-full" />
-          <p v-if="formPasta.errors.carga_horaria" class="mt-1 text-sm text-red-600">{{ formPasta.errors.carga_horaria }}</p>
+      <form class="flex flex-col" @submit.prevent="salvarPasta">
+        <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
+          <ModalHeader
+            :title="pastaEmEdicao ? 'Editar pasta' : 'Nova pasta'"
+            subtitle="As pastas agrupam os itens; o aluno as vê na ordem da lista."
+            :icon="FolderIcon"
+            @close="pastaAberta = false"
+          />
         </div>
 
-        <div class="flex justify-end gap-2">
+        <div class="space-y-4 px-5 py-5 sm:px-6">
+          <div>
+            <label for="pasta-titulo" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Título <span class="text-red-500">*</span></label>
+            <TextInput id="pasta-titulo" v-model="formPasta.titulo" class="w-full" />
+            <p v-if="formPasta.errors.titulo" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ formPasta.errors.titulo }}</p>
+          </div>
+          <div>
+            <label for="pasta-descricao" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Descrição</label>
+            <textarea
+              id="pasta-descricao"
+              v-model="formPasta.descricao"
+              rows="3"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+          <div>
+            <label for="pasta-carga" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Carga horária (horas)</label>
+            <TextInput id="pasta-carga" v-model="formPasta.carga_horaria" type="number" min="0" class="w-full" />
+            <p v-if="formPasta.errors.carga_horaria" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ formPasta.errors.carga_horaria }}</p>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-700 sm:px-6">
           <Button type="button" variant="outline" @click="pastaAberta = false">Cancelar</Button>
           <Button type="submit" :loading="formPasta.processing">Salvar</Button>
         </div>
       </form>
     </Modal>
 
-    <!-- Modal de item -->
-    <Modal :show="itemAberto" max-width="lg" @close="itemAberto = false">
-      <form class="space-y-4 p-6" @submit.prevent="salvarItem">
-        <Heading :level="3" class="text-lg font-semibold">{{ itemEmEdicao ? 'Editar item' : 'Adicionar item' }}</Heading>
-        <p v-if="formItem.errors.item" class="text-sm text-red-600">{{ formItem.errors.item }}</p>
-
-        <div v-if="!itemEmEdicao">
-          <label class="mb-1 block text-sm font-medium">Tipo</label>
-          <select v-model="formItem.tipo" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800">
-            <option value="PDF">Material em PDF</option>
-            <option value="PROJETO">Projeto</option>
-            <option value="VIDEO">Vídeo</option>
-            <option value="PROVA">Prova</option>
-          </select>
-          <p v-if="formItem.errors.tipo" class="mt-1 text-sm text-red-600">{{ formItem.errors.tipo }}</p>
-        </div>
-
-        <div>
-          <label class="mb-1 block text-sm font-medium">Titulo</label>
-          <TextInput v-model="formItem.titulo" class="w-full" />
-          <p v-if="formItem.errors.titulo" class="mt-1 text-sm text-red-600">{{ formItem.errors.titulo }}</p>
-        </div>
-        <div>
-          <label class="mb-1 block text-sm font-medium">Descricao</label>
-          <textarea v-model="formItem.descricao" rows="3" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800" />
-        </div>
-
-        <div v-if="!ehVideo && !ehProva">
-          <label class="mb-1 block text-sm font-medium">
-            {{ ehPdf ? 'Arquivo PDF' : 'Arquivo de apoio (opcional)' }}
-          </label>
-          <input :key="chaveArquivo" type="file" :accept="ehPdf ? 'application/pdf' : undefined" class="w-full text-sm" @change="escolherArquivo">
-          <Text v-if="lendoPdf" size="xs" color="muted">Lendo o PDF...</Text>
-          <Text v-else-if="ehPdf && formItem.total_paginas" size="xs" color="muted">{{ formItem.total_paginas }} pagina(s)</Text>
-          <Text v-if="itemEmEdicao?.arquivo_nome && !formItem.arquivo" size="xs" color="muted">Atual: {{ itemEmEdicao.arquivo_nome }}</Text>
-          <p v-if="formItem.errors.arquivo" class="mt-1 text-sm text-red-600">{{ formItem.errors.arquivo }}</p>
-          <p v-if="formItem.errors.total_paginas" class="mt-1 text-sm text-red-600">{{ formItem.errors.total_paginas }}</p>
-        </div>
-
-        <div v-if="ehPdf">
-          <label class="flex items-center gap-2 text-sm">
-            <input v-model="formItem.exige_tempo_leitura" type="checkbox">
-            Exigir tempo mínimo de leitura ({{ TEMPO_POR_PAGINA_PDF_ROTULO }})
-          </label>
-          <Text size="xs" color="muted" class="mt-1">Vale só para este PDF. Use em slides de aula; desmarque em PDFs complementares.</Text>
-          <p v-if="formItem.errors.exige_tempo_leitura" class="mt-1 text-sm text-red-600">{{ formItem.errors.exige_tempo_leitura }}</p>
-        </div>
-
-        <Text v-if="ehVideo && !itemEmEdicao" size="xs" color="muted">O vídeo é escolhido na biblioteca depois que o item for criado.</Text>
-
-        <div v-if="ehProva && !itemEmEdicao" class="grid grid-cols-2 gap-4">
-          <div>
-            <label for="item-nota-minima" class="mb-1 block text-sm font-medium">Nota minima (0 a 100)</label>
-            <TextInput id="item-nota-minima" v-model="formItem.nota_minima" type="number" min="0" max="100" class="w-full" />
-            <p v-if="formItem.errors.nota_minima" class="mt-1 text-sm text-red-600">{{ formItem.errors.nota_minima }}</p>
-          </div>
-          <div>
-            <label for="item-max-tentativas" class="mb-1 block text-sm font-medium">Maximo de tentativas</label>
-            <TextInput id="item-max-tentativas" v-model="formItem.max_tentativas" type="number" min="1" max="20" class="w-full" />
-            <p v-if="formItem.errors.max_tentativas" class="mt-1 text-sm text-red-600">{{ formItem.errors.max_tentativas }}</p>
-          </div>
-        </div>
-        <Text v-if="ehProva" size="xs" color="muted">
-          A prova e sempre obrigatoria. As questoes e a configuracao ficam na aba Provas{{ itemEmEdicao ? '' : ', depois que o item for criado' }}.
-        </Text>
-
-        <label v-else class="flex items-center gap-2 text-sm">
-          <input v-model="formItem.obrigatorio" type="checkbox">
-          Obrigatorio para concluir a pasta
-        </label>
-
-        <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" @click="itemAberto = false">Cancelar</Button>
-          <Button type="submit" :loading="formItem.processing" :disabled="lendoPdf">Salvar</Button>
-        </div>
-      </form>
-    </Modal>
+    <!-- Modal de item (com a data no cronograma da Gestao) -->
+    <ItemConteudoModal
+      :show="itemAberto"
+      :curso-id="curso.id"
+      :pasta="pastaDoItem"
+      :item="itemEmEdicao"
+      :turmas="turmas"
+      :turma-padrao-id="turma_padrao_id"
+      @fechar="itemAberto = false"
+    />
 
     <SeletorVideo
       :show="seletorAberto"

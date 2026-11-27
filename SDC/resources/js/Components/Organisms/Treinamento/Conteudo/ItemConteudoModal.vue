@@ -1,0 +1,356 @@
+<script setup>
+/**
+ * Adicionar/editar item de uma pasta do Conteudo. Alem do item (tipo, titulo, arquivo, regras),
+ * lanca a data dele no cronograma da Gestao: a entrada fica ligada ao item, uma por turma
+ * (AgendaDoItemService). Na prova essa data e a data de prova: so abre para a turma a partir dela.
+ */
+import { computed, ref, watch } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import {
+  AcademicCapIcon, CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon,
+  FlagIcon, PlayCircleIcon,
+} from '@heroicons/vue/24/outline';
+import Modal from '@/Components/Modal.vue';
+import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
+import Button from '@/Components/Atoms/Button/Button.vue';
+import TextInput from '@/Components/Atoms/Input/TextInput.vue';
+import SelectInput from '@/Components/Atoms/Input/SelectInput.vue';
+import DatePicker from '@/Components/Form/DatePicker.vue';
+import ToggleField from '@/Components/Molecules/Form/ToggleField.vue';
+import ArquivoArrastaSolta from '@/Components/Molecules/Upload/ArquivoArrastaSolta.vue';
+import { usePdf } from '@/Composables/treinamento/usePdf';
+import { TEMPO_POR_PAGINA_PDF_ROTULO } from '@/Support/leituraDePdf';
+
+const props = defineProps({
+  show: { type: Boolean, default: false },
+  cursoId: { type: [Number, String], required: true },
+  // Pasta do item (a que recebe o novo, ou a do item em edicao).
+  pasta: { type: Object, default: null },
+  // null = item novo.
+  item: { type: Object, default: null },
+  turmas: { type: Array, default: () => [] },
+  turmaPadraoId: { type: Number, default: null },
+});
+
+const emit = defineEmits(['fechar']);
+
+const { contarPaginas } = usePdf();
+
+const TIPOS = [
+  { valor: 'PDF', rotulo: 'Material em PDF', dica: 'Apostila ou slides', icone: DocumentTextIcon },
+  { valor: 'PROJETO', rotulo: 'Projeto', dica: 'Entrega do aluno', icone: ClipboardDocumentListIcon },
+  { valor: 'VIDEO', rotulo: 'Vídeo', dica: 'Da biblioteca de vídeos', icone: PlayCircleIcon },
+  { valor: 'PROVA', rotulo: 'Prova', dica: 'Questões na aba Provas', icone: AcademicCapIcon },
+];
+
+// Mesmo teto do SalvarItemRequest (50 MB).
+const TAMANHO_MAXIMO_MB = 50;
+
+const ITEM_VAZIO = {
+  tipo: 'PDF',
+  titulo: '',
+  descricao: '',
+  obrigatorio: true,
+  total_paginas: '',
+  exige_tempo_leitura: true,
+  arquivo: null,
+  nota_minima: 70,
+  max_tentativas: 3,
+  agenda_inicio: '',
+  agenda_fim: '',
+  agenda_turma_id: null,
+};
+
+const form = useForm({ ...ITEM_VAZIO });
+const lendoPdf = ref(false);
+
+const editando = computed(() => props.item !== null);
+const tipo = computed(() => props.item?.tipo ?? form.tipo);
+const ehPdf = computed(() => tipo.value === 'PDF');
+const ehVideo = computed(() => tipo.value === 'VIDEO');
+const ehProva = computed(() => tipo.value === 'PROVA');
+const iconeDoTipo = computed(() => TIPOS.find((opcao) => opcao.valor === tipo.value)?.icone ?? DocumentTextIcon);
+
+const variasTurmas = computed(() => props.turmas.length > 1);
+const opcoesDeTurma = computed(() => props.turmas.map((turma) => ({ value: turma.id, label: turma.nome })));
+
+const dicaDaAgenda = computed(() => ({
+  PROVA: 'É a data da prova: ela só abre para os alunos da turma a partir daqui.',
+  PROJETO: 'Entra no cronograma da Gestão como entrega.',
+}[tipo.value] ?? 'Entra no cronograma da Gestão como aula.'));
+
+const detalheDoArquivo = computed(() => {
+  if (lendoPdf.value) return 'lendo o PDF...';
+  return ehPdf.value && form.total_paginas ? `${form.total_paginas} página(s)` : '';
+});
+
+// Data que o item ja tem na turma (pode ter em mais de uma).
+function preencherAgenda(turmaId) {
+  const atual = props.item?.agenda?.find((agenda) => agenda.turma_id === Number(turmaId)) ?? null;
+  form.agenda_inicio = atual?.inicio ?? '';
+  form.agenda_fim = atual?.fim ?? '';
+}
+
+function limparAgenda() {
+  form.agenda_inicio = '';
+  form.agenda_fim = '';
+  form.clearErrors('agenda_inicio', 'agenda_fim');
+}
+
+watch(() => props.show, (aberto) => {
+  if (!aberto) return;
+
+  // Apos um envio com sucesso o Inertia assume os valores enviados como defaults:
+  // fixa os vazios antes de resetar.
+  form.defaults({ ...ITEM_VAZIO }).reset();
+  form.clearErrors();
+  form.agenda_turma_id = props.turmaPadraoId;
+
+  if (props.item) {
+    form.tipo = props.item.tipo;
+    form.titulo = props.item.titulo;
+    form.descricao = props.item.descricao ?? '';
+    form.obrigatorio = props.item.obrigatorio;
+    form.total_paginas = props.item.total_paginas ?? '';
+    form.exige_tempo_leitura = props.item.exige_tempo_leitura ?? true;
+    if (props.item.tipo === 'PROVA') {
+      form.nota_minima = props.item.nota_minima ?? ITEM_VAZIO.nota_minima;
+      form.max_tentativas = props.item.max_tentativas ?? ITEM_VAZIO.max_tentativas;
+    }
+    preencherAgenda(form.agenda_turma_id);
+  }
+});
+
+// Na edicao, trocar a turma mostra a data do item nela; na criacao a data digitada fica.
+watch(() => form.agenda_turma_id, (turmaId, anterior) => {
+  if (props.show && editando.value && anterior !== null && turmaId !== anterior) preencherAgenda(turmaId);
+});
+
+// Trocar o tipo (so na criacao) descarta o arquivo escolhido: cada tipo aceita arquivos diferentes.
+watch(() => form.tipo, () => {
+  if (editando.value) return;
+  form.arquivo = null;
+  form.total_paginas = '';
+  form.clearErrors('arquivo', 'total_paginas');
+});
+
+async function escolherArquivo(arquivo) {
+  form.arquivo = arquivo;
+  form.clearErrors('arquivo', 'total_paginas');
+  if (!ehPdf.value) return;
+
+  if (!arquivo) {
+    form.total_paginas = props.item?.total_paginas ?? '';
+    return;
+  }
+
+  lendoPdf.value = true;
+  try {
+    form.total_paginas = await contarPaginas(arquivo);
+  } catch {
+    form.total_paginas = '';
+    form.setError('arquivo', 'Não foi possível ler o PDF.');
+  } finally {
+    lendoPdf.value = false;
+  }
+}
+
+// Prova e sempre obrigatoria e envia nota minima e tentativas; nos demais tipos elas nao seguem.
+// A agenda vai sempre: data vazia na edicao tira o item do cronograma da turma escolhida.
+form.transform((dados) => {
+  const { nota_minima: notaMinima, max_tentativas: maxTentativas, ...resto } = dados;
+  const base = { ...resto, agenda_turma_id: resto.agenda_turma_id ?? '' };
+  if (!ehProva.value) return base;
+  return { ...base, obrigatorio: true, nota_minima: notaMinima, max_tentativas: maxTentativas };
+});
+
+function salvar() {
+  const rota = editando.value
+    ? route('treinamentos.professor.itens.update', [props.cursoId, props.item.id])
+    : route('treinamentos.professor.itens.store', [props.cursoId, props.pasta.id]);
+
+  form.post(rota, {
+    preserveScroll: true,
+    forceFormData: true,
+    onSuccess: () => emit('fechar'),
+  });
+}
+</script>
+
+<template>
+  <Modal :show="show" max-width="2xl" @close="emit('fechar')">
+    <form class="flex flex-col" @submit.prevent="salvar">
+      <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
+        <ModalHeader
+          :title="editando ? 'Editar item' : 'Adicionar item'"
+          :subtitle="pasta ? `Pasta: ${pasta.titulo}` : ''"
+          :icon="iconeDoTipo"
+          @close="emit('fechar')"
+        />
+      </div>
+
+      <div class="space-y-6 px-5 py-5 sm:px-6">
+        <p v-if="form.errors.item" class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+          {{ form.errors.item }}
+        </p>
+
+        <!-- Tipo: so na criacao (o tipo do item nao muda depois). -->
+        <section v-if="!editando">
+          <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Tipo</p>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Tipo do item">
+            <button
+              v-for="opcao in TIPOS"
+              :key="opcao.valor"
+              type="button"
+              role="radio"
+              :aria-checked="form.tipo === opcao.valor"
+              class="flex min-w-0 flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors"
+              :class="form.tipo === opcao.valor
+                ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500'
+                : 'border-slate-200 hover:border-blue-400 dark:border-slate-700 dark:hover:border-blue-500/60'"
+              @click="form.tipo = opcao.valor"
+            >
+              <component
+                :is="opcao.icone"
+                class="h-5 w-5"
+                :class="form.tipo === opcao.valor ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'"
+                aria-hidden="true"
+              />
+              <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ opcao.rotulo }}</span>
+              <span class="text-xs text-slate-500 dark:text-slate-400">{{ opcao.dica }}</span>
+            </button>
+          </div>
+          <p v-if="form.errors.tipo" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.tipo }}</p>
+        </section>
+
+        <section class="space-y-4">
+          <div>
+            <label for="item-titulo" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+              Título <span class="text-red-500">*</span>
+            </label>
+            <TextInput id="item-titulo" v-model="form.titulo" class="w-full" :maxlength="255" />
+            <p v-if="form.errors.titulo" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.titulo }}</p>
+          </div>
+          <div>
+            <label for="item-descricao" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Descrição</label>
+            <textarea
+              id="item-descricao"
+              v-model="form.descricao"
+              rows="3"
+              maxlength="2000"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+        </section>
+
+        <!-- Arquivo: PDF (obrigatorio) e projeto (apoio opcional). Video e prova nao levam. -->
+        <section v-if="!ehVideo && !ehProva">
+          <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+            {{ ehPdf ? 'Arquivo PDF' : 'Arquivo de apoio (opcional)' }}
+            <span v-if="ehPdf && !editando" class="text-red-500">*</span>
+          </p>
+          <ArquivoArrastaSolta
+            :arquivo="form.arquivo"
+            :extensoes="ehPdf ? ['pdf'] : []"
+            :tamanho-maximo-mb="TAMANHO_MAXIMO_MB"
+            :titulo="ehPdf ? 'Arraste o PDF para cá' : 'Arraste o arquivo para cá'"
+            :dica="ehPdf ? `PDF até ${TAMANHO_MAXIMO_MB} MB · as páginas são contadas sozinhas` : `Qualquer formato, até ${TAMANHO_MAXIMO_MB} MB`"
+            :arquivo-atual="item?.arquivo_nome ?? ''"
+            :detalhe="detalheDoArquivo"
+            :desabilitada="form.processing"
+            @update:arquivo="escolherArquivo"
+            @erro="(mensagem) => form.setError('arquivo', mensagem)"
+          />
+          <p v-if="form.errors.arquivo" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.arquivo }}</p>
+          <p v-if="form.errors.total_paginas" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.total_paginas }}</p>
+        </section>
+
+        <p v-if="ehVideo && !editando" class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
+          O vídeo é escolhido na biblioteca depois que o item for criado.
+        </p>
+
+        <section v-if="ehProva" class="space-y-3">
+          <div v-if="!editando" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label for="item-nota-minima" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Nota mínima (0 a 100)</label>
+              <TextInput id="item-nota-minima" v-model="form.nota_minima" type="number" min="0" max="100" class="w-full" />
+              <p v-if="form.errors.nota_minima" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.nota_minima }}</p>
+            </div>
+            <div>
+              <label for="item-max-tentativas" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Máximo de tentativas</label>
+              <TextInput id="item-max-tentativas" v-model="form.max_tentativas" type="number" min="1" max="20" class="w-full" />
+              <p v-if="form.errors.max_tentativas" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.max_tentativas }}</p>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            A prova é sempre obrigatória. As questões e a configuração ficam na aba Provas{{ editando ? '' : ', depois que o item for criado' }}.
+          </p>
+        </section>
+
+        <!-- Regras do item (a prova e sempre obrigatoria e nao tem tempo de leitura). -->
+        <section v-if="!ehProva" class="space-y-2">
+          <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Regras</p>
+          <ToggleField
+            v-if="ehPdf"
+            v-model="form.exige_tempo_leitura"
+            :icon="ClockIcon"
+            :label="`Exigir tempo mínimo de leitura (${TEMPO_POR_PAGINA_PDF_ROTULO})`"
+            description="Vale só para este PDF. Use em slides de aula; desligue em PDFs complementares."
+          />
+          <ToggleField
+            v-model="form.obrigatorio"
+            :icon="FlagIcon"
+            label="Obrigatório para concluir a pasta"
+            description="Desligado, o item fica como material opcional da pasta."
+          />
+          <p v-if="form.errors.exige_tempo_leitura" class="text-sm text-red-600 dark:text-red-400">{{ form.errors.exige_tempo_leitura }}</p>
+        </section>
+
+        <!-- Agenda: a data do item no cronograma da Gestao, lancada aqui mesmo. -->
+        <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+          <div class="mb-3 flex items-start gap-3">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400">
+              <CalendarDaysIcon class="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">Data no cronograma <span class="font-normal text-slate-500 dark:text-slate-400">(opcional)</span></p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">{{ dicaDaAgenda }}</p>
+            </div>
+            <button
+              v-if="form.agenda_inicio || form.agenda_fim"
+              type="button"
+              class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-red-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-red-400"
+              @click="limparAgenda"
+            >
+              Limpar data
+            </button>
+          </div>
+
+          <div v-if="variasTurmas" class="mb-3">
+            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Turma</label>
+            <SelectInput v-model="form.agenda_turma_id" :options="opcoesDeTurma" placeholder="" />
+            <p v-if="form.errors.agenda_turma_id" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.agenda_turma_id }}</p>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Início</label>
+              <DatePicker v-model="form.agenda_inicio" type="datetime" :error="Boolean(form.errors.agenda_inicio)" />
+              <p v-if="form.errors.agenda_inicio" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.agenda_inicio }}</p>
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Término <span class="font-normal text-slate-500 dark:text-slate-400">(opcional)</span></label>
+              <DatePicker v-model="form.agenda_fim" type="datetime" :error="Boolean(form.errors.agenda_fim)" />
+              <p v-if="form.errors.agenda_fim" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.agenda_fim }}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3 dark:border-slate-700 dark:bg-gray-800 sm:px-6">
+        <Button type="button" variant="outline" @click="emit('fechar')">Cancelar</Button>
+        <Button type="submit" :loading="form.processing" :disabled="lendoPdf">{{ editando ? 'Salvar' : 'Adicionar item' }}</Button>
+      </div>
+    </form>
+  </Modal>
+</template>

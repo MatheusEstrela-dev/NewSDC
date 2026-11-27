@@ -75,10 +75,11 @@ function salvar() {
     : route('treinamentos.gestor.cronograma.store', props.treinamentoId);
   const metodo = editando.value ? 'put' : 'post';
 
-  form.transform((dados) => ({
-    ...dados,
-    modulo_item_id: dados.tipo === 'PROVA' && dados.modulo_item_id !== '' ? dados.modulo_item_id : null,
-  }));
+  // Data de prova so no tipo Prova. Fora dele a chave nao vai: o servidor desliga a prova e mantem
+  // a data que o Conteudo lancou para outro item (aula, entrega) ligada a ele.
+  form.transform(({ modulo_item_id: itemId, ...dados }) => (
+    dados.tipo === 'PROVA' ? { ...dados, modulo_item_id: itemId !== '' ? itemId : null } : dados
+  ));
   form[metodo](rota, {
     preserveScroll: true,
     onSuccess: () => {

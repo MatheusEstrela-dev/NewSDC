@@ -49,6 +49,42 @@ class SalvarItemRequest extends FormRequest
             $regras['tipo'] = ['required', 'in:'.implode(',', array_column(TipoItem::cases(), 'value'))];
         }
 
+        // Agenda (opcional): a data do item no cronograma da Gestao, lancada no proprio modal.
+        $regras['agenda_inicio'] = ['sometimes', 'nullable', 'date', 'required_with:agenda_fim'];
+        $regras['agenda_fim'] = ['sometimes', 'nullable', 'date', 'after_or_equal:agenda_inicio'];
+        $regras['agenda_turma_id'] = ['sometimes', 'nullable', 'integer'];
+
         return $regras;
+    }
+
+    public function attributes(): array
+    {
+        return ['agenda_inicio' => 'início', 'agenda_fim' => 'término', 'agenda_turma_id' => 'turma'];
+    }
+
+    /** Campos do item, sem o arquivo e sem a agenda (que vai para o cronograma). */
+    public function dadosDoItem(): array
+    {
+        return $this->safe()->except(['arquivo', 'agenda_inicio', 'agenda_fim', 'agenda_turma_id']);
+    }
+
+    /**
+     * Agenda pedida no modal; null quando o pedido nao fala dela (a data atual fica como esta).
+     *
+     * @return array{inicio: ?string, fim: ?string, turma_id: ?int}|null
+     */
+    public function agenda(): ?array
+    {
+        if (! $this->has('agenda_inicio')) {
+            return null;
+        }
+
+        $turmaId = $this->validated('agenda_turma_id');
+
+        return [
+            'inicio' => $this->validated('agenda_inicio'),
+            'fim' => $this->validated('agenda_fim'),
+            'turma_id' => $turmaId !== null ? (int) $turmaId : null,
+        ];
     }
 }
