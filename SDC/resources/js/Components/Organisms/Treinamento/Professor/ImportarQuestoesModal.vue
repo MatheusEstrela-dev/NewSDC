@@ -37,8 +37,13 @@ const avisos = ref([]);
 const erros = ref([]);
 // chave do rascunho -> mensagens do servidor para aquela questao.
 const errosDaQuestao = ref({});
+// Cada leitura ganha um numero: a resposta de uma leitura antiga (modal fechado e reaberto no meio)
+// e descartada, senao preencheria a previa de um arquivo que nao esta mais na tela.
+let leitura = 0;
 
 function recomecar() {
+  leitura += 1;
+  lendo.value = false;
   arquivo.value = null;
   questoes.value = [];
   avisos.value = [];
@@ -65,10 +70,12 @@ const rotuloDoBotao = computed(() => {
 
 async function ler(escolhido) {
   recomecar();
+  const minha = leitura;
   arquivo.value = escolhido;
   lendo.value = true;
   try {
     const lido = await api.importar(props.provaId, escolhido);
+    if (minha !== leitura) return;
     avisos.value = lido.avisos ?? [];
     questoes.value = (lido.questoes ?? []).map((questao) => ({
       rascunho: rascunhoDe(questao),
@@ -76,9 +83,9 @@ async function ler(escolhido) {
       comentario: questao.comentario ?? '',
     }));
   } catch (e) {
-    erros.value = mensagensDeErro(e, 'Não foi possível ler o arquivo.');
+    if (minha === leitura) erros.value = mensagensDeErro(e, 'Não foi possível ler o arquivo.');
   } finally {
-    lendo.value = false;
+    if (minha === leitura) lendo.value = false;
   }
 }
 
