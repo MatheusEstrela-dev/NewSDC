@@ -48,10 +48,10 @@ use Illuminate\Support\Facades\Route;
 // Ja esta dentro do middleware auth do web.php, entao nao precisa redefinir
 Route::prefix('treinamentos')->name('treinamentos.')->group(function () {
 
-    // Portal do Usuario - Visualizar treinamentos
+    // Area do Gestor (lista unica): so quem gerencia. `cursos.view` e do aluno e nao abre esta tela.
     Route::get('/', TreinamentoIndexController::class)
         ->name('index')
-        ->middleware('permission:treinamento.cursos.view|treinamento.professor.acessar|treinamento.cursos.edit');
+        ->middleware('permission:treinamento.professor.acessar|treinamento.cursos.edit|treinamento.gestor.acessar');
     Route::get('/export', TreinamentoExportController::class)
         ->name('export')
         ->middleware('can:treinamento.cursos.export');

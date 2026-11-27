@@ -59,9 +59,9 @@ use Illuminate\Support\Facades\Route;
 | de routes/modules/treinamento.php, antes do wildcard /{id}.
 */
 
-// Link antigo da Area do Gestor: leva a tela de Capacitacoes para quem entra nela (as 3 permissoes).
+// Link antigo da Area do Gestor: leva a tela de Capacitacoes, so de quem gerencia (cursos.view e do aluno e nao entra).
 Route::get('professor', AreaDoGestorRedirectController::class)
-    ->middleware('permission:treinamento.cursos.view|treinamento.professor.acessar|treinamento.cursos.edit')
+    ->middleware('permission:treinamento.professor.acessar|treinamento.cursos.edit|treinamento.gestor.acessar')
     ->name('professor.index');
 
 // Entra quem tem o acesso de professor ou quem edita cursos (admin gerencia qualquer curso EAD).

@@ -22,7 +22,7 @@
  * degrau que o usuario nao pode abrir perde o link em vez de levar a um 403.
  */
 export const ACESSO_DA_ROTA = {
-    'treinamentos.index': ['treinamento.cursos.view', 'treinamento.professor.acessar', 'treinamento.cursos.edit'],
+    'treinamentos.index': ['treinamento.professor.acessar', 'treinamento.cursos.edit', 'treinamento.gestor.acessar'],
     'treinamentos.show': ['treinamento.cursos.view'],
     'treinamentos.aluno.index': ['treinamento.cursos.view'],
     'treinamentos.biblioteca.index': ['treinamento.biblioteca.view'],
