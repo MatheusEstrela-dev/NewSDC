@@ -84,13 +84,43 @@ class ProvaConteudoService
                 'ordem' => ((int) $ultima) + 1,
             ]);
 
+            // Questao nova so tem alternativa nova: um `id` vindo do corpo apontaria para alternativa
+            // de outra questao (ate de outro curso) e a sobrescreveria.
             foreach (array_values($dados['alternativas']) as $posicao => $alternativa) {
-                $this->gravarAlternativa($questao, $alternativa, $posicao + 1);
+                $this->gravarAlternativa($questao, array_diff_key($alternativa, ['id' => true]), $posicao + 1);
             }
 
             $prova->item?->marcarAlterado();
 
             return $questao;
+        });
+    }
+
+    /**
+     * Varias questoes de uma vez (importar de PDF/Word, depois da previa): tudo ou nada. Cada uma
+     * passa pela regra de criarQuestao; o erro sai no campo da questao (questoes.N.alternativas)
+     * e diz qual questao, na ordem da previa, barrou.
+     *
+     * @param  list<array{enunciado: string, alternativas: list<array{texto: string, correta?: bool}>}>  $questoes
+     */
+    public function criarQuestoes(Prova $prova, array $questoes): int
+    {
+        return ConexaoTreinamento::transacao(function () use ($prova, $questoes): int {
+            foreach (array_values($questoes) as $posicao => $dados) {
+                try {
+                    $this->criarQuestao($prova, $dados);
+                } catch (ValidationException $erro) {
+                    $rotulo = 'Questão '.($posicao + 1).': ';
+                    $erros = [];
+                    foreach ($erro->errors() as $campo => $mensagens) {
+                        $erros["questoes.{$posicao}.{$campo}"] = array_map(fn (string $mensagem) => $rotulo.$mensagem, $mensagens);
+                    }
+
+                    throw ValidationException::withMessages($erros);
+                }
+            }
+
+            return count($questoes);
         });
     }
 

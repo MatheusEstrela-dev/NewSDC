@@ -19,6 +19,13 @@ export function useProvaApi(treinamentoId) {
     carregar: (provaId) => window.axios.get(rota('provas.show', provaId)).then(dados),
     configurar: (provaId, corpo) => window.axios.put(rota('provas.update', provaId), corpo).then(dados),
     criarQuestao: (provaId, corpo) => window.axios.post(rota('provas.questoes.store', provaId), corpo).then(dados),
+    // Le o PDF ou o .docx e devolve as questoes montadas para a previa; nao grava nada.
+    importar: (provaId, arquivo) => {
+      const corpo = new FormData();
+      corpo.append('arquivo', arquivo);
+      return window.axios.post(rota('provas.importar', provaId), corpo).then(dados);
+    },
+    criarQuestoesEmLote: (provaId, questoes) => window.axios.post(rota('provas.questoes.lote', provaId), { questoes }).then(dados),
     atualizarQuestao: (provaId, questaoId, corpo) => window.axios.put(rota('provas.questoes.update', provaId, questaoId), corpo).then(dados),
     excluirQuestao: (provaId, questaoId) => window.axios.delete(rota('provas.questoes.destroy', provaId, questaoId)),
     ordenarQuestoes: (provaId, ids) => window.axios.post(rota('provas.questoes.ordem', provaId), { ids }),

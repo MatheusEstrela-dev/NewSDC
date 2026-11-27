@@ -26,7 +26,9 @@ use App\Modules\Treinamento\Controllers\Professor\PastaReordenarController;
 use App\Modules\Treinamento\Controllers\Professor\PastaStoreController;
 use App\Modules\Treinamento\Controllers\Professor\PastaUpdateController;
 use App\Modules\Treinamento\Controllers\Professor\PreviaController;
+use App\Modules\Treinamento\Controllers\Professor\Prova\ImportarQuestoesController;
 use App\Modules\Treinamento\Controllers\Professor\Prova\LiberacaoStoreController;
+use App\Modules\Treinamento\Controllers\Professor\Prova\QuestoesEmLoteController;
 use App\Modules\Treinamento\Controllers\Professor\Prova\ProvasController;
 use App\Modules\Treinamento\Controllers\Professor\Prova\ProvaShowController;
 use App\Modules\Treinamento\Controllers\Professor\Prova\ProvaUpdateController;
@@ -95,6 +97,9 @@ Route::prefix('professor')->name('professor.')->middleware('permission:treinamen
         Route::get('/{treinamento}/provas/{prova}', ProvaShowController::class)->whereNumber('prova')->name('provas.show');
         Route::put('/{treinamento}/provas/{prova}', ProvaUpdateController::class)->whereNumber('prova')->name('provas.update');
         Route::post('/{treinamento}/provas/{prova}/questoes', QuestaoStoreController::class)->whereNumber('prova')->name('provas.questoes.store');
+        // Importar de PDF ou Word: a leitura devolve a previa; o lote grava o que foi conferido.
+        Route::post('/{treinamento}/provas/{prova}/importar', ImportarQuestoesController::class)->whereNumber('prova')->name('provas.importar');
+        Route::post('/{treinamento}/provas/{prova}/questoes-em-lote', QuestoesEmLoteController::class)->whereNumber('prova')->name('provas.questoes.lote');
         Route::put('/{treinamento}/provas/{prova}/questoes/{questao}', QuestaoUpdateController::class)->whereNumber(['prova', 'questao'])->name('provas.questoes.update');
         Route::delete('/{treinamento}/provas/{prova}/questoes/{questao}', QuestaoDestroyController::class)->whereNumber(['prova', 'questao'])->name('provas.questoes.destroy');
         Route::post('/{treinamento}/provas/{prova}/questoes-ordem', QuestaoOrdemController::class)->whereNumber('prova')->name('provas.questoes.ordem');
