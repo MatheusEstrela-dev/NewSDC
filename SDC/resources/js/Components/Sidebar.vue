@@ -859,7 +859,7 @@
           is-submenu
           :collapsed="isCollapsed"
         >
-          Capacitações
+          Área do Gestor
         </NavItem>
         <NavItem
           v-if="canSeeTreinamentoAluno && _routes.hasTreinamentoAluno"
