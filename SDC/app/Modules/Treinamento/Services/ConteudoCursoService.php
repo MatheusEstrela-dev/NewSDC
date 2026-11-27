@@ -16,6 +16,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\Versoes\AvisoDeNovaVersao;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\Ordenacao;
+use App\Support\Html\TextoRico;
 use Illuminate\Http\UploadedFile;
 
 /**
@@ -101,7 +102,7 @@ class ConteudoCursoService
                 'modulo_id' => $modulo->id,
                 'tipo' => $tipo,
                 'titulo' => $dados['titulo'],
-                'descricao' => $dados['descricao'] ?? null,
+                'descricao' => TextoRico::limpar($dados['descricao'] ?? null) ?: null,
                 'obrigatorio' => $tipo === TipoItem::PROVA || (bool) ($dados['obrigatorio'] ?? true),
                 'total_paginas' => $tipo === TipoItem::PDF ? (int) $dados['total_paginas'] : null,
                 'exige_tempo_leitura' => $this->exigeTempoLeitura($tipo, $dados, true),
@@ -135,7 +136,7 @@ class ConteudoCursoService
 
         $item->update($novo + [
             'titulo' => $dados['titulo'],
-            'descricao' => $dados['descricao'] ?? null,
+            'descricao' => TextoRico::limpar($dados['descricao'] ?? null) ?: null,
             'obrigatorio' => $item->tipo === TipoItem::PROVA || (bool) ($dados['obrigatorio'] ?? $item->obrigatorio),
             'total_paginas' => $item->tipo === TipoItem::PDF ? (int) $dados['total_paginas'] : null,
             'exige_tempo_leitura' => $this->exigeTempoLeitura($item->tipo, $dados, $item->exige_tempo_leitura ?? true),

@@ -8,6 +8,7 @@ use App\Modules\Treinamento\Enums\StatusEntrega;
 use App\Modules\Treinamento\Enums\StatusProgresso;
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Support\CalendarioDaTurma;
+use App\Support\Html\TextoRico;
 use Carbon\CarbonImmutable;
 
 final readonly class EstadoItem
@@ -33,7 +34,8 @@ final readonly class EstadoItem
             'id' => $this->item->id,
             'tipo' => $this->item->tipo->value,
             'titulo' => $this->item->titulo,
-            'descricao' => $this->item->descricao,
+            // HTML limpo (a sala exibe com v-html); descricao antiga em texto vira paragrafos.
+            'descricao' => TextoRico::limpar($this->item->descricao),
             'obrigatorio' => $this->item->obrigatorio,
             'total_paginas' => $this->item->total_paginas,
             'exige_tempo_leitura' => $this->item->exige_tempo_leitura,

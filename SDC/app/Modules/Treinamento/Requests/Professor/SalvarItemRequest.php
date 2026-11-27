@@ -29,7 +29,8 @@ class SalvarItemRequest extends FormRequest
 
         $regras = [
             'titulo' => ['required', 'string', 'max:255'],
-            'descricao' => ['nullable', 'string', 'max:2000'],
+            // Texto rico da barra de formatacao (HTML limpo por TextoRico ao gravar): mais folga que texto puro.
+            'descricao' => ['nullable', 'string', 'max:20000'],
             'obrigatorio' => ['required', 'boolean'],
             'total_paginas' => $pdf
                 ? [$edicao ? 'sometimes' : 'required', 'integer', 'min:1']
