@@ -45,9 +45,14 @@ class UserManagementController extends Controller
         if ($request->filled('search')) {
             $search = (string) $request->search;
             $like = OperadorLike::insensivel();
-            $query->where(function ($q) use ($search, $like) {
+            $cpf = $this->termoDeCpf($search);
+            $query->where(function ($q) use ($search, $like, $cpf) {
                 $q->where('name', $like, "%{$search}%")
                     ->orWhere('email', $like, "%{$search}%");
+                // CPF e guardado so com digitos; busca parcial a partir de 3 digitos.
+                if ($cpf !== null) {
+                    $q->orWhere('cpf', 'like', "%{$cpf}%");
+                }
             });
         }
 
@@ -65,6 +70,17 @@ class UserManagementController extends Controller
             'filters' => $request->only(['search', 'role']),
             'roles' => $roles,
         ]);
+    }
+
+    /**
+     * Termo de busca como digitos de CPF (aceita mascara e espacos), ou null se
+     * o termo tem letras ou menos de 3 digitos.
+     */
+    private function termoDeCpf(string $search): ?string
+    {
+        $limpo = str_replace(['.', '-', ' '], '', $search);
+
+        return preg_match('/^\d{3,11}$/', $limpo) === 1 ? $limpo : null;
     }
 
     public function create(): Response
