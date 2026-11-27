@@ -1,7 +1,7 @@
 <script setup>
 import { computed, markRaw } from 'vue';
 import {
-  AcademicCapIcon, ArrowPathIcon, BookOpenIcon, BuildingOffice2Icon, ClipboardDocumentListIcon,
+  AcademicCapIcon, ArrowPathIcon, BookOpenIcon, CalendarDaysIcon, BuildingOffice2Icon, ClipboardDocumentListIcon,
   ClockIcon, ExclamationTriangleIcon, UserGroupIcon,
 } from '@heroicons/vue/24/outline';
 import Button from '@/Components/Atoms/Button/Button.vue';
@@ -26,7 +26,7 @@ const props = defineProps({
   atualizando: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['inscrever', 'atualizar']);
+const emit = defineEmits(['inscrever', 'atualizar', 'cronograma']);
 
 const CAPAS = [
   'from-[#16305c] via-[#1e4079] to-[#0b1a33]',
@@ -68,6 +68,10 @@ const modalidade = computed(() => (props.curso.eh_ead === false ? (props.curso.m
 const natureza = computed(() => (props.curso.tipo_label || 'Capacitação'));
 
 const selo = computed(() => situacao.value);
+
+// Em Disponiveis, capa e titulo tambem abrem a grade e o cronograma (antes de se inscrever).
+const abreCronograma = computed(() => props.modo === 'disponivel');
+const rotuloCronograma = computed(() => `Ver grade e cronograma de ${props.curso.titulo}`);
 </script>
 
 <template>
@@ -84,7 +88,14 @@ const selo = computed(() => situacao.value);
           <span>SDC MG · CEDEC</span>
         </div>
       </div>
-      <div class="absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
+      <button
+        v-if="abreCronograma"
+        type="button"
+        class="absolute inset-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+        :aria-label="rotuloCronograma"
+        @click="emit('cronograma', curso)"
+      />
+      <div :class="['absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5', abreCronograma ? 'pointer-events-none' : '']">
         <span :class="['rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide shadow', selo.classe]">
           {{ selo.texto }}
         </span>
@@ -107,7 +118,16 @@ const selo = computed(() => situacao.value);
         <span class="truncate">{{ modalidade }}{{ curso.instrutor ? `, conduzido por ${curso.instrutor}` : '' }}</span>
       </p>
 
-      <h3 class="mt-2 text-base font-bold leading-snug text-slate-900 dark:text-white">{{ curso.titulo }}</h3>
+      <h3 class="mt-2 text-base font-bold leading-snug text-slate-900 dark:text-white">
+        <button
+          v-if="abreCronograma"
+          type="button"
+          class="cursor-pointer rounded text-left hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          :aria-label="rotuloCronograma"
+          @click="emit('cronograma', curso)"
+        >{{ curso.titulo }}</button>
+        <template v-else>{{ curso.titulo }}</template>
+      </h3>
       <slot name="sob-titulo" />
 
       <p v-if="curso.descricao" class="mt-2 line-clamp-3 text-sm text-slate-600 dark:text-slate-400">
@@ -145,7 +165,12 @@ const selo = computed(() => situacao.value);
           <span v-else />
 
           <span v-if="modo === 'disponivel' && curso.pausado" class="text-xs text-slate-500 dark:text-slate-400">Inscrições suspensas</span>
-          <Button v-else-if="modo === 'disponivel'" size="sm" :loading="loading" @click="emit('inscrever', curso)">Inscrever-se</Button>
+          <div v-else-if="modo === 'disponivel'" class="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" @click="emit('cronograma', curso)">
+              <CalendarDaysIcon class="mr-1 h-4 w-4" aria-hidden="true" />Cronograma
+            </Button>
+            <Button size="sm" :loading="loading" @click="emit('inscrever', curso)">Inscrever-se</Button>
+          </div>
           <div v-else-if="!temSala" class="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="outline" :href="curso.detalhe_url">Ver curso</Button>
           </div>
