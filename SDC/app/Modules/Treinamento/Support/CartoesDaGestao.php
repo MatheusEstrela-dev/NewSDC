@@ -31,14 +31,17 @@ class CartoesDaGestao
         $rotulos = VersoesDoCurso::rotulos($treinamentos);
 
         return $treinamentos
-            ->mapWithKeys(fn (Treinamento $t) => [
-                (int) $t->id => $this->cartao($t, isset($designados[(int) $t->id]), $rotulos[$t->id] ?? null),
-            ])
+            ->mapWithKeys(function (Treinamento $t) use ($designados, $rotulos, $usuario) {
+                $designado = isset($designados[(int) $t->id]);
+                $gerencia = $this->professores->abreAreaDoCurso($usuario, $t, $designado);
+
+                return [(int) $t->id => $this->cartao($t, $designado, $gerencia, $rotulos[$t->id] ?? null)];
+            })
             ->all();
     }
 
     /** @return array<string, mixed> */
-    private function cartao(Treinamento $t, bool $designado, ?string $versaoRotulo): array
+    private function cartao(Treinamento $t, bool $designado, bool $gerencia, ?string $versaoRotulo): array
     {
         return [
             'id' => $t->id,
@@ -71,6 +74,9 @@ class CartoesDaGestao
             'url_inscritos' => route('treinamentos.inscricoes.index', $t->id),
             'url_gestao' => route('treinamentos.gestor.show', $t->id),
             'designado' => $designado,
+            // Conteudo e capa ficam na area do professor: so para quem abre a deste curso (quem so ve cursos nao).
+            'gerencia' => $gerencia,
+            'url_conteudo' => $gerencia ? route('treinamentos.professor.conteudo', $t->id) : null,
             // Certificado de instrutor: so de quem ministrou, depois que o curso termina.
             'certificado_instrutor_url' => $designado && $this->certificadosInstrutor->cursoEncerrado($t)
                 ? route('treinamentos.certificados-instrutor.meu', $t->id)
