@@ -8,7 +8,7 @@ import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import {
   AcademicCapIcon, CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon,
-  FlagIcon, PlayCircleIcon,
+  FlagIcon, PlayCircleIcon, PresentationChartBarIcon,
 } from '@heroicons/vue/24/outline';
 import Modal from '@/Components/Modal.vue';
 import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
@@ -19,6 +19,7 @@ import DatePicker from '@/Components/Form/DatePicker.vue';
 import ToggleField from '@/Components/Molecules/Form/ToggleField.vue';
 import ArquivoArrastaSolta from '@/Components/Molecules/Upload/ArquivoArrastaSolta.vue';
 import { usePdf } from '@/Composables/treinamento/usePdf';
+import { useApresentacao } from '@/Composables/treinamento/useApresentacao';
 import { TEMPO_POR_PAGINA_PDF_ROTULO } from '@/Support/leituraDePdf';
 
 const props = defineProps({
@@ -35,9 +36,13 @@ const props = defineProps({
 const emit = defineEmits(['fechar']);
 
 const { contarPaginas } = usePdf();
+const { contarSlides } = useApresentacao();
 
+// PPTX e o mesmo item de leitura do PDF no servidor (slides contam como paginas); aqui e um
+// cartao proprio para quem monta o curso achar a opcao.
 const TIPOS = [
-  { valor: 'PDF', rotulo: 'Material em PDF', dica: 'Apostila ou slides', icone: DocumentTextIcon },
+  { valor: 'PDF', rotulo: 'Material em PDF', dica: 'Apostila, lida na sala', icone: DocumentTextIcon },
+  { valor: 'PPTX', rotulo: 'Apresentação (PPTX)', dica: 'Slides vistos na sala', icone: PresentationChartBarIcon },
   { valor: 'PROJETO', rotulo: 'Projeto', dica: 'Entrega do aluno', icone: ClipboardDocumentListIcon },
   { valor: 'VIDEO', rotulo: 'Vídeo', dica: 'Da biblioteca de vídeos', icone: PlayCircleIcon },
   { valor: 'PROVA', rotulo: 'Prova', dica: 'Questões na aba Provas', icone: AcademicCapIcon },
@@ -65,11 +70,33 @@ const form = useForm({ ...ITEM_VAZIO });
 const lendoPdf = ref(false);
 
 const editando = computed(() => props.item !== null);
-const tipo = computed(() => props.item?.tipo ?? form.tipo);
-const ehPdf = computed(() => tipo.value === 'PDF');
+// Tipo como a tela mostra: na edicao o material em PPTX vem como PDF + formato PPTX.
+const tipo = computed(() => {
+  if (!props.item) return form.tipo;
+  return props.item.formato === 'PPTX' ? 'PPTX' : props.item.tipo;
+});
+const ehMaterial = computed(() => tipo.value === 'PDF' || tipo.value === 'PPTX');
+const ehApresentacao = computed(() => tipo.value === 'PPTX');
 const ehVideo = computed(() => tipo.value === 'VIDEO');
 const ehProva = computed(() => tipo.value === 'PROVA');
 const iconeDoTipo = computed(() => TIPOS.find((opcao) => opcao.valor === tipo.value)?.icone ?? DocumentTextIcon);
+
+// Na edicao do material da para trocar o formato (PDF por PPTX e vice-versa).
+const extensoes = computed(() => {
+  if (!ehMaterial.value) return [];
+  if (editando.value) return ['pdf', 'pptx'];
+  return ehApresentacao.value ? ['pptx'] : ['pdf'];
+});
+const unidade = computed(() => (ehApresentacao.value ? 'slide' : 'página'));
+const rotuloDoTempo = computed(() => TEMPO_POR_PAGINA_PDF_ROTULO.replace('página', unidade.value));
+
+const dicaDoArquivo = computed(() => {
+  if (!ehMaterial.value) return `Qualquer formato, até ${TAMANHO_MAXIMO_MB} MB`;
+  if (editando.value) return `PDF ou PPTX até ${TAMANHO_MAXIMO_MB} MB · páginas e slides são contados sozinhos`;
+  return ehApresentacao.value
+    ? `PPTX até ${TAMANHO_MAXIMO_MB} MB · os slides são contados sozinhos e o aluno vê na sala, sem baixar`
+    : `PDF até ${TAMANHO_MAXIMO_MB} MB · as páginas são contadas sozinhas`;
+});
 
 const variasTurmas = computed(() => props.turmas.length > 1);
 const opcoesDeTurma = computed(() => props.turmas.map((turma) => ({ value: turma.id, label: turma.nome })));
@@ -80,8 +107,10 @@ const dicaDaAgenda = computed(() => ({
 }[tipo.value] ?? 'Entra no cronograma da Gestão como aula.'));
 
 const detalheDoArquivo = computed(() => {
-  if (lendoPdf.value) return 'lendo o PDF...';
-  return ehPdf.value && form.total_paginas ? `${form.total_paginas} página(s)` : '';
+  if (lendoPdf.value) return 'lendo o arquivo...';
+  if (!ehMaterial.value || !form.total_paginas) return '';
+  const emSlides = form.arquivo ? form.arquivo.name.toLowerCase().endsWith('.pptx') : ehApresentacao.value;
+  return `${form.total_paginas} ${emSlides ? 'slide(s)' : 'página(s)'}`;
 });
 
 // Data que o item ja tem na turma (pode ter em mais de uma).
@@ -134,22 +163,24 @@ watch(() => form.tipo, () => {
   form.clearErrors('arquivo', 'total_paginas');
 });
 
+// Paginas do PDF ou slides do PPTX: viram o total de paginas do item (tempo minimo de leitura).
 async function escolherArquivo(arquivo) {
   form.arquivo = arquivo;
   form.clearErrors('arquivo', 'total_paginas');
-  if (!ehPdf.value) return;
+  if (!ehMaterial.value) return;
 
   if (!arquivo) {
     form.total_paginas = props.item?.total_paginas ?? '';
     return;
   }
 
+  const emSlides = arquivo.name.toLowerCase().endsWith('.pptx');
   lendoPdf.value = true;
   try {
-    form.total_paginas = await contarPaginas(arquivo);
+    form.total_paginas = emSlides ? await contarSlides(arquivo) : await contarPaginas(arquivo);
   } catch {
     form.total_paginas = '';
-    form.setError('arquivo', 'Não foi possível ler o PDF.');
+    form.setError('arquivo', emSlides ? 'Não foi possível ler a apresentação.' : 'Não foi possível ler o PDF.');
   } finally {
     lendoPdf.value = false;
   }
@@ -157,9 +188,10 @@ async function escolherArquivo(arquivo) {
 
 // Prova e sempre obrigatoria e envia nota minima e tentativas; nos demais tipos elas nao seguem.
 // A agenda vai sempre: data vazia na edicao tira o item do cronograma da turma escolhida.
+// O cartao PPTX e material de leitura no servidor (tipo PDF).
 form.transform((dados) => {
   const { nota_minima: notaMinima, max_tentativas: maxTentativas, ...resto } = dados;
-  const base = { ...resto, agenda_turma_id: resto.agenda_turma_id ?? '' };
+  const base = { ...resto, tipo: resto.tipo === 'PPTX' ? 'PDF' : resto.tipo, agenda_turma_id: resto.agenda_turma_id ?? '' };
   if (!ehProva.value) return base;
   return { ...base, obrigatorio: true, nota_minima: notaMinima, max_tentativas: maxTentativas };
 });
@@ -178,7 +210,7 @@ function salvar() {
 </script>
 
 <template>
-  <Modal :show="show" max-width="2xl" @close="emit('fechar')">
+  <Modal :show="show" max-width="3xl" @close="emit('fechar')">
     <form class="flex flex-col" @submit.prevent="salvar">
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
         <ModalHeader
@@ -197,7 +229,7 @@ function salvar() {
         <!-- Tipo: so na criacao (o tipo do item nao muda depois). -->
         <section v-if="!editando">
           <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Tipo</p>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Tipo do item">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Tipo do item">
             <button
               v-for="opcao in TIPOS"
               :key="opcao.valor"
@@ -243,18 +275,18 @@ function salvar() {
           </div>
         </section>
 
-        <!-- Arquivo: PDF (obrigatorio) e projeto (apoio opcional). Video e prova nao levam. -->
+        <!-- Arquivo: material (PDF ou PPTX, obrigatorio) e projeto (apoio opcional). Video e prova nao levam. -->
         <section v-if="!ehVideo && !ehProva">
           <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-            {{ ehPdf ? 'Arquivo PDF' : 'Arquivo de apoio (opcional)' }}
-            <span v-if="ehPdf && !editando" class="text-red-500">*</span>
+            {{ ehApresentacao ? 'Apresentação PPTX' : ehMaterial ? 'Arquivo PDF' : 'Arquivo de apoio (opcional)' }}
+            <span v-if="ehMaterial && !editando" class="text-red-500">*</span>
           </p>
           <ArquivoArrastaSolta
             :arquivo="form.arquivo"
-            :extensoes="ehPdf ? ['pdf'] : []"
+            :extensoes="extensoes"
             :tamanho-maximo-mb="TAMANHO_MAXIMO_MB"
-            :titulo="ehPdf ? 'Arraste o PDF para cá' : 'Arraste o arquivo para cá'"
-            :dica="ehPdf ? `PDF até ${TAMANHO_MAXIMO_MB} MB · as páginas são contadas sozinhas` : `Qualquer formato, até ${TAMANHO_MAXIMO_MB} MB`"
+            :titulo="ehApresentacao ? 'Arraste a apresentação para cá' : ehMaterial ? 'Arraste o PDF para cá' : 'Arraste o arquivo para cá'"
+            :dica="dicaDoArquivo"
             :arquivo-atual="item?.arquivo_nome ?? ''"
             :detalhe="detalheDoArquivo"
             :desabilitada="form.processing"
@@ -291,11 +323,11 @@ function salvar() {
         <section v-if="!ehProva" class="space-y-2">
           <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Regras</p>
           <ToggleField
-            v-if="ehPdf"
+            v-if="ehMaterial"
             v-model="form.exige_tempo_leitura"
             :icon="ClockIcon"
-            :label="`Exigir tempo mínimo de leitura (${TEMPO_POR_PAGINA_PDF_ROTULO})`"
-            description="Vale só para este PDF. Use em slides de aula; desligue em PDFs complementares."
+            :label="`Exigir tempo mínimo de leitura (${rotuloDoTempo})`"
+            description="Vale só para este material. Use em aulas; desligue em material complementar."
           />
           <ToggleField
             v-model="form.obrigatorio"

@@ -35,8 +35,11 @@ class SalvarItemRequest extends FormRequest
                 ? [$edicao ? 'sometimes' : 'required', 'integer', 'min:1']
                 : ['nullable', 'integer', 'min:1'],
             'exige_tempo_leitura' => $pdf ? ['sometimes', 'boolean'] : ['exclude'],
+            // Material de leitura: PDF ou apresentacao PPTX (vista na sala, slides contam como paginas).
+            // O PPTX e um ZIP: gravado fora do PowerPoint, o detector pode ve-lo so como zip; a
+            // extensao continua presa a pdf/pptx.
             'arquivo' => $pdf
-                ? [$edicao ? 'nullable' : 'required', 'file', 'mimes:pdf', 'max:'.self::MAX_KB]
+                ? [$edicao ? 'nullable' : 'required', 'file', 'extensions:pdf,pptx', 'mimes:pdf,pptx,zip', 'max:'.self::MAX_KB]
                 : ['nullable', 'file', 'max:'.self::MAX_KB],
         ];
 

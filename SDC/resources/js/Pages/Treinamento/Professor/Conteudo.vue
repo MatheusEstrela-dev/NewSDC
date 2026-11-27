@@ -327,7 +327,7 @@ function enviarPublicacao(dados) {
                         <Text class="block truncate font-medium">{{ item.titulo }}</Text>
                         <Text size="xs" color="muted">
                           {{ item.tipo_label }}
-                          <template v-if="item.tipo === 'PDF'"> - {{ item.total_paginas }} pagina(s){{ item.exige_tempo_leitura === false ? ' - sem tempo mínimo de leitura' : ` - leitura mínima de ${TEMPO_POR_PAGINA_PDF_ROTULO}` }}</template>
+                          <template v-if="item.tipo === 'PDF'"> - {{ item.total_paginas }} {{ item.formato === 'PPTX' ? 'slide(s)' : 'pagina(s)' }}{{ item.exige_tempo_leitura === false ? ' - sem tempo mínimo de leitura' : ` - leitura mínima de ${item.formato === 'PPTX' ? TEMPO_POR_PAGINA_PDF_ROTULO.replace('página', 'slide') : TEMPO_POR_PAGINA_PDF_ROTULO}` }}</template>
                           - {{ item.obrigatorio ? 'Obrigatorio' : 'Opcional' }}
                         </Text>
                         <span

@@ -49,6 +49,7 @@
         "workbox-window": "^7.3.0"
     },
     "dependencies": {
+        "@aiden0z/pptx-renderer": "1.4.0",
         "@heroicons/vue": "^2.2.0",
         "@tanstack/vue-query": "^5.62.16",
         "@vueuse/core": "^14.2.0",
@@ -74,4 +75,3 @@
         "@rollup/rollup-linux-x64-musl": "^4.59.0"
     }
 }
-

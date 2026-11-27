@@ -288,6 +288,7 @@ onBeforeUnmount(enviarPendente);
             v-else-if="itemAtual.tipo === 'PDF' && itemAtual.tem_arquivo"
             :key="itemAtual.id"
             :url="rotas.arquivo(itemAtual.id)"
+            :formato="itemAtual.formato ?? 'PDF'"
             :posicao-inicial="itemAtual.posicao"
             :total-paginas="itemAtual.total_paginas ?? 1"
             :concluido="itemAtual.status === 'CONCLUIDO'"

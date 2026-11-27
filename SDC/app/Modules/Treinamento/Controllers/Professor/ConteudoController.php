@@ -54,7 +54,8 @@ class ConteudoController extends Controller
                 'itens' => $m->itens->map(fn (ModuloItem $i) => [
                     'id' => $i->id,
                     'tipo' => $i->tipo->value,
-                    'tipo_label' => $i->tipo->getLabel(),
+                    'tipo_label' => $i->formatoDoMaterial() === 'PPTX' ? 'Apresentação (PPTX)' : $i->tipo->getLabel(),
+                    'formato' => $i->formatoDoMaterial(),
                     'titulo' => $i->titulo,
                     'descricao' => $i->descricao,
                     'obrigatorio' => $i->obrigatorio,
