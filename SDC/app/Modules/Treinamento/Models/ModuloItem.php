@@ -90,6 +90,19 @@ class ModuloItem extends Model
         return $this->arquivo_path !== null && $this->arquivo_path !== '';
     }
 
+    /**
+     * Formato do material de leitura, pela extensao do arquivo enviado: PPTX (apresentacao) ou
+     * PDF. A sala escolhe o leitor por ele; null quando o item nao e material ou nao tem arquivo.
+     */
+    public function formatoDoMaterial(): ?string
+    {
+        if ($this->tipo !== TipoItem::PDF || ! $this->temArquivo()) {
+            return null;
+        }
+
+        return str_ends_with(strtolower((string) $this->arquivo_nome), '.pptx') ? 'PPTX' : 'PDF';
+    }
+
     public function video(): BelongsTo
     {
         return $this->belongsTo(Video::class);

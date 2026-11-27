@@ -1,9 +1,17 @@
 <script setup>
+/**
+ * Leitor paginado do material de aula na sala: PDF (pdf.js, em canvas) ou apresentacao PPTX
+ * (pptx-renderer, em DOM). So o motor muda; pagina, tempo minimo de leitura, zoom e progresso
+ * sao os mesmos, e nenhum dos dois oferece download.
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePdf } from '@/Composables/treinamento/usePdf';
+import { useApresentacao } from '@/Composables/treinamento/useApresentacao';
 
 const props = defineProps({
   url: { type: String, required: true },
+  // PDF ou PPTX (EstadoItem.formato); a sala recria o leitor a cada item.
+  formato: { type: String, default: 'PDF' },
   posicaoInicial: { type: Number, default: 0 },
   totalPaginas: { type: Number, default: 1 },
   concluido: { type: Boolean, default: false },
@@ -13,7 +21,8 @@ const props = defineProps({
 
 const emit = defineEmits(['pagina']);
 
-const { abrirDocumento, renderizarPagina } = usePdf();
+const ehApresentacao = props.formato === 'PPTX';
+const { abrirDocumento, renderizarPagina } = ehApresentacao ? useApresentacao() : usePdf();
 
 const ANEL_RAIO = 9;
 const ANEL_CIRCUNFERENCIA = 2 * Math.PI * ANEL_RAIO;
@@ -25,6 +34,8 @@ const ZOOM_PASSO = 0.2;
 const ZOOM_BASE = 1.2;
 
 const canvas = ref(null);
+// Onde a apresentacao e desenhada (o PDF usa o canvas).
+const alvo = ref(null);
 const carregando = ref(true);
 const erro = ref(false);
 const zoom = ref(ZOOM_BASE);
@@ -100,9 +111,10 @@ function desenhar() {
   tarefa?.cancel();
 
   fila = fila.then(async () => {
-    if (minha !== geracao || desmontado || !documento || !canvas.value) return;
+    const destino = ehApresentacao ? alvo.value : canvas.value;
+    if (minha !== geracao || desmontado || !documento || !destino) return;
     try {
-      tarefa = await renderizarPagina(documento, pagina.value, canvas.value, zoom.value);
+      tarefa = await renderizarPagina(documento, pagina.value, destino, zoom.value, zoomPercentual.value);
       await tarefa.promise;
     } catch (e) {
       if (e?.name !== 'RenderingCancelledException' && minha === geracao && !desmontado) erro.value = true;
@@ -123,7 +135,7 @@ function ajustarZoom(delta) {
 onMounted(async () => {
   let aberto = null;
   try {
-    aberto = await abrirDocumento(props.url);
+    aberto = await abrirDocumento(props.url, alvo.value);
     if (desmontado) {
       aberto.destroy();
       return;
@@ -164,14 +176,14 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="flex flex-wrap items-center justify-center gap-3 bg-slate-700 px-3 py-2 text-xs text-white">
-      <button type="button" class="rounded px-2 py-1 hover:bg-slate-600 disabled:opacity-40" :disabled="!temAnterior" aria-label="Pagina anterior" @click="irPara(pagina - 1)">&lsaquo;</button>
-      <span>pag. {{ pagina }} / {{ total }}</span>
-      <button type="button" class="rounded px-2 py-1 hover:bg-slate-600 disabled:opacity-40" :disabled="!temProxima" aria-label="Proxima pagina" @click="irPara(pagina + 1)">&rsaquo;</button>
+      <button type="button" class="rounded px-2 py-1 hover:bg-slate-600 disabled:opacity-40" :disabled="!temAnterior" :aria-label="ehApresentacao ? 'Slide anterior' : 'Página anterior'" @click="irPara(pagina - 1)">&lsaquo;</button>
+      <span>{{ ehApresentacao ? 'slide' : 'pág.' }} {{ pagina }} / {{ total }}</span>
+      <button type="button" class="rounded px-2 py-1 hover:bg-slate-600 disabled:opacity-40" :disabled="!temProxima" :aria-label="ehApresentacao ? 'Próximo slide' : 'Próxima página'" @click="irPara(pagina + 1)">&rsaquo;</button>
       <span
         v-if="emLeituraMinima"
         class="relative inline-flex h-7 w-7 items-center justify-center"
         role="timer"
-        :aria-label="`Leitura mínima: faltam ${restante} segundos nesta página`"
+        :aria-label="`Leitura mínima: faltam ${restante} segundos ${ehApresentacao ? 'neste slide' : 'nesta página'}`"
         :title="pagina < total ? `Avance em ${restante}s` : `Conclui em ${restante}s`"
       >
         <svg class="absolute inset-0 h-7 w-7 -rotate-90" viewBox="0 0 22 22" aria-hidden="true">
@@ -203,9 +215,15 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="relative flex min-h-[420px] flex-1 justify-center overflow-auto bg-slate-500 p-4 dark:bg-slate-900">
-      <p v-if="carregando" class="self-center text-sm text-white">Carregando o PDF...</p>
-      <p v-else-if="erro" class="self-center text-sm text-white">Não foi possível exibir este PDF. Recarregue a página; se continuar, fale com o gestor do curso.</p>
-      <canvas v-show="!carregando && !erro" ref="canvas" class="h-fit bg-white shadow-lg" />
+      <p v-if="carregando" class="absolute inset-0 flex items-center justify-center text-sm text-white">
+        Carregando {{ ehApresentacao ? 'a apresentação' : 'o PDF' }}...
+      </p>
+      <p v-else-if="erro" class="self-center text-sm text-white">
+        Não foi possível exibir {{ ehApresentacao ? 'esta apresentação' : 'este PDF' }}. Recarregue a página; se continuar, fale com o gestor do curso.
+      </p>
+      <!-- A apresentacao precisa do alvo visivel ja ao abrir: a largura dele define a escala do slide. -->
+      <div v-if="ehApresentacao" v-show="!erro" ref="alvo" class="h-fit w-full max-w-5xl shadow-lg" />
+      <canvas v-else v-show="!carregando && !erro" ref="canvas" class="h-fit bg-white shadow-lg" />
     </div>
   </div>
 </template>

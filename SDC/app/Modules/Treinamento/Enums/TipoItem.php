@@ -26,4 +26,14 @@ enum TipoItem: string
     {
         return $this === self::PDF;
     }
+
+    /** Como o item aparece no cronograma da Gestao quando ganha data no Conteudo. */
+    public function tipoNoCronograma(): TipoEventoCronograma
+    {
+        return match ($this) {
+            self::PROVA => TipoEventoCronograma::PROVA,
+            self::PROJETO => TipoEventoCronograma::ENTREGA,
+            self::PDF, self::VIDEO => TipoEventoCronograma::AULA,
+        };
+    }
 }

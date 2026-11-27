@@ -8,8 +8,11 @@ use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Modulo;
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Models\Turma;
 use App\Modules\Treinamento\Models\Video;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
+use App\Modules\Treinamento\Services\Gestao\AgendaDoItemService;
+use App\Modules\Treinamento\Services\TurmaService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Support\CursoDoMenu;
 use App\Modules\Treinamento\Support\PermissaoDeVideo;
@@ -23,11 +26,13 @@ class ConteudoController extends Controller
         private readonly AcompanhamentoService $acompanhamento,
         private readonly PermissaoDeVideo $permissaoDeVideo,
         private readonly ListaVipConsulta $listaVip,
+        private readonly AgendaDoItemService $agenda,
+        private readonly TurmaService $turmas,
     ) {}
 
     public function __invoke(Request $request, Treinamento $treinamento): Response
     {
-        $pastas = Modulo::query()
+        $modulos = Modulo::query()
             ->porTreinamento($treinamento->id)
             ->ordenados()
             ->with([
@@ -35,7 +40,12 @@ class ConteudoController extends Controller
                 'itens.video.uploadAberto',
                 'itens.prova',
             ])
-            ->get()
+            ->get();
+
+        // Data de cada item no cronograma da Gestao, por turma (o modal do item lanca e edita).
+        $agendas = $this->agenda->dosItens($modulos->flatMap(fn (Modulo $m) => $m->itens->pluck('id'))->map(fn ($id) => (int) $id)->all());
+
+        $pastas = $modulos
             ->map(fn (Modulo $m) => [
                 'id' => $m->id,
                 'titulo' => $m->titulo,
@@ -44,7 +54,8 @@ class ConteudoController extends Controller
                 'itens' => $m->itens->map(fn (ModuloItem $i) => [
                     'id' => $i->id,
                     'tipo' => $i->tipo->value,
-                    'tipo_label' => $i->tipo->getLabel(),
+                    'tipo_label' => $i->formatoDoMaterial() === 'PPTX' ? 'Apresentação (PPTX)' : $i->tipo->getLabel(),
+                    'formato' => $i->formatoDoMaterial(),
                     'titulo' => $i->titulo,
                     'descricao' => $i->descricao,
                     'obrigatorio' => $i->obrigatorio,
@@ -56,8 +67,14 @@ class ConteudoController extends Controller
                     'prova_id' => $i->prova?->id,
                     'nota_minima' => $i->prova?->nota_minima,
                     'max_tentativas' => $i->prova?->max_tentativas,
+                    'agenda' => $agendas[(int) $i->id] ?? [],
                 ])->values(),
             ])
+            ->values();
+
+        $turmas = $this->turmas->daVersao($treinamento)
+            ->reject(fn (Turma $turma) => $turma->estaCancelada())
+            ->map(fn (Turma $turma) => ['id' => (int) $turma->id, 'nome' => $turma->nome, 'padrao' => (bool) $turma->padrao])
             ->values();
 
         return Inertia::render('Treinamento/Professor/Conteudo', [
@@ -66,6 +83,8 @@ class ConteudoController extends Controller
                 'carga_horaria' => $treinamento->carga_horaria,
             ],
             'pastas' => $pastas,
+            'turmas' => $turmas,
+            'turma_padrao_id' => (int) $this->turmas->padraoDe($treinamento)->id,
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),
             'lista_vip' => $this->listaVip->resumo($treinamento),
         ]);

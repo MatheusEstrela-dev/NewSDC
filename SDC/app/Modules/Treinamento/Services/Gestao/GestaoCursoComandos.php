@@ -150,8 +150,11 @@ class GestaoCursoComandos
 
         $novos = array_merge($base, array_filter($dados, fn ($valor, $chave) => $chave !== 'turma_id' || $valor !== null, ARRAY_FILTER_USE_BOTH));
 
-        // Saiu do tipo Prova sem dizer nada sobre a prova: a ligacao some junto.
-        if (! array_key_exists('modulo_item_id', $dados) && $this->tipoDoItem($novos) !== TipoEventoCronograma::PROVA) {
+        // Saiu do tipo Prova sem dizer nada sobre a prova: a data de prova some junto. A data que o
+        // Conteudo lancou para outro item (aula, entrega) segue ligada a ele.
+        if (! array_key_exists('modulo_item_id', $dados)
+            && $base['tipo'] === TipoEventoCronograma::PROVA
+            && $this->tipoDoItem($novos) !== TipoEventoCronograma::PROVA) {
             $novos['modulo_item_id'] = null;
         }
 
@@ -244,7 +247,7 @@ class GestaoCursoComandos
             'fim' => $fim,
             'local' => $dados['local'] ?? null,
             'turma_id' => $this->turmaDoItem($curso, $dados['turma_id'] ?? null),
-            'modulo_item_id' => $this->provaDoItem($curso, $tipo, $dados['modulo_item_id'] ?? null),
+            'modulo_item_id' => $this->itemDoConteudo($curso, $tipo, $dados['modulo_item_id'] ?? null),
         ];
     }
 
@@ -271,24 +274,30 @@ class GestaoCursoComandos
         return $existe ? (int) $turmaId : throw new DomainException('Turma inválida para este curso.');
     }
 
-    /** Data de prova: o item e do tipo Prova e aponta para uma prova ativa da versao. */
-    private function provaDoItem(Treinamento $curso, TipoEventoCronograma $tipo, mixed $moduloItemId): ?int
+    /**
+     * Item do Conteudo a que a entrada se liga, sempre desta versao. No tipo Prova e a data de prova
+     * (so uma prova serve); nos demais e a data que o Conteudo lancou para o item (prova nao serve).
+     */
+    private function itemDoConteudo(Treinamento $curso, TipoEventoCronograma $tipo, mixed $moduloItemId): ?int
     {
         if ($moduloItemId === null || $moduloItemId === '') {
             return null;
         }
 
-        if ($tipo !== TipoEventoCronograma::PROVA) {
+        $item = ModuloItem::query()
+            ->whereKey((int) $moduloItemId)
+            ->whereHas('modulo', fn ($query) => $query->where('treinamento_id', $curso->id))
+            ->first(['id', 'tipo']);
+
+        if ($tipo === TipoEventoCronograma::PROVA) {
+            return $item?->tipo === TipoItem::PROVA ? (int) $item->id : throw new DomainException('Escolha uma prova desta versão.');
+        }
+
+        if ($item?->tipo === TipoItem::PROVA) {
             throw new DomainException('A data de prova só vale para itens do tipo Prova.');
         }
 
-        $existe = ModuloItem::query()
-            ->whereKey((int) $moduloItemId)
-            ->where('tipo', TipoItem::PROVA->value)
-            ->whereHas('modulo', fn ($query) => $query->where('treinamento_id', $curso->id))
-            ->exists();
-
-        return $existe ? (int) $moduloItemId : throw new DomainException('Escolha uma prova desta versão.');
+        return $item !== null ? (int) $item->id : throw new DomainException('Escolha um item do conteúdo desta versão.');
     }
 
     /**

@@ -38,6 +38,8 @@ final readonly class EstadoItem
             'total_paginas' => $this->item->total_paginas,
             'exige_tempo_leitura' => $this->item->exige_tempo_leitura,
             'tem_arquivo' => $this->item->temArquivo(),
+            // PDF ou PPTX: a sala abre o material no leitor do formato.
+            'formato' => $this->item->formatoDoMaterial(),
             'liberado' => $this->liberado,
             'status' => $this->status?->value,
             'posicao' => $this->posicao,
