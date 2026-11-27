@@ -16,6 +16,7 @@ import Button from '@/Components/Atoms/Button/Button.vue';
 import TextInput from '@/Components/Atoms/Input/TextInput.vue';
 import SelectInput from '@/Components/Atoms/Input/SelectInput.vue';
 import DatePicker from '@/Components/Form/DatePicker.vue';
+import EditorDeTexto from '@/Components/Molecules/Form/EditorDeTexto.vue';
 import ToggleField from '@/Components/Molecules/Form/ToggleField.vue';
 import ArquivoArrastaSolta from '@/Components/Molecules/Upload/ArquivoArrastaSolta.vue';
 import { usePdf } from '@/Composables/treinamento/usePdf';
@@ -264,14 +265,9 @@ function salvar() {
             <p v-if="form.errors.titulo" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.titulo }}</p>
           </div>
           <div>
-            <label for="item-descricao" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Descrição</label>
-            <textarea
-              id="item-descricao"
-              v-model="form.descricao"
-              rows="3"
-              maxlength="2000"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
+            <p class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Descrição</p>
+            <EditorDeTexto v-model="form.descricao" rotulo="Descrição do item" />
+            <p v-if="form.errors.descricao" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.descricao }}</p>
           </div>
         </section>
 

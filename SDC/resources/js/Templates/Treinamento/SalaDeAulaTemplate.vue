@@ -5,6 +5,7 @@ import { CalendarDaysIcon, LockClosedIcon } from '@heroicons/vue/24/outline';
 import axios from 'axios';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
+import TextoRico from '@/Components/Atoms/Typography/TextoRico.vue';
 import EtapaAvaliacao from '@/Components/Organisms/Treinamento/Sala/EtapaAvaliacao.vue';
 import ItemProjeto from '@/Components/Organisms/Treinamento/Sala/ItemProjeto.vue';
 import ItemProva from '@/Components/Organisms/Treinamento/Sala/ItemProva.vue';
@@ -276,6 +277,14 @@ onBeforeUnmount(enviarPendente);
           <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
             <span>Pasta {{ itemAtual.pastaIndice }} · {{ itemAtual.pasta }} &rsaquo;</span>
             <b class="text-slate-800 dark:text-slate-100">{{ itemAtual.titulo }}</b>
+          </div>
+
+          <!-- Descricao do item (texto rico do professor); o projeto a mostra no proprio corpo. -->
+          <div
+            v-if="itemAtual.descricao && itemAtual.tipo !== 'PROJETO' && !itemBloqueado"
+            class="max-h-48 overflow-y-auto border-b border-slate-200 px-5 py-3 dark:border-slate-700"
+          >
+            <TextoRico :html="itemAtual.descricao" />
           </div>
 
           <div v-if="itemBloqueado" class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">

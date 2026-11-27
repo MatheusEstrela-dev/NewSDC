@@ -13,6 +13,7 @@ use App\Modules\Treinamento\Models\Video;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\Gestao\AgendaDoItemService;
 use App\Modules\Treinamento\Services\TurmaService;
+use App\Support\Html\TextoRico;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Support\CursoDoMenu;
 use App\Modules\Treinamento\Support\PermissaoDeVideo;
@@ -57,7 +58,8 @@ class ConteudoController extends Controller
                     'tipo_label' => $i->formatoDoMaterial() === 'PPTX' ? 'Apresentação (PPTX)' : $i->tipo->getLabel(),
                     'formato' => $i->formatoDoMaterial(),
                     'titulo' => $i->titulo,
-                    'descricao' => $i->descricao,
+                    // Limpa tambem na saida: descricao antiga em texto vira paragrafos para o editor.
+                    'descricao' => TextoRico::limpar($i->descricao),
                     'obrigatorio' => $i->obrigatorio,
                     'total_paginas' => $i->total_paginas,
                     'exige_tempo_leitura' => $i->exige_tempo_leitura,

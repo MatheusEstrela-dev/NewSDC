@@ -1,0 +1,64 @@
+/**
+ * Texto rico da barra de formatacao (descricao do item do Treinamento).
+ *
+ * A mesma classe serve ao editor (Molecules/Form/EditorDeTexto) e a exibicao
+ * (Atoms/Typography/TextoRico). Paleta fechada: so estas classes passam pelo
+ * servidor (App\Support\Html\TextoRico) e pelo editor (Support/textoRico.js).
+ * Tema escuro por classe (html.dark), como o resto do sistema.
+ */
+
+.texto-rico {
+  @apply text-sm leading-relaxed text-slate-700 dark:text-slate-200;
+}
+
+.texto-rico p {
+  @apply my-1.5;
+}
+
+.texto-rico > :first-child {
+  @apply mt-0;
+}
+
+.texto-rico > :last-child {
+  @apply mb-0;
+}
+
+.texto-rico ul {
+  @apply my-1.5 list-disc pl-6;
+}
+
+.texto-rico ol {
+  @apply my-1.5 list-decimal pl-6;
+}
+
+.texto-rico li > p {
+  @apply my-0.5;
+}
+
+.texto-rico strong,
+.texto-rico b {
+  @apply font-semibold;
+}
+
+.texto-rico mark {
+  @apply rounded-sm px-0.5;
+}
+
+/* Cor da fonte */
+.texto-rico .tt-cor-vermelho { @apply text-red-600 dark:text-red-400; }
+.texto-rico .tt-cor-laranja { @apply text-orange-600 dark:text-orange-400; }
+.texto-rico .tt-cor-verde { @apply text-emerald-600 dark:text-emerald-400; }
+.texto-rico .tt-cor-azul { @apply text-blue-600 dark:text-blue-400; }
+.texto-rico .tt-cor-roxo { @apply text-violet-600 dark:text-violet-400; }
+.texto-rico .tt-cor-cinza { @apply text-slate-500 dark:text-slate-400; }
+
+/* Realce: fundo claro com texto escuro; no tema escuro, fundo translucido com texto claro. */
+.texto-rico .tt-realce-amarelo { @apply bg-yellow-200 text-slate-900 dark:bg-yellow-500/40 dark:text-yellow-50; }
+.texto-rico .tt-realce-verde { @apply bg-emerald-200 text-slate-900 dark:bg-emerald-500/40 dark:text-emerald-50; }
+.texto-rico .tt-realce-azul { @apply bg-sky-200 text-slate-900 dark:bg-sky-500/40 dark:text-sky-50; }
+.texto-rico .tt-realce-rosa { @apply bg-pink-200 text-slate-900 dark:bg-pink-500/40 dark:text-pink-50; }
+
+/* Tamanho (normal e a ausencia da classe) */
+.texto-rico .tt-tam-pequeno { @apply text-xs; }
+.texto-rico .tt-tam-grande { @apply text-base; }
+.texto-rico .tt-tam-maior { @apply text-lg font-medium; }

@@ -7,6 +7,7 @@
 @import './components/beneficiario-card.css';
 @import './components/shepherd-sdc.css';
 @import './components/organisms/modal-serie-historica.css';
+@import './components/texto-rico.css';
 
 /* Page Styles */
 @import './pages/rat/sections.css';

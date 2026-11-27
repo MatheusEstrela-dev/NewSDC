@@ -5,6 +5,7 @@ import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
+import TextoRico from '@/Components/Atoms/Typography/TextoRico.vue';
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -40,7 +41,7 @@ function enviar() {
       <Heading :level="2" class="mt-2 text-xl font-bold text-slate-800 dark:text-slate-100">{{ item.titulo }}</Heading>
     </div>
 
-    <Text v-if="item.descricao" size="sm" class="whitespace-pre-line">{{ item.descricao }}</Text>
+    <TextoRico :html="item.descricao" />
 
     <a
       v-if="item.tem_arquivo && urlArquivo"

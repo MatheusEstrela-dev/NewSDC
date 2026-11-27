@@ -12,6 +12,13 @@ const SO_NA_APRESENTACAO = [
     'core-util-is', 'process-nextick-args', 'string_decoder', 'util-deprecate',
 ];
 
+// Pacotes que so o editor de texto rico (EditorDeTexto, no modal do item) usa. '*' no fim: prefixo.
+const SO_NO_EDITOR = ['@tiptap/*', 'prosemirror-*', 'orderedmap', 'rope-sequence', 'w3c-keyname', 'linkifyjs'];
+
+const daLista = (id, lista) => lista.some((pacote) => (pacote.endsWith('*')
+    ? id.includes(`/node_modules/${pacote.slice(0, -1)}`)
+    : id.includes(`/node_modules/${pacote}/`)));
+
 export default defineConfig({
     plugins: [
         laravel({
@@ -192,7 +199,7 @@ export default defineConfig({
                             id.includes('vuedraggable') || id.includes('sortablejs') ||
                             id.includes('pusher-js') || id.includes('laravel-echo') ||
                             id.includes('hls.js') ||
-                            SO_NA_APRESENTACAO.some((pacote) => id.includes(`/node_modules/${pacote}/`))
+                            daLista(id, SO_NA_APRESENTACAO) || daLista(id, SO_NO_EDITOR)
                         ) {
                             return undefined;
                         }
