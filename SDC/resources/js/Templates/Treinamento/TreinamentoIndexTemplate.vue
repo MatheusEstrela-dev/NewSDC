@@ -140,23 +140,24 @@ const abrirPastaDoMosaico = (valor) => {
 // Cartoes na ordem da lista; sem cartao (nao deve ocorrer) o curso fica fora da grade.
 const cartoesDaGrade = computed(() => props.treinamentos.map((t) => props.cartoes[t.id]).filter(Boolean));
 
-// Livro aberto na linha: o mesmo "Conteudo" da grade. So entra quando o backend libera a area do
-// professor deste curso (url_conteudo); vai sem slug e com allowed explicito porque a regra
-// ("edita cursos ou leciona este curso") nao cabe numa permissao so.
-const acoesDeConteudo = (id) => {
+// Livro aberto na linha: o mesmo "Conteudo" da grade. O backend libera (url_conteudo) so a quem
+// abre a area do professor deste curso; nas demais linhas o lugar fica vazio, para a coluna ficar
+// pareada. Vai sem slug e com allowed explicito porque a regra ("edita cursos ou leciona este
+// curso") nao cabe numa permissao so.
+const acaoDeConteudo = (id) => {
   const url = props.cartoes[id]?.url_conteudo;
-  if (!url) return [];
 
-  return [{
+  return {
     action: 'view',
     module: 'global',
     resource: null,
     allowed: true,
+    oculto: !url,
     label: 'Conteúdo',
     icon: BookOpenIcon,
     variant: 'success',
-    handler: () => router.visit(url),
-  }];
+    handler: () => url && router.visit(url),
+  };
 };
 
 // =========================
@@ -316,8 +317,9 @@ function handleExportCsv(params) {
                   module="treinamento"
                   resource="cursos"
                   size="sm"
+                  alinhar
                   :actions="[
-                    ...acoesDeConteudo(treinamento.id),
+                    acaoDeConteudo(treinamento.id),
                     { action: 'view',   handler: () => emit('view', treinamento.id) },
                     { action: 'edit',   handler: () => emit('edit', treinamento.id),   allowed: canEdit },
                     { action: 'delete', handler: () => emit('delete', treinamento.id), allowed: canDelete },
