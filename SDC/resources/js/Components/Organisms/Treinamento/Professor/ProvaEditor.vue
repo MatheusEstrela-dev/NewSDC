@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue';
+import { DocumentArrowUpIcon } from '@heroicons/vue/24/outline';
 import draggable from '@/lib/vuedraggable-src/vuedraggable.js';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
@@ -7,6 +8,7 @@ import Text from '@/Components/Atoms/Typography/Text.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import QuestaoFormModal from '@/Components/Organisms/Treinamento/Professor/QuestaoFormModal.vue';
+import ImportarQuestoesModal from '@/Components/Organisms/Treinamento/Professor/ImportarQuestoesModal.vue';
 import { useToast } from '@/Composables/useToast';
 import { mensagensDeErro, useProvaApi } from '@/Composables/treinamento/useProvaApi';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
@@ -36,6 +38,7 @@ const errosConfig = ref([]);
 
 const modalAberto = ref(false);
 const questaoEmEdicao = ref(null);
+const importacaoAberta = ref(false);
 
 function aplicar(dados) {
   prova.value = dados;
@@ -87,6 +90,12 @@ async function salvarQuestao(corpo) {
   } else {
     await api.criarQuestao(props.provaId, corpo);
   }
+  await carregar();
+  emit('alterado');
+}
+
+async function aoImportar(criadas) {
+  toast(criadas === 1 ? '1 questão adicionada à prova.' : `${criadas} questões adicionadas à prova.`);
   await carregar();
   emit('alterado');
 }
@@ -165,7 +174,10 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <Text color="muted">{{ questoes.length }} questao(oes)</Text>
-        <Button size="sm" @click="abrirQuestao()">+ Nova questao</Button>
+        <div class="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" :icon="DocumentArrowUpIcon" @click="importacaoAberta = true">Importar de PDF ou Word</Button>
+          <Button size="sm" @click="abrirQuestao()">+ Nova questão</Button>
+        </div>
       </div>
 
       <CardBase v-if="questoes.length === 0">
@@ -211,6 +223,13 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
       :questao="questaoEmEdicao"
       :salvar="salvarQuestao"
       @fechar="modalAberto = false"
+    />
+    <ImportarQuestoesModal
+      :show="importacaoAberta"
+      :treinamento-id="treinamentoId"
+      :prova-id="provaId"
+      @fechar="importacaoAberta = false"
+      @importadas="aoImportar"
     />
     <ConfirmDialog :is-open="confirmacao.aberto" v-bind="confirmacao.opcoes" @confirm="confirmar" @cancel="cancelar" />
   </div>

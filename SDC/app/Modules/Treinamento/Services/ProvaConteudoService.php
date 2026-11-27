@@ -97,6 +97,34 @@ class ProvaConteudoService
     }
 
     /**
+     * Varias questoes de uma vez (importar de PDF/Word, depois da previa): tudo ou nada. Cada uma
+     * passa pela regra de criarQuestao; o erro sai no campo da questao (questoes.N.alternativas)
+     * e diz qual questao, na ordem da previa, barrou.
+     *
+     * @param  list<array{enunciado: string, alternativas: list<array{texto: string, correta?: bool}>}>  $questoes
+     */
+    public function criarQuestoes(Prova $prova, array $questoes): int
+    {
+        return ConexaoTreinamento::transacao(function () use ($prova, $questoes): int {
+            foreach (array_values($questoes) as $posicao => $dados) {
+                try {
+                    $this->criarQuestao($prova, $dados);
+                } catch (ValidationException $erro) {
+                    $rotulo = 'Questão '.($posicao + 1).': ';
+                    $erros = [];
+                    foreach ($erro->errors() as $campo => $mensagens) {
+                        $erros["questoes.{$posicao}.{$campo}"] = array_map(fn (string $mensagem) => $rotulo.$mensagem, $mensagens);
+                    }
+
+                    throw ValidationException::withMessages($erros);
+                }
+            }
+
+            return count($questoes);
+        });
+    }
+
+    /**
      * Alternativa com `id` e atualizada; sem `id` e criada; a ativa que nao
      * veio na lista e excluida logicamente. O gabarito troca em duas escritas
      * (desmarca todas, marca a nova) por causa do indice unico parcial.
