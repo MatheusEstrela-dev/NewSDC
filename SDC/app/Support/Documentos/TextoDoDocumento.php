@@ -24,8 +24,11 @@ final class TextoDoDocumento
 {
     private const TEMPO_LIMITE_SEGUNDOS = 30;
 
-    /** Teto do XML do documento descompactado (contra .docx que infla). */
-    private const XML_MAXIMO_BYTES = 30 * 1024 * 1024;
+    /** Prova nao passa disso; o resto do PDF nem e lido (tempo e memoria do worker). */
+    private const PAGINAS_MAXIMAS = 200;
+
+    /** Teto de cada parte XML descompactada (contra .docx que infla); a de uma prova tem poucas centenas de KB. */
+    private const XML_MAXIMO_BYTES = 10 * 1024 * 1024;
 
     private const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -45,7 +48,7 @@ final class TextoDoDocumento
             return null;
         }
 
-        $processo = new Process([$binario, '-enc', 'UTF-8', '-nopgbrk', $caminho, '-']);
+        $processo = new Process([$binario, '-enc', 'UTF-8', '-nopgbrk', '-l', (string) self::PAGINAS_MAXIMAS, $caminho, '-']);
         $processo->setTimeout(self::TEMPO_LIMITE_SEGUNDOS);
 
         try {
@@ -103,9 +106,16 @@ final class TextoDoDocumento
         return $conteudo === false ? null : $conteudo;
     }
 
-    /** XML sem acesso a rede; sem LIBXML_NOENT, as entidades nao sao expandidas (XXE). */
+    /**
+     * XML sem DTD e sem rede. O Word nunca grava DOCTYPE; com ele, uma entidade interna se expande a
+     * cada referencia ao ler o texto (mesmo sem LIBXML_NOENT) e o documento incha ate derrubar o worker.
+     */
     public static function xml(string $conteudo): ?DOMDocument
     {
+        if (preg_match('/<!DOCTYPE|<!ENTITY/i', $conteudo) === 1) {
+            return null;
+        }
+
         $documento = new DOMDocument();
         $anterior = libxml_use_internal_errors(true);
         $ok = $documento->loadXML($conteudo, LIBXML_NONET);
