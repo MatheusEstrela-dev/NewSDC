@@ -106,7 +106,14 @@ function descricaoDoItem(item) {
               <template v-if="estadoDoItem(item) === 'concluido'">&#10003;</template>
               <template v-else-if="estadoDoItem(item) === 'atual'">&#9654;</template>
             </span>
-            <span class="min-w-0 flex-1 truncate" :class="{ 'text-slate-400 dark:text-slate-500': !item.liberado }">{{ item.titulo }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate" :class="{ 'text-slate-400 dark:text-slate-500': !item.liberado }">{{ item.titulo }}</span>
+              <span
+                v-if="item.data_rotulo"
+                class="block truncate text-[11px] font-normal"
+                :class="item.data_e_abertura ? 'font-semibold text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'"
+              >{{ item.data_e_abertura ? `Abre ${item.data_rotulo}` : item.data_rotulo }}</span>
+            </span>
             <span v-if="!item.liberado && item.tipo !== 'PROVA'" class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Bloqueado</span>
             <span v-else-if="item.tipo === 'PROJETO'" class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
               {{ item.entrega_label ?? 'PROJETO' }}

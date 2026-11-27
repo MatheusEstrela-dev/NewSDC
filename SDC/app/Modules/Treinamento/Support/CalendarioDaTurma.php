@@ -26,12 +26,14 @@ final readonly class CalendarioDaTurma
     /**
      * @param  array<int, CarbonImmutable>  $provasAbremEm  modulo_item_id => inicio futuro, so de prova sem tentativa
      * @param  list<int>  $provasIniciadas  modulo_item_id das provas com data futura que ja tem tentativa
+     * @param  array<int, string>  $datasDosItens  modulo_item_id => rotulo da data lancada no cronograma (passada ou futura)
      */
     private function __construct(
         private bool $aulasComecaram,
         private ?CarbonImmutable $aulasComecamEm,
         private array $provasAbremEm,
         private array $provasIniciadas,
+        private array $datasDosItens = [],
     ) {}
 
     public static function daInscricao(Inscricao $inscricao): self
@@ -56,6 +58,7 @@ final readonly class CalendarioDaTurma
         $comCalendario = $porInscricao->filter(fn (?Turma $t) => $t?->temCalendario() === true);
         $datas = self::datasFuturasDeProva($comCalendario->pluck('id')->unique()->all(), $agora);
         $tentativas = self::provasComTentativa($comCalendario->keys()->all(), $datas);
+        $rotulos = self::rotulosDosItens($comCalendario->pluck('id')->unique()->all());
 
         $calendarios = [];
         foreach ($porInscricao as $inscricaoId => $turma) {
@@ -72,6 +75,7 @@ final readonly class CalendarioDaTurma
                 $turma->aulas_inicio === null ? null : CarbonImmutable::instance($turma->aulas_inicio),
                 array_diff_key($daTurma, array_flip($iniciadas)),
                 $iniciadas,
+                $rotulos[$turma->id] ?? [],
             );
         }
 
@@ -98,6 +102,12 @@ final readonly class CalendarioDaTurma
     public function provaAbreEm(int $moduloItemId): ?CarbonImmutable
     {
         return $this->provasAbremEm[$moduloItemId] ?? null;
+    }
+
+    /** Data lancada pelo professor para o item na turma ("22/12" ou "22/12 a 24/12"); null sem entrada ou sem calendario. */
+    public function dataDoItem(int $moduloItemId): ?string
+    {
+        return $this->datasDosItens[$moduloItemId] ?? null;
     }
 
     public function provaIniciada(int $moduloItemId): bool
@@ -155,6 +165,40 @@ final readonly class CalendarioDaTurma
         }
 
         return $datas;
+    }
+
+    /**
+     * Rotulo da data de todo item ligado ao cronograma das turmas (uma consulta);
+     * havendo mais de uma entrada para o item na turma, vale a mais cedo.
+     *
+     * @param  list<int>  $turmaIds
+     * @return array<int, array<int, string>> turma_id => modulo_item_id => rotulo
+     */
+    private static function rotulosDosItens(array $turmaIds): array
+    {
+        if ($turmaIds === []) {
+            return [];
+        }
+
+        $rotulos = [];
+        $linhas = CursoCronograma::query()
+            ->whereNotNull('modulo_item_id')
+            ->whereIn('turma_id', $turmaIds)
+            ->orderByDesc('inicio')
+            ->get(['turma_id', 'modulo_item_id', 'inicio', 'fim']);
+        foreach ($linhas as $linha) {
+            $rotulos[$linha->turma_id][$linha->modulo_item_id] = self::rotuloDoPeriodo($linha->inicio, $linha->fim);
+        }
+
+        return $rotulos;
+    }
+
+    /** 22/12 ou, quando termina em outro dia, 22/12 a 24/12. */
+    private static function rotuloDoPeriodo(CarbonInterface $inicio, ?CarbonInterface $fim): string
+    {
+        $rotulo = Turma::dataCurta($inicio);
+
+        return $fim !== null && ! $fim->isSameDay($inicio) ? $rotulo.' a '.Turma::dataCurta($fim) : $rotulo;
     }
 
     /**

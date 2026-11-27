@@ -276,7 +276,14 @@ onBeforeUnmount(enviarPendente);
         <template v-else-if="itemAtual">
           <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
             <span>Pasta {{ itemAtual.pastaIndice }} · {{ itemAtual.pasta }} &rsaquo;</span>
-            <b class="text-slate-800 dark:text-slate-100">{{ itemAtual.titulo }}</b>
+            <b class="min-w-0 break-words text-slate-800 dark:text-slate-100">{{ itemAtual.titulo }}</b>
+            <span
+              v-if="itemAtual.data_rotulo"
+              class="rounded px-1.5 py-0.5 text-[11px]"
+              :class="itemAtual.data_e_abertura
+                ? 'bg-amber-100 font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
+                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'"
+            >{{ itemAtual.data_e_abertura ? `Abre ${itemAtual.data_rotulo}` : itemAtual.data_rotulo }}</span>
           </div>
 
           <!-- Descricao do item (texto rico do professor); o projeto a mostra no proprio corpo. -->

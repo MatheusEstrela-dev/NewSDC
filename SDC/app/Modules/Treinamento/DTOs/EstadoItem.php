@@ -23,6 +23,7 @@ final readonly class EstadoItem
         public ?array $video = null,
         public ?array $prova = null,
         public ?CarbonImmutable $abreEm = null,
+        public ?string $dataRotulo = null,
     ) {}
 
     /**
@@ -51,6 +52,9 @@ final readonly class EstadoItem
             'video' => $this->video,
             'prova' => $this->prova,
             'abre_em' => $this->abreEm?->toIso8601String(),
+            'data_rotulo' => $this->dataRotulo,
+            // Data que ainda trava a prova: a sala a destaca ("abre 22/12").
+            'data_e_abertura' => $this->abreEm !== null,
             'abre_em_rotulo' => $this->abreEm === null ? null : CalendarioDaTurma::rotuloDaAbertura($this->abreEm),
         ];
     }
