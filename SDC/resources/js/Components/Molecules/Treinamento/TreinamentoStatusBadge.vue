@@ -26,13 +26,14 @@ const props = defineProps({
   },
 });
 
-// Semantica comum aos modulos: default = ainda nao iniciado, warning = em
-// andamento, success = concluido, neutral = encerrado sem desfecho.
+// Semantica do atomo Badge: info = planejado (ainda nao comecou, sem juizo de estado), warning =
+// em andamento, success = concluido, danger = cancelado (o mesmo vermelho do status de exibicao
+// da Gestao). Planejado e cancelado eram dois cinzas e se confundiam na lista.
 const VARIANTS = {
-  PLANEJADO: 'default',
+  PLANEJADO: 'info',
   EM_ANDAMENTO: 'warning',
   CONCLUIDO: 'success',
-  CANCELADO: 'neutral',
+  CANCELADO: 'danger',
 };
 
 const variant = computed(() => VARIANTS[props.status] ?? 'default');
