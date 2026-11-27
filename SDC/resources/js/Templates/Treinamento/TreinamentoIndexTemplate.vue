@@ -337,18 +337,10 @@ function handleExportCsv(params) {
         </tbody>
       </table>
       </div>
-
-      <!-- Pagination - dentro do mesmo card da tabela, nao flutuando separada -->
-      <div v-if="pagination" class="border-t border-slate-200 dark:border-slate-700 px-4 py-3">
-        <Pagination
-          :pagination="pagination"
-          @page-change="(page) => emit('filter', { ...localFilters, page })"
-        />
-      </div>
     </div>
 
-    <!-- Pagination (modo grade) -->
-    <div v-if="pagination && (viewMode === 'grid' || isMobile)" class="mt-6">
+    <!-- Paginacao no padrao do RAT: bloco proprio abaixo da lista (tabela ou grade), fora do cartao. -->
+    <div v-if="pagination" class="mt-6">
       <Pagination
         :pagination="pagination"
         @page-change="(page) => emit('filter', { ...localFilters, page })"

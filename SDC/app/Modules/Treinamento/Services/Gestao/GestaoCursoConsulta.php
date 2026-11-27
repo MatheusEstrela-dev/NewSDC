@@ -144,6 +144,8 @@ class GestaoCursoConsulta
         return [
             ...CursoDoMenu::de($curso),
             'modalidade' => $curso->modalidade->value,
+            // O menu lateral do curso (MenuCurso) le esta marca, igual ao CursoDoMenu.
+            'ead' => $curso->isEad(),
             'modalidade_label' => $curso->modalidade->getLabel(),
             'status' => $curso->status->value,
             'status_label' => $curso->status->getLabel(),
