@@ -4,6 +4,14 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Pacotes que so a apresentacao PPTX da sala usa (ver manualChunks). Comparados pela pasta
+// exata em node_modules: nomes curtos como 'lie' nao podem casar com outros caminhos.
+const SO_NA_APRESENTACAO = [
+    '@aiden0z/pptx-renderer', 'echarts', 'zrender', 'mtx-decompressor',
+    'jszip', 'pako', 'lie', 'immediate', 'setimmediate', 'readable-stream',
+    'core-util-is', 'process-nextick-args', 'string_decoder', 'util-deprecate',
+];
+
 export default defineConfig({
     plugins: [
         laravel({
@@ -172,13 +180,19 @@ export default defineConfig({
                         // com eles no vendor-other o chunk eager era 421 KB,
                         // mesmo depois de remover o import estatico do
                         // resources/js/echo.js.
+                        //
+                        // Apresentacao PPTX da sala (pptx-renderer, com echarts e
+                        // jszip que so ela usa) idem: baixa quando um material PPTX
+                        // abre. No vendor-other ela ia para toda pagina e estourava
+                        // o teto de 2 MiB do precache do PWA (o build falha).
                         if (
                             id.includes('apexcharts') ||
                             id.includes('leaflet') ||
                             id.includes('fullcalendar') ||
                             id.includes('vuedraggable') || id.includes('sortablejs') ||
                             id.includes('pusher-js') || id.includes('laravel-echo') ||
-                            id.includes('hls.js')
+                            id.includes('hls.js') ||
+                            SO_NA_APRESENTACAO.some((pacote) => id.includes(`/node_modules/${pacote}/`))
                         ) {
                             return undefined;
                         }
