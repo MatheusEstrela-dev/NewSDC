@@ -1,15 +1,18 @@
 <template>
   <!-- ===== MODO GRUPO ===== -->
   <div v-if="isGroupMode" class="flex items-center gap-2">
-    <ButtonIcon
-      v-for="(item, idx) in visibleInlineActions"
-      :key="`inline-${idx}-${item.action}`"
-      :icon="item.icon ?? ActionIcons[item.action]"
-      :variant="item.variant ?? ActionIconVariants[item.action] ?? 'secondary'"
-      :size="size"
-      :title="item.label ?? ActionLabels[item.action] ?? item.action"
-      @click="item.handler"
-    />
+    <template v-for="(vaga, idx) in vagasInline" :key="`inline-${idx}-${vaga.item.action}`">
+      <ButtonIcon
+        v-if="vaga.visivel"
+        :icon="vaga.item.icon ?? ActionIcons[vaga.item.action]"
+        :variant="vaga.item.variant ?? ActionIconVariants[vaga.item.action] ?? 'secondary'"
+        :size="size"
+        :title="vaga.item.label ?? ActionLabels[vaga.item.action] ?? vaga.item.action"
+        @click="vaga.item.handler"
+      />
+      <!-- `alinhar`: a acao que nao aparece guarda o lugar, para as colunas da tabela ficarem pareadas. -->
+      <span v-else :class="['inline-block shrink-0', TAMANHO_DA_VAGA[size]]" aria-hidden="true" />
+    </template>
 
     <Dropdown
       v-if="visibleMenuActions.length > 0"
@@ -43,6 +46,7 @@
         </button>
       </template>
     </Dropdown>
+    <span v-else-if="alinhar" :class="['inline-block shrink-0', TAMANHO_DA_VAGA[size]]" aria-hidden="true" />
   </div>
 
   <!-- ===== MODO UNICO (compatibilidade) ===== -->
@@ -295,6 +299,9 @@ const ACTION_ALIAS = {
 
 const UI_ONLY_ACTIONS = ['options', 'warning', 'notifications'];
 
+// Lugar vazio do mesmo tamanho do ButtonIcon de cada tamanho (padding + icone), para `alinhar`.
+const TAMANHO_DA_VAGA = { sm: 'h-6 w-6', md: 'h-8 w-8', lg: 'h-10 w-10' };
+
 const props = defineProps({
   module: { type: String, default: 'global' },
   resource: { type: String, default: null },
@@ -310,6 +317,8 @@ const props = defineProps({
     ].includes(value),
   },
   actions: { type: Array, default: null },
+  // Modo grupo: guarda o lugar de cada acao que nao aparece e o do menu (colunas pareadas na tabela).
+  alinhar: { type: Boolean, default: false },
   allowed: { type: Boolean, default: null },
   /*
    * Verbo a usar no slug de permissao, no lugar da `action`.
@@ -404,29 +413,27 @@ function hasPermissionFor({ action, module = props.module, resource = props.reso
 
 const isGroupMode = computed(() => Array.isArray(props.actions));
 
-const visibleInlineActions = computed(() =>
-  (props.actions ?? [])
-    .filter(a => (a.placement ?? 'inline') === 'inline')
-    .filter(a => hasPermissionFor({
-      action: a.action,
-      module: a.module,
-      resource: a.resource,
-      allowed: a.allowed ?? null,
-      aliasOverride: a.aliasOverride ?? null,
-    }))
-);
+// Item do grupo que aparece: `oculto` (regra da tela, ex.: curso sem conteudo) some ate para o
+// super-admin; o resto segue a permissao.
+const mostra = (a) => !a.oculto && hasPermissionFor({
+  action: a.action,
+  module: a.module,
+  resource: a.resource,
+  allowed: a.allowed ?? null,
+  aliasOverride: a.aliasOverride ?? null,
+});
 
-const visibleMenuActions = computed(() =>
-  (props.actions ?? [])
-    .filter(a => a.placement === 'menu')
-    .filter(a => hasPermissionFor({
-      action: a.action,
-      module: a.module,
-      resource: a.resource,
-      allowed: a.allowed ?? null,
-      aliasOverride: a.aliasOverride ?? null,
-    }))
-);
+const inlineActions = computed(() => (props.actions ?? []).filter(a => (a.placement ?? 'inline') === 'inline'));
+
+const visibleInlineActions = computed(() => inlineActions.value.filter(mostra));
+
+// Com `alinhar`, toda acao inline ocupa o seu lugar (vazio quando nao aparece) e o menu de opcoes
+// tambem: em coluna de tabela os icones ficam pareados entre as linhas.
+const vagasInline = computed(() => (props.alinhar
+  ? inlineActions.value.map((item) => ({ item, visivel: mostra(item) }))
+  : visibleInlineActions.value.map((item) => ({ item, visivel: true }))));
+
+const visibleMenuActions = computed(() => (props.actions ?? []).filter(a => a.placement === 'menu').filter(mostra));
 
 const hasPermissionSingle = computed(() => hasPermissionFor({
   action: props.action,

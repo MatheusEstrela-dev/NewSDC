@@ -17,6 +17,9 @@ use Inertia\Response;
 
 class InscricaoIndexController extends Controller
 {
+    /** Telas que abrem as inscricoes de uma turma ("Ver inscritos") e para onde o Voltar devolve. */
+    private const ORIGENS = ['treinamentos.professor.gestao', 'treinamentos.gestor.show'];
+
     public function __construct(
         private readonly ListasDoCurso $listas,
         private readonly TurmaService $turmas,
@@ -28,6 +31,9 @@ class InscricaoIndexController extends Controller
         VisibilidadeDoCurso::exigir($treinamento, $request->user());
 
         $filters = $request->only(['status', 'busca', 'turma_id']);
+        // Vinda de uma Gestao (so as conhecidas): a trilha poe a Gestao como pai e o Voltar devolve a
+        // ela. Vai tambem nos filtros, que a tela reenvia ao filtrar e paginar.
+        $origem = in_array($request->query('origem'), self::ORIGENS, true) ? (string) $request->query('origem') : null;
         $turmas = $this->turmas->daVersao($treinamento);
         $modulos = $treinamento->modulos;
 
@@ -45,12 +51,13 @@ class InscricaoIndexController extends Controller
                 ]),
             ],
             'inscricoes' => $this->listas->inscritos($treinamento, $filters, caminho: $request->url()),
-            'filters' => $filters,
+            'filters' => $origem === null ? $filters : $filters + ['origem' => $origem],
             'filterOptions' => [
                 'status' => StatusInscricao::toSelectArray(),
                 // Turma unica nao tem o que filtrar: a tela esconde o seletor.
                 'turmas' => $turmas->count() > 1 ? TurmaResource::collection($turmas)->resolve() : [],
             ],
+            'origem' => $origem === null ? null : ['rota' => $origem],
         ]);
     }
 }

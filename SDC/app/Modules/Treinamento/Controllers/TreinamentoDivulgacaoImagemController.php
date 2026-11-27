@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\GeradorImagemDivulgacaoService;
 use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 
@@ -19,16 +20,22 @@ use Illuminate\Support\Facades\Storage;
  */
 class TreinamentoDivulgacaoImagemController extends Controller
 {
-    public function __invoke(GeradorImagemDivulgacaoService $service, Treinamento $treinamento): Response
+    public function __invoke(Request $request, GeradorImagemDivulgacaoService $service, Treinamento $treinamento): Response
     {
-        // Rota publica: curso restrito (lista/REDEC) responde 404 para todo mundo.
-        abort_unless($treinamento->estaPublicado() && VisibilidadeDoCurso::podeVer($treinamento, null), 404);
+        // Curso aberto: imagem publica. Curso restrito (lista/REDEC): so para quem esta logado e
+        // pode ver o curso (o gestor na tela dele, o proprio publico); anonimo continua com 404.
+        $publico = VisibilidadeDoCurso::podeVer($treinamento, null);
+        abort_unless(
+            $treinamento->estaPublicado() && ($publico || VisibilidadeDoCurso::podeVer($treinamento, $request->user())),
+            404
+        );
 
         $png = $this->png($service, $treinamento);
 
         return response($png, 200, [
             'Content-Type' => 'image/png',
-            'Cache-Control' => 'public, max-age=3600',
+            // A do curso restrito nao pode ficar em cache compartilhado (proxy/CDN).
+            'Cache-Control' => ($publico ? 'public' : 'private').', max-age=3600',
         ]);
     }
 
