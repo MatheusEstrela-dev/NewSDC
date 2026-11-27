@@ -84,8 +84,10 @@ class ProvaConteudoService
                 'ordem' => ((int) $ultima) + 1,
             ]);
 
+            // Questao nova so tem alternativa nova: um `id` vindo do corpo apontaria para alternativa
+            // de outra questao (ate de outro curso) e a sobrescreveria.
             foreach (array_values($dados['alternativas']) as $posicao => $alternativa) {
-                $this->gravarAlternativa($questao, $alternativa, $posicao + 1);
+                $this->gravarAlternativa($questao, array_diff_key($alternativa, ['id' => true]), $posicao + 1);
             }
 
             $prova->item?->marcarAlterado();
