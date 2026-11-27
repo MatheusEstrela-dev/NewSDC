@@ -6,7 +6,9 @@
  *
  * Cada degrau aponta para uma pagina que o MESMO usuario consegue abrir:
  *
- *  - area interna (servidor): Capacitacoes (lista geral e area do gestor unificadas), Meus cursos;
+ *  - area interna (servidor): o modulo Capacitacoes (sem link, como o cabecalho da sidebar) com
+ *    Painel, Area do Gestor (a lista; dela saem os detalhes e o menu do professor de cada curso),
+ *    Meus cursos, Validar participante e Biblioteca;
  *  - portal do cidadao: so rotas `portal.treinamento.*`, nunca o dashboard
  *    interno, que o guard "cidadao" nao abre.
  *
@@ -40,7 +42,10 @@ const degrau = (label, route, id) => {
 
 const inicio = { label: 'Início', route: 'dashboard' };
 const inicioPortal = { label: 'Início', route: 'portal.treinamento.catalogo' };
-const capacitacoes = degrau('Capacitações', 'treinamentos.index');
+// O modulo, como o cabecalho da secao na sidebar: agrupa as telas e nao e uma pagina (sem link).
+// Painel, Area do Gestor, Meus cursos, Validar e Biblioteca sao irmaos debaixo dele.
+const modulo = aqui('Capacitações');
+const areaDoGestor = degrau('Área do Gestor', 'treinamentos.index');
 const meusCursos = degrau('Meus cursos', 'treinamentos.aluno.index');
 const cursosEEventos = degrau('Cursos e Eventos', 'portal.treinamento.catalogo');
 const minhasInscricoesPortal = degrau('Minhas inscrições', 'portal.treinamento.inscricoes.index');
@@ -62,28 +67,41 @@ const comPasta = (prefixo, raiz, props) => {
     return pasta ? [...prefixo, raiz, aqui(pasta.rotulo)] : [...prefixo, aqui(raiz.label)];
 };
 
+/**
+ * Inscricoes abertas pelo "Ver inscritos" de uma turma voltam para a Gestao de onde vieram: o
+ * servidor manda `origem.rota` (a Gestao do tipo do curso) so quando o link pediu. Sem origem,
+ * a pagina e do curso e volta para os Detalhes.
+ */
+const paiDasInscricoes = (props) => (props?.origem?.rota
+    ? degrau('Gestão', props.origem.rota, idDoCurso(props))
+    : detalhes(props));
+
+// Telas do menu do professor (area de trabalho do curso): entra-se pela Area do Gestor (livro da
+// tabela, cartao da grade) e o Voltar devolve a ela.
+const doMenuDoProfessor = (rotulo) => () => [inicio, modulo, areaDoGestor, aqui(rotulo)];
+
 const trilhas = {
-    'Treinamento/TreinamentoIndex': () => [inicio, aqui('Capacitações')],
-    'Treinamento/Indicadores/Index': () => [inicio, capacitacoes, aqui('Painel')],
-    'Treinamento/ValidarParticipante/Index': () => [inicio, capacitacoes, aqui('Validar participante')],
-    'Treinamento/Biblioteca/Index': () => [inicio, capacitacoes, aqui('Biblioteca')],
-    'Treinamento/TreinamentoCreate': () => [inicio, capacitacoes, aqui('Nova capacitação')],
-    'Treinamento/TreinamentoShow': () => [inicio, capacitacoes, aqui('Detalhes')],
-    'Treinamento/TreinamentoEdit': (props) => [inicio, capacitacoes, detalhes(props), aqui('Edição')],
-    'Treinamento/Inscricoes/Index': (props) => [inicio, capacitacoes, detalhes(props), aqui('Inscrições')],
-    'Treinamento/Certificados/Index': (props) => [inicio, capacitacoes, detalhes(props), aqui('Certificados')],
-    'Treinamento/Gestao/Show': (props) => [inicio, capacitacoes, detalhes(props), aqui('Gestão')],
-    'Treinamento/Gestao/ListaVip': (props) => [inicio, capacitacoes, detalhes(props), aqui('Lista VIP')],
+    'Treinamento/TreinamentoIndex': () => [inicio, modulo, aqui('Área do Gestor')],
+    'Treinamento/Indicadores/Index': () => [inicio, modulo, aqui('Painel')],
+    'Treinamento/ValidarParticipante/Index': () => [inicio, modulo, aqui('Validar participante')],
+    'Treinamento/Biblioteca/Index': () => [inicio, modulo, aqui('Biblioteca')],
+    'Treinamento/TreinamentoCreate': () => [inicio, modulo, areaDoGestor, aqui('Nova capacitação')],
+    'Treinamento/TreinamentoShow': () => [inicio, modulo, areaDoGestor, aqui('Detalhes')],
+    'Treinamento/TreinamentoEdit': (props) => [inicio, modulo, areaDoGestor, detalhes(props), aqui('Edição')],
+    'Treinamento/Inscricoes/Index': (props) => [inicio, modulo, areaDoGestor, paiDasInscricoes(props), aqui('Inscrições')],
+    'Treinamento/Certificados/Index': (props) => [inicio, modulo, areaDoGestor, detalhes(props), aqui('Certificados')],
+    'Treinamento/Gestao/Show': (props) => [inicio, modulo, areaDoGestor, detalhes(props), aqui('Gestão')],
+    'Treinamento/Gestao/ListaVip': doMenuDoProfessor('Lista VIP'),
 
-    'Treinamento/Aluno/MeusCursos': (props) => comPasta([inicio, capacitacoes], meusCursos, props),
-    'Treinamento/Aluno/SalaDeAula': () => [inicio, capacitacoes, meusCursos, aqui('Sala de aula')],
+    'Treinamento/Aluno/MeusCursos': (props) => comPasta([inicio, modulo], meusCursos, props),
+    'Treinamento/Aluno/SalaDeAula': () => [inicio, modulo, meusCursos, aqui('Sala de aula')],
 
-    'Treinamento/Professor/Conteudo': () => [inicio, capacitacoes, aqui('Conteúdo')],
-    'Treinamento/Professor/Provas': () => [inicio, capacitacoes, aqui('Provas')],
-    'Treinamento/Professor/Correcoes': () => [inicio, capacitacoes, aqui('Correções')],
-    'Treinamento/Professor/Alunos': () => [inicio, capacitacoes, aqui('Inscritos')],
-    'Treinamento/Professor/Previa': () => [inicio, capacitacoes, aqui('Prévia')],
-    'Treinamento/Professor/Gestao': () => [inicio, capacitacoes, aqui('Gestão')],
+    'Treinamento/Professor/Conteudo': doMenuDoProfessor('Conteúdo'),
+    'Treinamento/Professor/Provas': doMenuDoProfessor('Provas'),
+    'Treinamento/Professor/Correcoes': doMenuDoProfessor('Correções'),
+    'Treinamento/Professor/Alunos': doMenuDoProfessor('Inscritos'),
+    'Treinamento/Professor/Previa': doMenuDoProfessor('Prévia'),
+    'Treinamento/Professor/Gestao': doMenuDoProfessor('Gestão'),
 
     'Treinamento/Portal/Catalogo': (props) => comPasta([inicioPortal], cursosEEventos, props),
     'Treinamento/Portal/Detalhe': () => [inicioPortal, cursosEEventos, aqui('Detalhes')],

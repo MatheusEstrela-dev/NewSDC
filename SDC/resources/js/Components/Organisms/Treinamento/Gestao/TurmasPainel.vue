@@ -36,7 +36,8 @@ function haOutraTurmaAtiva(turma) {
 }
 
 function linkDosInscritos(turma) {
-  return route('treinamentos.inscricoes.index', { treinamento: props.cursoId, turma_id: turma.id });
+  // `origem`: a Gestao em que o painel esta, para o Voltar das inscricoes devolver a ela.
+  return route('treinamentos.inscricoes.index', { treinamento: props.cursoId, turma_id: turma.id, origem: route().current() });
 }
 
 function textoDeVagas(turma) {
