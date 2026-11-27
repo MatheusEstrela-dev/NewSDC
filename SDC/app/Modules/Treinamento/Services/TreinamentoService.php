@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Jobs\EmitirCertificadosTreinamentoJob;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Rules\CursoSemOutroEad;
+use App\Modules\Treinamento\Services\Video\AutorizacaoVideoService;
 use App\Modules\Shared\BaseService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -225,7 +226,10 @@ class TreinamentoService extends BaseService
         }
     }
 
-    public function transicionarStatus(Treinamento $treinamento, StatusTreinamento $novoStatus): void
+    /**
+     * @param  int|null  $por  quem muda (grava quem encerrou ao concluir ou cancelar)
+     */
+    public function transicionarStatus(Treinamento $treinamento, StatusTreinamento $novoStatus, ?int $por = null): void
     {
         if (!$treinamento->status->canTransitionTo($novoStatus)) {
             throw new \DomainException(
@@ -236,14 +240,25 @@ class TreinamentoService extends BaseService
         $anterior = $treinamento->status;
 
         if ($novoStatus === StatusTreinamento::CONCLUIDO) {
-            $treinamento->finalizar();
+            $treinamento->finalizar($por);
+            $this->aposEncerrar($treinamento);
             $this->registrarMudancaDeStatus($treinamento, $anterior, $novoStatus);
             EmitirCertificadosTreinamentoJob::dispatch($treinamento->id);
             return;
         }
 
         $treinamento->update(['status' => $novoStatus->value]);
+        if ($novoStatus->encerraOCurso()) {
+            $treinamento->registrarEncerramento($por);
+            $this->aposEncerrar($treinamento);
+        }
         $this->registrarMudancaDeStatus($treinamento, $anterior, $novoStatus);
+    }
+
+    /** O video autoriza por sessao com cache: o curso encerrado perde o video agora, nao ao fim do TTL. */
+    private function aposEncerrar(Treinamento $treinamento): void
+    {
+        app(AutorizacaoVideoService::class)->revogarAutorizacoesDoCurso((int) $treinamento->id);
     }
 
     private function registrarMudancaDeStatus(Treinamento $treinamento, StatusTreinamento $anterior, StatusTreinamento $novo): void

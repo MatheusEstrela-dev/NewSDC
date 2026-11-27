@@ -77,6 +77,8 @@ class Treinamento extends Model implements Rastreavel
         'status' => StatusTreinamento::class,
         'situacao' => SituacaoCurso::class,
         'situacao_alterada_em' => 'datetime',
+        'encerrado_em' => 'datetime',
+        'encerrado_por' => 'integer',
         'municipio_id' => 'integer',
         'curso_id' => 'integer',
         'pasta_id' => 'integer',
@@ -196,6 +198,15 @@ class Treinamento extends Model implements Rastreavel
             $turma->pasta_id ??= Pasta::query()
                 ->where('chave', ClassificacaoDeOferta::chavePadrao($turma->tipo, $turma->modalidade, (bool) $turma->com_tutoria))
                 ->value('id');
+        });
+
+        // Prazo estendido reabre o curso que a data tinha encerrado (encerrado_por NULL); o
+        // encerramento do gestor (concluir, cancelar) nao volta.
+        static::saving(function (self $curso): void {
+            if ($curso->isDirty('data_fim') && $curso->encerrado_em !== null && $curso->encerrado_por === null
+                && ! ($curso->status?->encerraOCurso() ?? false) && ! $curso->prazoVencido()) {
+                $curso->encerrado_em = null;
+            }
         });
     }
 
@@ -332,13 +343,47 @@ class Treinamento extends Model implements Rastreavel
         return $this->situacao ?? SituacaoCurso::ATIVO;
     }
 
+    /** A data de fim ja passou (o ultimo dia ainda conta como aberto). */
+    public function prazoVencido(): bool
+    {
+        return $this->data_fim !== null && $this->data_fim->lt(today());
+    }
+
+    /**
+     * Encerrado para o aluno: pelo gestor (concluir, cancelar) ou pela data de fim. A data vale na
+     * hora; o agendador (treinamento:encerrar-vencidos) grava encerrado_em para o historico.
+     */
+    public function estaEncerrado(): bool
+    {
+        return $this->encerrado_em !== null || $this->prazoVencido();
+    }
+
+    /** Por que o aluno esta fora da sala agora (pausa, desativacao, encerramento); null = pode usar. */
+    public function bloqueioDoAluno(): ?string
+    {
+        return $this->situacaoEfetiva()->mensagemDeBloqueio()
+            ?? ($this->estaEncerrado() ? 'Curso encerrado.' : null);
+    }
+
     /**
      * Ponto unico de "o aluno pode usar este curso agora" (sala, itens,
      * arquivos, progresso, entregas, prova e video, nos dois escopos).
      */
     public function alunoAcessaAgora(): bool
     {
-        return $this->isEad() && $this->estaPublicado() && $this->situacaoEfetiva()->permiteAcessoDoAluno();
+        return $this->isEad() && $this->estaPublicado() && $this->bloqueioDoAluno() === null;
+    }
+
+    /**
+     * Encerramento pelo gestor (concluir, cancelar). Update direto: nao dispara a trilha do model e
+     * so troca um encerramento pela data (sem autor), nunca o de outro gestor.
+     */
+    public function registrarEncerramento(?int $por): void
+    {
+        self::query()->whereKey($this->getKey())
+            ->where(fn ($q) => $q->whereNull('encerrado_em')->orWhereNull('encerrado_por'))
+            ->update(['encerrado_em' => now(), 'encerrado_por' => $por]);
+        $this->refresh();
     }
 
     /**
@@ -399,12 +444,13 @@ class Treinamento extends Model implements Rastreavel
         $this->update(['presenca_liberada' => false]);
     }
 
-    public function finalizar(): void
+    public function finalizar(?int $por = null): void
     {
         $this->update([
             'status' => StatusTreinamento::CONCLUIDO,
             'finalizado_em' => now(),
         ]);
+        $this->registrarEncerramento($por);
     }
 
     // Accessors

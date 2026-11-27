@@ -61,7 +61,7 @@ class MinhasInscricoesController extends Controller
     private function salas(Collection $inscricoes): array
     {
         $comSala = $inscricoes
-            ->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA && $i->treinamento?->isEad() && $i->treinamento->situacaoEfetiva()->permiteAcessoDoAluno());
+            ->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA && $i->treinamento?->isEad() && $i->treinamento->bloqueioDoAluno() === null);
         // Trilha de todas em lote (sem N+1 por curso).
         $estados = $this->trilha->estadosDeInscricoes($comSala);
 

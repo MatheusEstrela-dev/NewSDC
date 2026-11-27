@@ -96,7 +96,7 @@ class MeusCursosController extends Controller
         $abertas = $inscricoes->filter(fn (Inscricao $i) => $i->status === StatusInscricao::APROVADA
             && $i->treinamento->isEad()
             && ! $i->estaConcluida()
-            && $i->treinamento->situacaoEfetiva()->permiteAcessoDoAluno());
+            && $i->treinamento->bloqueioDoAluno() === null);
         if ($abertas->isEmpty()) {
             return [];
         }
@@ -258,6 +258,8 @@ class MeusCursosController extends Controller
         $aprovada = $inscricao->status === StatusInscricao::APROVADA;
         $ead = $inscricao->treinamento->isEad();
         $situacao = $inscricao->treinamento->situacaoEfetiva();
+        // Encerrado (pelo gestor ou pela data) so pesa no EAD, que tem sala.
+        $encerrado = $ead && $inscricao->treinamento->estaEncerrado();
         $avaliacao = $estado === null ? null : SituacaoAvaliacaoCurso::de(
             $inscricao->avaliacao !== null,
             $this->conclusao->requisitosCumpridos($inscricao, $estado),
@@ -281,10 +283,11 @@ class MeusCursosController extends Controller
             'tipo_label' => $inscricao->treinamento->tipo?->getLabel(),
             'eh_evento' => $inscricao->treinamento->tipo?->ehEvento() ?? false,
             'detalhe_url' => $ead ? null : route('treinamentos.show', $inscricao->treinamento_id),
-            'sala_url' => $ead && $aprovada && $situacao->permiteAcessoDoAluno() ? route('treinamentos.aluno.sala', $inscricao->treinamento_id) : null,
+            'sala_url' => $ead && $aprovada && $inscricao->treinamento->bloqueioDoAluno() === null ? route('treinamentos.aluno.sala', $inscricao->treinamento_id) : null,
             'situacao' => $situacao->value,
-            'situacao_label' => $situacao->getLabel(),
-            'situacao_variant' => $situacao->getVariant(),
+            'situacao_label' => $encerrado ? 'Encerrado' : $situacao->getLabel(),
+            'situacao_variant' => $encerrado ? 'neutral' : $situacao->getVariant(),
+            'encerrado' => $encerrado,
             'modo_acesso' => $inscricao->treinamento->modo_acesso->value,
         ];
     }

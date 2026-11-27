@@ -26,7 +26,8 @@ class TreinamentoTransicionarStatusController extends Controller
         try {
             $this->treinamentoService->transicionarStatus(
                 $treinamento,
-                StatusTreinamento::from($validated['status'])
+                StatusTreinamento::from($validated['status']),
+                $request->user()?->getKey(),
             );
         } catch (\DomainException $e) {
             return back()->withErrors(['status' => $e->getMessage()]);

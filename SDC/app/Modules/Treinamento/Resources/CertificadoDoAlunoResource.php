@@ -47,7 +47,7 @@ class CertificadoDoAlunoResource extends CertificadoResource
         $curso = $this->treinamento;
         $servidor = $this->inscricao->inscrito_type === User::class;
 
-        if ($curso->isEad() && $curso->situacaoEfetiva()->permiteAcessoDoAluno()) {
+        if ($curso->isEad() && $curso->bloqueioDoAluno() === null) {
             return $servidor
                 ? route('treinamentos.aluno.sala', $curso->id)
                 : route('portal.treinamento.cursos.sala', $curso->link_publico_slug);

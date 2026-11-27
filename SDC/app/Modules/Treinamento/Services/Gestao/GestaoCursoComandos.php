@@ -204,7 +204,7 @@ class GestaoCursoComandos
     {
         // transicionarStatus ja grava o CURSO_CANCELADO no historico: aqui so
         // entra a linha do motivo, quando houver, para nao duplicar o evento.
-        $this->treinamentos->transicionarStatus($curso, StatusTreinamento::CANCELADO);
+        $this->treinamentos->transicionarStatus($curso, StatusTreinamento::CANCELADO, (int) $autor->getKey());
 
         if ($motivo !== null && trim($motivo) !== '') {
             $this->historico->registrar(

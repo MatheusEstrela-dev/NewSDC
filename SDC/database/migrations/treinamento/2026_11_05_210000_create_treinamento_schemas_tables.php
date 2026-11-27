@@ -723,9 +723,17 @@ return new class extends Migration
         // Capa do curso: caminho da imagem no disco privado `treinamentos`.
         // NULL = sem imagem propria, a tela gera uma capa pelo titulo.
         $this->exec('ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS capa_path varchar(255)');
+        // Encerramento para o aluno: quando o curso deixou de estar disponivel na sala. Gravado
+        // ao concluir ou cancelar (encerrado_por = quem) e pelo agendador quando a data_fim vence
+        // (encerrado_por NULL). Curso ja concluido ou cancelado herda a data da finalizacao.
+        $this->exec('ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS encerrado_em timestamp(0)');
+        $this->exec('ALTER TABLE treinamento.treinamentos ADD COLUMN IF NOT EXISTS encerrado_por bigint');
+        $this->exec("UPDATE treinamento.treinamentos SET encerrado_em = COALESCE(finalizado_em, updated_at, now())
+            WHERE encerrado_em IS NULL AND status IN ('CONCLUIDO', 'CANCELADO')");
         $this->indices('treinamento.treinamentos', [
             'treinamentos_situacao_index' => 'situacao',
             'treinamentos_situacao_alterada_por_fkidx' => 'situacao_alterada_por',
+            'treinamentos_encerrado_por_fkidx' => 'encerrado_por',
         ]);
     }
 
