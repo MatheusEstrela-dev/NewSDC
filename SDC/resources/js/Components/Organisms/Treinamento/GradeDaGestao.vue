@@ -45,7 +45,7 @@ function abrirCertificado(url) {
 
     <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
       <CursoEadCard v-for="curso in cartoes" :key="curso.id" :curso="curso" modo="professor">
-        <template v-if="curso.eh_ead" #capa-acoes>
+        <template v-if="curso.gerencia" #capa-acoes>
           <CapaCursoUpload :curso="curso" />
         </template>
 
@@ -73,7 +73,7 @@ function abrirCertificado(url) {
           </div>
           <div v-else class="flex flex-wrap gap-2">
             <!-- Sem "Previa" aqui: ela ja fica no menu do curso (Estrutura da turma). -->
-            <Button size="sm" :href="route('treinamentos.professor.conteudo', curso.id)">Conteúdo</Button>
+            <Button v-if="curso.url_conteudo" size="sm" :href="curso.url_conteudo">Conteúdo</Button>
             <Button size="sm" variant="outline" :href="curso.url_visualizar">Visualizar</Button>
             <AcoesCicloCurso :curso="curso" />
             <Button v-if="curso.certificado_instrutor_url" size="sm" variant="secondary" @click="abrirCertificado(curso.certificado_instrutor_url)">

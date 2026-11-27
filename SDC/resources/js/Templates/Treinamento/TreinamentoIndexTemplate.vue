@@ -16,7 +16,8 @@ import ChipsDePasta from '@/Components/Molecules/Treinamento/ChipsDePasta.vue';
 import IdentificacaoDoCurso from '@/Components/Molecules/Treinamento/IdentificacaoDoCurso.vue';
 import TreinamentoStatsCards from '@/Components/Organisms/Treinamento/TreinamentoStatsCards.vue';
 import { useMobile } from '@/Composables/useMobile';
-import { ArrowDownTrayIcon, PhotoIcon, QrCodeIcon } from '@heroicons/vue/24/outline';
+import { ArrowDownTrayIcon, BookOpenIcon, PhotoIcon, QrCodeIcon } from '@heroicons/vue/24/outline';
+import { router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { acoesDeVersao } from '@/Support/atalhoDeVersao';
 import ViewModeToggle from '@/Components/Molecules/ViewModeToggle.vue';
@@ -138,6 +139,25 @@ const abrirPastaDoMosaico = (valor) => {
 
 // Cartoes na ordem da lista; sem cartao (nao deve ocorrer) o curso fica fora da grade.
 const cartoesDaGrade = computed(() => props.treinamentos.map((t) => props.cartoes[t.id]).filter(Boolean));
+
+// Livro aberto na linha: o mesmo "Conteudo" da grade. So entra quando o backend libera a area do
+// professor deste curso (url_conteudo); vai sem slug e com allowed explicito porque a regra
+// ("edita cursos ou leciona este curso") nao cabe numa permissao so.
+const acoesDeConteudo = (id) => {
+  const url = props.cartoes[id]?.url_conteudo;
+  if (!url) return [];
+
+  return [{
+    action: 'view',
+    module: 'global',
+    resource: null,
+    allowed: true,
+    label: 'Conteúdo',
+    icon: BookOpenIcon,
+    variant: 'success',
+    handler: () => router.visit(url),
+  }];
+};
 
 // =========================
 // Modal de Exportação CSV (Usando Composable)
@@ -297,6 +317,7 @@ function handleExportCsv(params) {
                   resource="cursos"
                   size="sm"
                   :actions="[
+                    ...acoesDeConteudo(treinamento.id),
                     { action: 'view',   handler: () => emit('view', treinamento.id) },
                     { action: 'edit',   handler: () => emit('edit', treinamento.id),   allowed: canEdit },
                     { action: 'delete', handler: () => emit('delete', treinamento.id), allowed: canDelete },

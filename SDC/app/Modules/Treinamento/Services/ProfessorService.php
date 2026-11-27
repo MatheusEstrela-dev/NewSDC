@@ -82,6 +82,17 @@ class ProfessorService
     }
 
     /**
+     * Abre a area do professor do curso (conteudo, provas, alunos, capa): o grupo de rotas pede
+     * professor.acessar ou cursos.edit, e LecionaCurso pede EAD e admin ou designado. Recebe a
+     * designacao pronta para a lista de cursos nao consultar curso a curso.
+     */
+    public function abreAreaDoCurso(User $usuario, Treinamento $treinamento, bool $designado): bool
+    {
+        return $treinamento->isEad()
+            && ($usuario->can(self::PERMISSAO_ADMIN) || ($designado && $usuario->can(self::PERMISSAO)));
+    }
+
+    /**
      * Cursos e eventos que o usuario ve na Area do Gestor: todos os nao excluidos para o admin,
      * so os designados (professor de EAD) para os demais.
      *
