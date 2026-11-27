@@ -69,6 +69,7 @@ final class TextoDoDocumento
 
         $documento = self::parteDoZip($zip, 'word/document.xml');
         $numeracao = self::parteDoZip($zip, 'word/numbering.xml');
+        $estilos = self::parteDoZip($zip, 'word/styles.xml');
         $zip->close();
 
         if ($documento === null) {
@@ -80,18 +81,49 @@ final class TextoDoDocumento
             return null;
         }
 
-        $rotulos = new NumeracaoDoWord($numeracao === null ? null : self::xml($numeracao));
+        $rotulos = new NumeracaoDoWord($numeracao === null ? null : self::xml($numeracao), $estilos === null ? null : self::xml($estilos));
         $xpath = self::xpath($xml);
         $linhas = [];
 
-        foreach ($xpath->query('//w:body//w:p') ?: [] as $paragrafo) {
-            /** @var DOMElement $paragrafo */
-            $texto = self::textoDoParagrafo($xpath, $paragrafo);
-            $rotulo = $rotulos->rotuloDe($xpath, $paragrafo);
-            $linhas[] = $rotulo !== null && trim($texto) !== '' ? $rotulo.' '.$texto : $texto;
+        // Paragrafo solto, ou linha de tabela (mesma ordem do documento).
+        foreach ($xpath->query('//w:body//w:p[not(ancestor::w:tbl)] | //w:body//w:tr[not(ancestor::w:tr)]') ?: [] as $no) {
+            /** @var DOMElement $no */
+            $paragrafos = $no->localName === 'p' ? [$no] : iterator_to_array($xpath->query('.//w:p', $no) ?: []);
+            $textos = array_map(fn (DOMElement $p) => self::linhaDoParagrafo($xpath, $rotulos, $p), $paragrafos);
+
+            if ($no->localName === 'tr' && self::linhaCurtaDeTabela($xpath, $no, $textos)) {
+                $linhas[] = implode(' | ', array_filter($textos, fn (string $t) => trim($t) !== ''));
+
+                continue;
+            }
+
+            array_push($linhas, ...$textos);
         }
 
         return implode("\n", $linhas);
+    }
+
+    private static function linhaDoParagrafo(DOMXPath $xpath, NumeracaoDoWord $rotulos, DOMElement $paragrafo): string
+    {
+        $texto = self::textoDoParagrafo($xpath, $paragrafo);
+        $rotulo = $rotulos->rotuloDe($xpath, $paragrafo);
+
+        return $rotulo !== null && trim($texto) !== '' ? $rotulo.' '.$texto : $texto;
+    }
+
+    /**
+     * Linha de tabela de celulas curtas (gabarito "Questao | Resposta"): vira uma linha so, senao o
+     * numero e a letra caem em linhas separadas. Celula com texto longo (tabela de layout) fica por paragrafo.
+     *
+     * @param  list<string>  $textos
+     */
+    private static function linhaCurtaDeTabela(DOMXPath $xpath, DOMElement $linha, array $textos): bool
+    {
+        $celulas = $xpath->query('w:tc', $linha)->length ?? 0;
+
+        return $celulas >= 2
+            && count($textos) <= $celulas
+            && array_reduce($textos, fn (bool $curto, string $t) => $curto && mb_strlen(trim($t)) <= 30 && ! str_contains($t, "\n"), true);
     }
 
     private static function parteDoZip(ZipArchive $zip, string $nome): ?string

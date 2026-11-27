@@ -27,10 +27,25 @@ final class NumeracaoDoWord
     /** @var array<string, array<int, int>> numId => nivel => item atual */
     private array $contadores = [];
 
-    public function __construct(?DOMDocument $numeracao)
+    /** @var array<string, array{0: string, 1: int}> styleId => [numId, nivel] (numeracao herdada do estilo) */
+    private array $estilos = [];
+
+    public function __construct(?DOMDocument $numeracao, ?DOMDocument $estilos = null)
     {
         if ($numeracao === null) {
             return;
+        }
+
+        if ($estilos !== null) {
+            $xs = TextoDoDocumento::xpath($estilos);
+            foreach ($xs->query('//w:style[w:pPr/w:numPr/w:numId]') ?: [] as $estilo) {
+                /** @var DOMElement $estilo */
+                $numPr = $xs->query('w:pPr/w:numPr', $estilo)->item(0);
+                $this->estilos[$estilo->getAttributeNS(self::W, 'styleId')] = [
+                    (string) self::valor($xs, 'w:numId', $numPr),
+                    (int) (self::valor($xs, 'w:ilvl', $numPr) ?? 0),
+                ];
+            }
         }
 
         $xpath = TextoDoDocumento::xpath($numeracao);
@@ -63,12 +78,16 @@ final class NumeracaoDoWord
     public function rotuloDe(DOMXPath $xpath, DOMElement $paragrafo): ?string
     {
         $propriedades = $xpath->query('w:pPr/w:numPr', $paragrafo)?->item(0);
-        if (! $propriedades instanceof DOMElement) {
-            return null;
+        if ($propriedades instanceof DOMElement) {
+            $lista = self::valor($xpath, 'w:numId', $propriedades);
+            $nivel = (int) (self::valor($xpath, 'w:ilvl', $propriedades) ?? 0);
+        } else {
+            $estilo = $this->estilos[self::valor($xpath, 'w:pPr/w:pStyle', $paragrafo) ?? ''] ?? null;
+            if ($estilo === null) {
+                return null;
+            }
+            [$lista, $nivel] = $estilo;
         }
-
-        $lista = self::valor($xpath, 'w:numId', $propriedades);
-        $nivel = (int) (self::valor($xpath, 'w:ilvl', $propriedades) ?? 0);
         if ($lista === null || ! isset($this->niveis[$lista][$nivel])) {
             return null;
         }
