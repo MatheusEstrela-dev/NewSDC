@@ -44,6 +44,15 @@ class TreinamentoShowController extends Controller
         }
 
         $user = $request->user();
+
+        // EAD ainda nao publicado so abre para quem o gerencia (gestao ou professor designado);
+        // para os demais, 404 como na grade, sem revelar que o curso existe.
+        if ($treinamento->isEad() && ! $treinamento->estaPublicado()
+            && ! VisibilidadeDoCurso::gerenciaTudo($user)
+            && ! $this->professorService->leciona((int) $user->getKey(), $treinamento)) {
+            abort(404);
+        }
+
         VisibilidadeDoCurso::exigir($treinamento, $user);
 
         // So a inscricao de quem esta logado: a lista de inscritos (nome/e-mail/CPF)
