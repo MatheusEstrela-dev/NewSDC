@@ -100,6 +100,9 @@ class TreinamentoService extends BaseService
             $data['curso_id'] = app(CatalogoService::class)->doTitulo((string) $data['titulo'], $userId)->id;
         }
 
+        // O autor entra na lista de donos do curso (Treinamento::donos).
+        $data['created_by'] ??= $userId;
+
         $treinamento = $this->semColisaoDeVersao(fn () => Treinamento::create($data));
 
         app(HistoricoDoCursoService::class)->registrar(

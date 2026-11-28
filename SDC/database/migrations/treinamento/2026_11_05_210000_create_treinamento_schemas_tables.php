@@ -923,6 +923,20 @@ return new class extends Migration
             'curso_eventos_created_at_index' => 'created_at',
             'curso_eventos_autor_id_fkidx' => 'autor_id',
         ]);
+
+        // O cadastro deixou de gravar o autor por um tempo: quem ficou sem ele recebe o autor
+        // do proprio evento de criacao. So preenche o vazio; rodar de novo nao muda nada.
+        $this->exec(<<<'SQL'
+            UPDATE treinamento.treinamentos t
+            SET created_by = e.autor_id
+            FROM (
+                SELECT DISTINCT ON (treinamento_id) treinamento_id, autor_id
+                FROM treinamento.curso_eventos
+                WHERE tipo = 'CURSO_CRIADO' AND autor_id IS NOT NULL
+                ORDER BY treinamento_id, id
+            ) e
+            WHERE t.id = e.treinamento_id AND t.created_by IS NULL
+            SQL);
     }
 
     /**
