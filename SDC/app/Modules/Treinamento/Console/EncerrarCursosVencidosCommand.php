@@ -24,11 +24,14 @@ class EncerrarCursosVencidosCommand extends Command
     public function handle(AutorizacaoVideoService $video): int
     {
         $hoje = today()->toDateString();
+        // Tutoria: a data de fim e a da turma padrao; turma extra que termina depois segura o curso aberto.
+        $turmaEmAndamento = fn ($turmas) => $turmas->emAndamentoEm($hoje);
 
         $vencidos = Treinamento::query()
             ->whereNull('encerrado_em')
             ->whereNotNull('data_fim')
             ->where('data_fim', '<', $hoje)
+            ->whereDoesntHave('turmas', $turmaEmAndamento)
             ->pluck('id');
 
         if ($vencidos->isNotEmpty()) {
@@ -42,7 +45,7 @@ class EncerrarCursosVencidosCommand extends Command
             ->whereNotNull('encerrado_em')
             ->whereNull('encerrado_por')
             ->whereNotIn('status', [StatusTreinamento::CONCLUIDO->value, StatusTreinamento::CANCELADO->value])
-            ->where(fn ($q) => $q->whereNull('data_fim')->orWhere('data_fim', '>=', $hoje))
+            ->where(fn ($q) => $q->whereNull('data_fim')->orWhere('data_fim', '>=', $hoje)->orWhereHas('turmas', $turmaEmAndamento))
             ->update(['encerrado_em' => null]);
 
         // Update por query nao dispara evento de model: as telas abertas so sabem por este aviso.

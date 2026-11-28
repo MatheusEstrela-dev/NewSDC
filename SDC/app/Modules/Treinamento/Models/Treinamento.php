@@ -349,10 +349,19 @@ class Treinamento extends Model implements Rastreavel
         return $this->situacao ?? SituacaoCurso::ATIVO;
     }
 
-    /** A data de fim ja passou (o ultimo dia ainda conta como aberto). */
+    /**
+     * A data de fim ja passou (o ultimo dia ainda conta como aberto). Em tutoria a data de fim e a
+     * da turma padrao, mas uma turma extra pode terminar depois: o curso so vence quando a ultima
+     * turma ativa terminar (o agendador usa a mesma regra em SQL: Turma::scopeEmAndamentoEm).
+     */
     public function prazoVencido(): bool
     {
-        return $this->data_fim !== null && $this->data_fim->lt(today());
+        if ($this->data_fim === null || ! $this->data_fim->lt(today())) {
+            return false;
+        }
+
+        return ! $this->admiteVariasTurmas()
+            || $this->turmasAtivas()->every(fn (Turma $turma) => $turma->aulasTerminaram());
     }
 
     /**
