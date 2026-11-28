@@ -44,7 +44,15 @@ class ProvaService
             throw (new ModelNotFoundException)->setModel(Prova::class);
         }
 
-        return Prova::query()->where('modulo_item_id', $item->id)->firstOrFail();
+        // Mesma instancia de item na requisicao (servico e visao): le a prova uma vez.
+        if ($item->relationLoaded('prova') && $item->getRelation('prova') !== null) {
+            return $item->getRelation('prova');
+        }
+
+        $prova = Prova::query()->where('modulo_item_id', $item->id)->firstOrFail();
+        $item->setRelation('prova', $prova);
+
+        return $prova;
     }
 
     /**

@@ -23,6 +23,7 @@ use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Observers\CursoTempoRealObserver;
 use App\Modules\Treinamento\Observers\IndicadoresTempoRealObserver;
+use App\Modules\Treinamento\Support\LotacaoDasPessoas;
 use Illuminate\Support\ServiceProvider;
 
 class TreinamentoServiceProvider extends ServiceProvider
@@ -32,7 +33,8 @@ class TreinamentoServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // scoped(), nao singleton(): a lotacao em cache vale so para a requisicao (Octane).
+        $this->app->scoped(LotacaoDasPessoas::class);
     }
 
     /**
