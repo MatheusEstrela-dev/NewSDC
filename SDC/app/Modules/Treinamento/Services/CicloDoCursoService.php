@@ -8,10 +8,12 @@ use App\Models\User;
 use App\Modules\Notificacoes\Enums\AcaoTrilha;
 use App\Modules\Notificacoes\Services\RegistroDeAcao;
 use App\Modules\Treinamento\Enums\SituacaoCurso;
+use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Jobs\ReavaliarConclusoesDoCursoJob;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\Video\AutorizacaoVideoService;
 use App\Modules\Treinamento\Support\AvisoDeCursos;
+use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use Throwable;
 
 /**
@@ -21,47 +23,69 @@ use Throwable;
  * tocados, por isso toda acao e reversivel e o aluno retoma de onde parou.
  *
  * Toda transicao e atomica: o UPDATE so acontece se a situacao ainda e uma das
- * origens validas, entao uma aba desatualizada nunca sobrescreve o estado.
+ * origens validas, entao uma aba desatualizada nunca sobrescreve o estado. A
+ * transicao e o evento do historico do curso andam na mesma transacao.
  */
 class CicloDoCursoService
 {
+    public function __construct(private readonly HistoricoDoCursoService $historico)
+    {
+    }
+
     public function pausar(Treinamento $curso, User $por): void
     {
-        $this->mudar($curso, SituacaoCurso::PAUSADO, [SituacaoCurso::ATIVO], $por, 'curso pausado', 'Somente um curso ativo pode ser pausado.');
+        $this->mudar($curso, SituacaoCurso::PAUSADO, [SituacaoCurso::ATIVO], $por, TipoEventoCurso::CURSO_PAUSADO, 'Somente um curso ativo pode ser pausado.');
     }
 
     public function retomar(Treinamento $curso, User $por): void
     {
-        $this->mudar($curso, SituacaoCurso::ATIVO, [SituacaoCurso::PAUSADO], $por, 'curso retomado', 'Somente um curso pausado pode ser retomado.');
+        $this->mudar($curso, SituacaoCurso::ATIVO, [SituacaoCurso::PAUSADO], $por, TipoEventoCurso::CURSO_RETOMADO, 'Somente um curso pausado pode ser retomado.');
     }
 
     /** Desativa um curso ativo ou pausado. */
     public function desativar(Treinamento $curso, User $por): void
     {
-        $this->mudar($curso, SituacaoCurso::DESATIVADO, [SituacaoCurso::ATIVO, SituacaoCurso::PAUSADO], $por, 'curso desativado', 'O curso ja esta desativado.');
+        $this->mudar($curso, SituacaoCurso::DESATIVADO, [SituacaoCurso::ATIVO, SituacaoCurso::PAUSADO], $por, TipoEventoCurso::CURSO_DESATIVADO, 'O curso ja esta desativado.');
     }
 
     public function reativar(Treinamento $curso, User $por): void
     {
-        $this->mudar($curso, SituacaoCurso::ATIVO, [SituacaoCurso::DESATIVADO], $por, 'curso reativado', 'Somente um curso desativado pode ser reativado.');
+        $this->mudar($curso, SituacaoCurso::ATIVO, [SituacaoCurso::DESATIVADO], $por, TipoEventoCurso::CURSO_REATIVADO, 'Somente um curso desativado pode ser reativado.');
     }
 
     /**
      * @param  list<SituacaoCurso>  $origens  situacoes das quais a transicao e valida
+     * @param  TipoEventoCurso  $evento  evento do historico; o rotulo dele descreve a acao
      */
-    private function mudar(Treinamento $curso, SituacaoCurso $nova, array $origens, User $por, string $detalhe, string $recusa): void
+    private function mudar(Treinamento $curso, SituacaoCurso $nova, array $origens, User $por, TipoEventoCurso $evento, string $recusa): void
     {
         // Update direto: a situacao nao passa pelo $fillable e a trilha de acoes
         // do model nao deve disparar um "editado" alem do aviso explicito abaixo.
-        // O WHERE na situacao de origem e o que torna a transicao atomica.
-        $afetadas = Treinamento::query()
-            ->whereKey($curso->id)
-            ->whereIn('situacao', array_map(fn (SituacaoCurso $s) => $s->value, $origens))
-            ->update([
-                'situacao' => $nova->value,
-                'situacao_alterada_em' => now(),
-                'situacao_alterada_por' => $por->getKey(),
-            ]);
+        // O WHERE na situacao de origem e o que torna a transicao atomica; a
+        // linha travada da a situacao de antes para o historico.
+        $afetadas = ConexaoTreinamento::transacao(function () use ($curso, $nova, $origens, $por, $evento): int {
+            $antes = Treinamento::query()->whereKey($curso->id)->lockForUpdate()->first(['id', 'situacao'])?->situacaoEfetiva()->value;
+            $afetadas = Treinamento::query()
+                ->whereKey($curso->id)
+                ->whereIn('situacao', array_map(fn (SituacaoCurso $s) => $s->value, $origens))
+                ->update([
+                    'situacao' => $nova->value,
+                    'situacao_alterada_em' => now(),
+                    'situacao_alterada_por' => $por->getKey(),
+                ]);
+
+            if ($afetadas === 1) {
+                $this->historico->registrar(
+                    (int) $curso->id,
+                    $evento,
+                    $evento->getLabel().'.',
+                    ['situacao' => ['antes' => $antes, 'depois' => $nova->value]],
+                    (int) $por->getKey(),
+                );
+            }
+
+            return $afetadas;
+        });
         $curso->refresh();
 
         if ($afetadas !== 1) {
@@ -87,7 +111,7 @@ class CicloDoCursoService
 
         // A trilha de acoes e aviso: falhar aqui nao desfaz a transicao ja feita.
         try {
-            app(RegistroDeAcao::class)->registrarNoProtocolo(Treinamento::class, $curso->id, AcaoTrilha::Relacionado, $detalhe);
+            app(RegistroDeAcao::class)->registrarNoProtocolo(Treinamento::class, $curso->id, AcaoTrilha::Relacionado, mb_strtolower($evento->getLabel()));
         } catch (Throwable $e) {
             report($e);
         }

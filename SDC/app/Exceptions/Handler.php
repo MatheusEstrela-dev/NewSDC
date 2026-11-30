@@ -508,8 +508,10 @@ class Handler extends ExceptionHandler
             return 'Unauthenticated';
         }
 
-        if ($e instanceof AuthorizationException) {
-            return 'Forbidden';
+        // 403 com a mesma regra da tela: o motivo de um abort(403, '...') do sistema passa
+        // (ex. "Curso pausado pelo professor." no player); o resto fica com a frase generica.
+        if ($e instanceof AuthorizationException || ($e instanceof HttpException && $e->getStatusCode() === 403)) {
+            return $this->mensagemDeAcessoNegado($e);
         }
 
         if ($e instanceof TokenMismatchException) {

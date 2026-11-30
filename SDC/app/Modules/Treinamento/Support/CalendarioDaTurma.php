@@ -127,8 +127,7 @@ final readonly class CalendarioDaTurma
         $ids = $inscricoes->pluck('turma_id')->filter()->unique()->all();
         $semTurma = $inscricoes->whereNull('turma_id')->pluck('treinamento_id')->unique()->all();
 
-        return Turma::query()
-            ->with('treinamento')
+        $turmas = Turma::query()
             ->where(function ($consulta) use ($ids, $semTurma) {
                 if ($ids !== []) {
                     $consulta->whereIn('id', $ids);
@@ -138,6 +137,34 @@ final readonly class CalendarioDaTurma
                 }
             })
             ->get();
+
+        return self::reaproveitarCurso($turmas, $inscricoes);
+    }
+
+    /**
+     * Entrega a cada turma o curso que as inscricoes ja carregaram (mesma linha, sem
+     * reler); so o que faltou vai em uma consulta.
+     *
+     * @param  Collection<int, Turma>  $turmas
+     * @param  Collection<int, Inscricao>  $inscricoes
+     * @return Collection<int, Turma>
+     */
+    private static function reaproveitarCurso(Collection $turmas, Collection $inscricoes): Collection
+    {
+        $carregados = [];
+        foreach ($inscricoes as $inscricao) {
+            if ($inscricao->relationLoaded('treinamento')) {
+                $carregados[$inscricao->treinamento_id] = $inscricao->getRelation('treinamento');
+            }
+        }
+
+        foreach ($turmas as $turma) {
+            if (array_key_exists($turma->treinamento_id, $carregados)) {
+                $turma->setRelation('treinamento', $carregados[$turma->treinamento_id]);
+            }
+        }
+
+        return $turmas->loadMissing('treinamento');
     }
 
     /** @param  Collection<int, Turma>  $turmas */

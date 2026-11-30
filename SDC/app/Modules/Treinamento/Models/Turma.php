@@ -155,6 +155,19 @@ class Turma extends Model
         return $fim !== null && self::hoje($agora)->greaterThan($fim);
     }
 
+    /** O ultimo dia de aula ja passou (o proprio dia ainda conta); sem data de fim, nunca termina. */
+    public function aulasTerminaram(?CarbonInterface $agora = null): bool
+    {
+        return $this->aulas_fim !== null
+            && self::hoje($agora)->greaterThan(CarbonImmutable::parse($this->aulas_fim)->startOfDay());
+    }
+
+    /** Turma que ainda nao terminou as aulas em $hoje (Y-m-d): a mesma regra de aulasTerminaram(), em SQL. */
+    public function scopeEmAndamentoEm(Builder $query, string $hoje): Builder
+    {
+        return $query->ativas()->where(fn (Builder $q) => $q->whereNull('aulas_fim')->orWhere('aulas_fim', '>=', $hoje));
+    }
+
     public function aulasComecaram(?CarbonInterface $agora = null): bool
     {
         if (! $this->temCalendario() || $this->aulas_inicio === null) {

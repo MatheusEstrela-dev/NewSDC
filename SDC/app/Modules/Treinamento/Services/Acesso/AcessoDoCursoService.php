@@ -56,7 +56,10 @@ class AcessoDoCursoService
                 $resultado = $this->lista->adicionarCpfs($curso, ColagemDeCpfs::analisar((string) $cpfs)['validos'], $autor);
             }
 
-            if ($modoAntes !== $modo || $redecsDepois !== $redecsAntes || $compdecsDepois !== $compdecsAntes) {
+            // Curso criado nesta requisicao nao tinha acesso anterior: o CURSO_CRIADO ja conta a
+            // historia (sem isso, o modo nao lido do DEFAULT do banco virava uma "alteracao").
+            $mudou = $modoAntes !== $modo || $redecsDepois !== $redecsAntes || $compdecsDepois !== $compdecsAntes;
+            if ($mudou && ! $curso->wasRecentlyCreated) {
                 $this->historico->registrar(
                     (int) $curso->id,
                     TipoEventoCurso::CURSO_ATUALIZADO,

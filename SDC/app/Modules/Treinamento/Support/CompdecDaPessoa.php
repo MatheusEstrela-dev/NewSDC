@@ -6,7 +6,6 @@ namespace App\Modules\Treinamento\Support;
 
 use App\Models\User;
 use App\Modules\Compdec\Enums\TipoOrgao;
-use App\Support\Perfil\OrgaoDeLotacao;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -19,7 +18,7 @@ final class CompdecDaPessoa
 {
     public static function municipioId(Model $pessoa): ?int
     {
-        if ($pessoa instanceof User && OrgaoDeLotacao::resolver($pessoa)?->tipo !== TipoOrgao::COMPDEC) {
+        if ($pessoa instanceof User && RedecDaPessoa::lotacao($pessoa)->tipo() !== TipoOrgao::COMPDEC) {
             return null;
         }
 

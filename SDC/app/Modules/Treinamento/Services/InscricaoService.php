@@ -87,6 +87,12 @@ class InscricaoService extends BaseService
             throw new \DomainException('Este curso esta '.mb_strtolower($treinamento->situacaoEfetiva()->getLabel()).' e nao recebe inscricoes.');
         }
 
+        // Concluido, cancelado ou com a data de fim vencida: a mesma regra que recusa a
+        // aprovacao, dita antes da falta de turma aberta, que seria so a consequencia.
+        if ($treinamento->fechadoParaNovosAlunos()) {
+            throw new \DomainException('Este curso está encerrado e não recebe inscrições.');
+        }
+
         // So o status aqui. A vaga fica com ControleDeVagas, sob trava, mais
         // abaixo: contar aprovadas sem trava (como podeReceberInscricao() faz)
         // deixaria duas inscricoes simultaneas ocuparem a ultima vaga e
@@ -248,8 +254,8 @@ class InscricaoService extends BaseService
     public function mensagemDeSucesso(Inscricao $inscricao): string
     {
         return $inscricao->status === StatusInscricao::APROVADA
-            ? 'Inscricao realizada e aprovada!'
-            : 'Inscricao realizada! Aguarde a aprovacao.';
+            ? 'Inscrição realizada e aprovada!'
+            : 'Inscrição realizada! Aguarde a aprovação.';
     }
 
     /**

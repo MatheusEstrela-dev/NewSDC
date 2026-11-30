@@ -31,7 +31,8 @@ final class InscricaoDoAluno
         $bloqueio = $treinamento->bloqueioDoAluno();
         abort_if($bloqueio !== null, 403, (string) $bloqueio);
 
-        return $inscricao;
+        // O curso ja esta em maos: quem seguir pela inscricao nao o le de novo.
+        return $inscricao->setRelation('treinamento', $treinamento);
     }
 
     /**
