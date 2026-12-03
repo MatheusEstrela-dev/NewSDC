@@ -84,6 +84,11 @@ class SecurityHeaders
             "'self'",
             "data:",
             "https:",
+            // Slides em PPTX do Treinamento (pptx-renderer, no navegador): cada imagem do
+            // slide vira um Blob e entra no <img> por URL blob:. Sem isto o navegador
+            // recusa todas, o slide fica com icones de imagem quebrada e aparece o texto
+            // que a foto deveria cobrir. blob: so nasce de script da propria pagina.
+            "blob:",
         ];
 
         $fontSrc = [
