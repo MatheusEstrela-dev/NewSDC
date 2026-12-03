@@ -17,6 +17,7 @@ use App\Modules\Treinamento\Services\InscricaoService;
 use App\Modules\Treinamento\Services\ProfessorService;
 use App\Modules\Treinamento\Services\TreinamentoService;
 use App\Modules\Treinamento\Support\AtalhoDeNovaVersao;
+use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
 use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Request;
@@ -114,11 +115,15 @@ class TreinamentoShowController extends Controller
     {
         $abreArea = $this->professorService->abreAreaDoCurso($user, $treinamento, $leciona);
 
-        // A Gestao com o menu do curso fica na area do professor (EAD); sem ela, a pagina avulsa,
-        // que tambem tem turmas e cronograma. A ancora leva direto ao calendario.
+        // A ancora leva direto ao calendario. Sem cronograma:
+        // - EAD livre: nao tem calendario (Turma::temCalendario), as datas nao chegariam ao aluno;
+        // - EAD para quem nao abre a area do professor: a Gestao de EAD so existe la (a pagina
+        //   avulsa e das outras modalidades e, num EAD, o menu dela leva a telas que dao 403).
         $gestao = match (true) {
             ! $user->can('treinamento.gestor.acessar') => null,
+            ClassificacaoDeOferta::ehLivre($treinamento->tipo, $treinamento->modalidade, (bool) $treinamento->com_tutoria) => null,
             $abreArea => route('treinamentos.professor.gestao', $treinamento->id),
+            $treinamento->isEad() => null,
             default => route('treinamentos.gestor.show', $treinamento->id),
         };
 
