@@ -7,7 +7,7 @@
  * Os itens vem por axios (GestaoCursoConsulta::cronograma, JSON por mes),
  * nao por prop Inertia: o calendario pede de novo a cada mes navegado.
  */
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, h, onMounted, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import SecaoRecolhivel from '@/Components/Molecules/Treinamento/SecaoRecolhivel.vue';
@@ -18,8 +18,14 @@ import { useToast } from '@/Composables/useToast';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import { useConfirmacao } from '@/Composables/core/useConfirmacao';
 
-// FullCalendar pesa ~240 KB: so baixa quando o cronograma e renderizado.
-const EscalaCalendario = defineAsyncComponent(() => import('@/Components/Organisms/Plantao/EscalaCalendario.vue'));
+// FullCalendar pesa ~240 KB: so baixa quando o cronograma e renderizado. Enquanto chega, um
+// espaco da altura do mes (~540px): sem ele a pagina fica curta quando o Inertia rola ate
+// #cronograma (atalho dos detalhes do curso) e a secao para no pe da tela, nao no topo.
+const EscalaCalendario = defineAsyncComponent({
+  loader: () => import('@/Components/Organisms/Plantao/EscalaCalendario.vue'),
+  loadingComponent: { render: () => h('div', { class: 'h-[34rem] animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60', 'aria-hidden': 'true' }) },
+  delay: 0,
+});
 
 const props = defineProps({
   treinamentoId: { type: [Number, String], required: true },
