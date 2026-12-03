@@ -44,12 +44,15 @@ class TreinamentoShowController extends Controller
         }
 
         $user = $request->user();
+        // Uma consulta so: a designacao decide a visibilidade do EAD nao publicado, o motivo
+        // sem inscricao e os atalhos de planejamento.
+        $leciona = $this->professorService->leciona((int) $user->getKey(), $treinamento);
 
         // EAD ainda nao publicado so abre para quem o gerencia (gestao ou professor designado);
         // para os demais, 404 como na grade, sem revelar que o curso existe.
         if ($treinamento->isEad() && ! $treinamento->estaPublicado()
             && ! VisibilidadeDoCurso::gerenciaTudo($user)
-            && ! $this->professorService->leciona((int) $user->getKey(), $treinamento)) {
+            && ! $leciona) {
             abort(404);
         }
 
@@ -65,7 +68,7 @@ class TreinamentoShowController extends Controller
             ->first();
 
         $atalho = $this->atalhoDeVersao->para($treinamento, $user);
-        $motivoSemInscricao = $this->motivoSemInscricao($treinamento, $user);
+        $motivoSemInscricao = $this->motivoSemInscricao($treinamento, $user, $leciona);
 
         return Inertia::render('Treinamento/TreinamentoShow', [
             'treinamento' => (new TreinamentoResource($treinamento))->resolve(),
@@ -81,6 +84,7 @@ class TreinamentoShowController extends Controller
                 ? $this->certificadosDeInstrutor($treinamento)
                 : null,
             'pode_criar_versao' => $atalho['pode_criar_versao'],
+            'planejamento' => $this->atalhosDePlanejamento($treinamento, $user, $leciona),
             'minhaInscricao' => $minhaInscricao ? [
                 'id' => $minhaInscricao->id,
                 'status' => $minhaInscricao->status->value,
@@ -99,13 +103,39 @@ class TreinamentoShowController extends Controller
     }
 
     /**
+     * Atalhos do cartao lateral para montar o curso a partir dos detalhes: a estrutura do
+     * conteudo (pastas e itens, so no EAD, para quem abre a area do professor deste curso) e o
+     * cronograma das turmas na Gestao. Cada url so vem para quem passa nas regras da rota de
+     * destino; null esconde o botao.
+     *
+     * @return array{conteudo_url: ?string, cronograma_url: ?string}
+     */
+    private function atalhosDePlanejamento(Treinamento $treinamento, User $user, bool $leciona): array
+    {
+        $abreArea = $this->professorService->abreAreaDoCurso($user, $treinamento, $leciona);
+
+        // A Gestao com o menu do curso fica na area do professor (EAD); sem ela, a pagina avulsa,
+        // que tambem tem turmas e cronograma. A ancora leva direto ao calendario.
+        $gestao = match (true) {
+            ! $user->can('treinamento.gestor.acessar') => null,
+            $abreArea => route('treinamentos.professor.gestao', $treinamento->id),
+            default => route('treinamentos.gestor.show', $treinamento->id),
+        };
+
+        return [
+            'conteudo_url' => $abreArea ? route('treinamentos.professor.conteudo', $treinamento->id) : null,
+            'cronograma_url' => $gestao === null ? null : $gestao.'#cronograma',
+        ];
+    }
+
+    /**
      * Por que o usuario nao pode se inscrever; null quando pode. Mesma regra da
      * inscricao (InscricaoService): o botao nunca promete o que o envio recusa.
      */
-    private function motivoSemInscricao(Treinamento $treinamento, User $user): ?string
+    private function motivoSemInscricao(Treinamento $treinamento, User $user, bool $leciona): ?string
     {
         return match (true) {
-            $this->professorService->leciona((int) $user->getKey(), $treinamento) => 'Professor do curso não pode se inscrever como aluno.',
+            $leciona => 'Professor do curso não pode se inscrever como aluno.',
             ! VisibilidadeDoCurso::podeVer($treinamento, $user, PublicoAlvo::de($user)) => 'Este treinamento é destinado a outro público.',
             ! VisibilidadeDoCurso::listaPermiteInscricao($treinamento, $user) => 'Só quem está na lista VIP deste curso pode se inscrever.',
             $treinamento->admiteVariasTurmas() && $treinamento->turmasParaInscricao()->isEmpty() => 'Nenhuma turma com inscrições abertas no momento.',
