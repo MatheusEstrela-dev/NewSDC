@@ -89,15 +89,18 @@ const modalCancelar = ref(false);
       :pode-mover="podeMoverAlunos"
     />
 
-    <CronogramaPainel
-      :treinamento-id="curso.id"
-      :tipo-options="tipoEventoCronogramaOptions"
-      :pode-configurar="podeConfigurar"
-      :turmas="turmas"
-      :padrao-id="turmasConfig.padrao_id"
-      :provas-da-versao="provasDaVersao"
-      @alterado="recarregar(['historico'])"
-    />
+    <!-- #cronograma: o atalho "Cronograma das turmas" dos detalhes do curso abre a Gestao aqui. -->
+    <div id="cronograma" class="scroll-mt-24">
+      <CronogramaPainel
+        :treinamento-id="curso.id"
+        :tipo-options="tipoEventoCronogramaOptions"
+        :pode-configurar="podeConfigurar"
+        :turmas="turmas"
+        :padrao-id="turmasConfig.padrao_id"
+        :provas-da-versao="provasDaVersao"
+        @alterado="recarregar(['historico'])"
+      />
+    </div>
 
     <HistoricoCursoList :historico="historico" />
 

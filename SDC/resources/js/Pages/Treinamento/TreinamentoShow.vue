@@ -13,6 +13,7 @@ import {
   BuildingOffice2Icon,
   CalendarDaysIcon,
   ClockIcon,
+  FolderIcon,
   MapPinIcon,
   UserIcon,
   UserGroupIcon,
@@ -75,6 +76,11 @@ const props = defineProps({
   pode_criar_versao: {
     type: Boolean,
     default: false,
+  },
+  // Atalhos de montagem no cartao lateral: { conteudo_url, cronograma_url }; null esconde cada botao.
+  planejamento: {
+    type: Object,
+    default: () => ({ conteudo_url: null, cronograma_url: null }),
   },
   rascunho_id: {
     type: Number,
@@ -579,6 +585,28 @@ function copiarLinkPublico() {
                   <Text v-else size="sm" color="muted">
                     {{ motivo_sem_inscricao ?? 'Este treinamento não está recebendo inscrições no momento.' }}
                   </Text>
+
+                  <!-- Montagem do curso direto dos detalhes: pastas e itens (EAD) e as datas por turma na Gestao. -->
+                  <Button
+                    v-if="planejamento.conteudo_url"
+                    variant="outline"
+                    full-width
+                    class="min-h-[44px] lg:min-h-0"
+                    :href="planejamento.conteudo_url"
+                    :icon="FolderIcon"
+                  >
+                    Estrutura do conteúdo
+                  </Button>
+                  <Button
+                    v-if="planejamento.cronograma_url"
+                    variant="outline"
+                    full-width
+                    class="min-h-[44px] lg:min-h-0"
+                    :href="planejamento.cronograma_url"
+                    :icon="CalendarDaysIcon"
+                  >
+                    Cronograma das turmas
+                  </Button>
 
                   <!-- Publicar grade: EAD abre o Conteudo ja pedindo a publicacao (pendencias e "O que mudou" la); os demais publicam direto -->
                   <template v-if="mostrarPublicarGrade">
