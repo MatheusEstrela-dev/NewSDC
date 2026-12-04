@@ -17,6 +17,10 @@ use Illuminate\Support\Str;
  * opcional (RN12), mas, quando a pasta tem prova, ela precisa ter questoes com
  * exatamente uma alternativa correta. Uma mensagem por problema, ja com o nome
  * da pasta.
+ *
+ * Todo item precisa de tempo (issue #88, regra 12), mas so numa publicacao nova
+ * (primeira da versao): item antigo sem tempo nao derruba curso ja publicado; ele
+ * aparece quando a nova versao (copia) for publicada.
  */
 class VerificacaoPublicacaoService
 {
@@ -37,12 +41,29 @@ class VerificacaoPublicacaoService
             ->get()
             ->keyBy('modulo_item_id');
 
+        $exigeTempo = $treinamento->publicado_em === null;
+
         $problemas = [];
         foreach ($pastas as $pasta) {
+            if ($exigeTempo) {
+                array_push($problemas, ...$this->itensSemTempo($pasta));
+            }
             array_push($problemas, ...$this->problemasDaPasta($pasta, $provas));
         }
 
         return $problemas;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function itensSemTempo(Modulo $pasta): array
+    {
+        return $pasta->itens
+            ->whereNull('carga_horaria_minutos')
+            ->map(fn (ModuloItem $item) => "Pasta \"{$pasta->titulo}\", item \"{$item->titulo}\": informe o tempo do item, em minutos.")
+            ->values()
+            ->all();
     }
 
     /**

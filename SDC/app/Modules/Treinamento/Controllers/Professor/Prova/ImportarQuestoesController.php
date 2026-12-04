@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Models\Prova;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\ProvaConteudoService;
 use App\Modules\Treinamento\Support\Provas\LeitorDeQuestoes;
+use App\Modules\Treinamento\Support\TravaDoConteudo;
 use App\Support\Documentos\TextoDoDocumento;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,8 @@ class ImportarQuestoesController extends Controller
     public function __invoke(Request $request, Treinamento $treinamento, Prova $prova): JsonResponse
     {
         $this->conteudo->garantirDoCurso($treinamento, $prova);
+        // Nao grava, mas so serve para importar: recusa ja na leitura, antes da previa.
+        TravaDoConteudo::garantirEditavel($treinamento);
 
         $request->validate([
             // O .docx e um ZIP: o detector pode ve-lo so como zip; a extensao fica presa a pdf/docx.

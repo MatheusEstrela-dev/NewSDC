@@ -14,10 +14,12 @@ use App\Modules\Treinamento\Models\Video;
 use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\Gestao\AgendaDoItemService;
 use App\Modules\Treinamento\Services\TurmaService;
+use App\Modules\Treinamento\Services\Versoes\MudancasDaVersao;
 use App\Support\Html\TextoRico;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Support\CursoDoMenu;
 use App\Modules\Treinamento\Support\PermissaoDeVideo;
+use App\Modules\Treinamento\Support\TravaDoConteudo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,6 +32,7 @@ class ConteudoController extends Controller
         private readonly ListaVipConsulta $listaVip,
         private readonly AgendaDoItemService $agenda,
         private readonly TurmaService $turmas,
+        private readonly MudancasDaVersao $mudancas,
     ) {}
 
     public function __invoke(Request $request, Treinamento $treinamento): Response
@@ -52,6 +55,7 @@ class ConteudoController extends Controller
                 'id' => $m->id,
                 'titulo' => $m->titulo,
                 'descricao' => $m->descricao,
+                // Horas da pasta (soma dos itens, arredondada); a tela soma os minutos dos itens.
                 'carga_horaria' => $m->carga_horaria,
                 'itens' => $m->itens->map(fn (ModuloItem $i) => [
                     'id' => $i->id,
@@ -62,6 +66,7 @@ class ConteudoController extends Controller
                     // Limpa tambem na saida: descricao antiga em texto vira paragrafos para o editor.
                     'descricao' => TextoRico::limpar($i->descricao),
                     'obrigatorio' => $i->obrigatorio,
+                    'carga_horaria_minutos' => $i->carga_horaria_minutos,
                     'total_paginas' => $i->total_paginas,
                     'exige_tempo_leitura' => $i->exige_tempo_leitura,
                     'tem_arquivo' => $i->temArquivo(),
@@ -92,6 +97,10 @@ class ConteudoController extends Controller
             'turma_padrao_id' => (int) $this->turmas->padraoDe($treinamento)->id,
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),
             'lista_vip' => $this->listaVip->resumo($treinamento),
+            // Versao publicada ou substituida: tela so leitura, menos as datas do cronograma.
+            'trava' => TravaDoConteudo::paraTela($treinamento, $request->user()),
+            // Rascunho de nova versao igual a anterior: o modal de publicar avisa (nao barra).
+            'sem_mudanca' => $treinamento->isEad() && $this->mudancas->semMudanca($treinamento),
         ]);
     }
 

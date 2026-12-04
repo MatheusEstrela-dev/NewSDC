@@ -10,6 +10,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\ConteudoCursoService;
 use App\Modules\Treinamento\Services\Gestao\AgendaDoItemService;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
+use App\Modules\Treinamento\Support\TravaDoConteudo;
 use Illuminate\Http\Request;
 
 class ItemDestroyController extends Controller
@@ -22,6 +23,8 @@ class ItemDestroyController extends Controller
     public function __invoke(Request $request, Treinamento $treinamento, ModuloItem $item)
     {
         $this->conteudo->garantirDoCurso($treinamento, $item);
+        // Antes de mexer no cronograma: a recusa nao pode deixar historico de data removida.
+        TravaDoConteudo::garantirEditavel($treinamento);
 
         // O item sai do cronograma da Gestao junto (todas as turmas).
         ConexaoTreinamento::transacao(function () use ($request, $item) {

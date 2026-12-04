@@ -6,6 +6,10 @@ namespace App\Modules\Treinamento\Requests\Professor;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * A carga da pasta nao e digitada: e a soma do tempo dos itens (issue #88,
+ * regra 12), recalculada pelo ConteudoCursoService a cada mudanca de item.
+ */
 class SalvarPastaRequest extends FormRequest
 {
     public function authorize(): bool
@@ -18,7 +22,6 @@ class SalvarPastaRequest extends FormRequest
         return [
             'titulo' => ['required', 'string', 'max:255'],
             'descricao' => ['nullable', 'string', 'max:2000'],
-            'carga_horaria' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ];
     }
 }
