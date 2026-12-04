@@ -8,6 +8,7 @@ import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import MenuCurso from '@/Components/Organisms/Treinamento/Professor/MenuCurso.vue';
 import ProvaEditor from '@/Components/Organisms/Treinamento/Professor/ProvaEditor.vue';
+import FaixaDeVersaoTravada from '@/Components/Organisms/Treinamento/Versoes/FaixaDeVersaoTravada.vue';
 import { formatarNota } from '@/Composables/treinamento/formatarNota';
 import { moduleIcon } from '@/Support/moduleIcons';
 
@@ -18,6 +19,8 @@ const props = defineProps({
   provas: { type: Array, default: () => [] },
   pendentes: { type: Number, default: 0 },
   lista_vip: { type: Object, default: null },
+  // Versao EAD publicada ou substituida (TravaDoConteudo): provas so leitura.
+  trava: { type: Object, default: () => ({ travada: false }) },
 });
 
 // `?item=` (vindo do Conteudo) escolhe a prova pelo item da pasta.
@@ -28,6 +31,15 @@ function provaInicial() {
 
 const selecionadaId = ref(provaInicial());
 const selecionada = computed(() => props.provas.find((p) => p.id === selecionadaId.value) ?? null);
+
+// Trocar de prova desmonta o editor: ele confirma antes se a configuracao nao foi salva.
+const editor = ref(null);
+function escolherProva(id) {
+  if (id === selecionadaId.value) return;
+  const trocar = () => { selecionadaId.value = id; };
+  if (editor.value) editor.value.liberarSaida(trocar);
+  else trocar();
+}
 
 function atualizarResumos() {
   router.reload({ only: ['provas'], preserveScroll: true });
@@ -46,7 +58,9 @@ function atualizarResumos() {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
       <MenuCurso :curso="curso" ativo="provas" :pendentes="pendentes" :lista-vip="lista_vip" />
 
-      <div class="min-w-0">
+      <div class="min-w-0 space-y-4">
+        <FaixaDeVersaoTravada v-if="trava.travada" :curso-id="curso.id" :trava="trava" aba="provas" />
+
         <CardBase v-if="provas.length === 0">
           <Text color="muted">Nenhuma prova ainda. Adicione um item do tipo Prova ao fim de cada pasta na aba Conteudo.</Text>
         </CardBase>
@@ -64,7 +78,7 @@ function atualizarResumos() {
                   ? 'border-blue-300 bg-blue-50 dark:border-blue-500/40 dark:bg-blue-500/20'
                   : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
               ]"
-              @click="selecionadaId = prova.id"
+              @click="escolherProva(prova.id)"
             >
               <span class="block truncate font-medium">{{ prova.titulo }}</span>
               <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ prova.pasta }}</span>
@@ -78,9 +92,11 @@ function atualizarResumos() {
 
           <ProvaEditor
             v-if="selecionada"
+            ref="editor"
             :key="selecionada.id"
             :treinamento-id="curso.id"
             :prova-id="selecionada.id"
+            :somente-leitura="trava.travada"
             @alterado="atualizarResumos"
           />
         </div>

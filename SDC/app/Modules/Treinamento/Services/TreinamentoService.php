@@ -122,6 +122,15 @@ class TreinamentoService extends BaseService
             return false;
         }
 
+        // As datas do curso sao as da Turma 1 (gatilho): sem turma em paralelo com ela.
+        if (array_key_exists('data_inicio', $data) || array_key_exists('data_fim', $data)) {
+            app(TurmaService::class)->exigirDatasDoCursoSemParalelo(
+                $treinamento,
+                array_key_exists('data_inicio', $data) ? $data['data_inicio'] : $treinamento->data_inicio,
+                array_key_exists('data_fim', $data) ? $data['data_fim'] : $treinamento->data_fim,
+            );
+        }
+
         $alterado = $this->semColisaoDeVersao(fn () => $treinamento->update($data));
 
         // So vira linha de historico o que de fato mudou: salvar o formulario
@@ -238,6 +247,12 @@ class TreinamentoService extends BaseService
             throw new \DomainException(
                 "Nao e possivel mudar o status de {$treinamento->status->getLabel()} para {$novoStatus->getLabel()}."
             );
+        }
+
+        // Fluxo do EAD (issue #88): o curso so comeca depois de publicado; sem isso o aluno
+        // teria um curso em andamento sem conteudo liberado. O presencial nao depende disso.
+        if ($novoStatus === StatusTreinamento::EM_ANDAMENTO && $treinamento->isEad() && ! $treinamento->estaPublicado()) {
+            throw new \DomainException('Publique o curso antes de iniciar o treinamento: o EAD só começa com o conteúdo publicado.');
         }
 
         $anterior = $treinamento->status;

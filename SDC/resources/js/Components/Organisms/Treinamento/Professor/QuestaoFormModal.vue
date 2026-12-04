@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Modal from '@/Components/Modal.vue';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
@@ -21,11 +21,15 @@ const emit = defineEmits(['fechar']);
 const rascunho = ref(rascunhoDe());
 const erros = ref([]);
 const processando = ref(false);
+// Rascunho como abriu: com algo diferente, Esc e clique fora pedem confirmacao (Modal).
+const inicial = ref('');
+const alterada = computed(() => JSON.stringify(rascunho.value) !== inicial.value);
 
 watch(() => props.show, (aberto) => {
   if (!aberto) return;
   erros.value = [];
   rascunho.value = rascunhoDe(props.questao);
+  inicial.value = JSON.stringify(rascunho.value);
 });
 
 async function enviar() {
@@ -45,7 +49,7 @@ async function enviar() {
 </script>
 
 <template>
-  <Modal :show="show" max-width="2xl" @close="emit('fechar')">
+  <Modal :show="show" max-width="2xl" :alteracoes-pendentes="alterada" @close="emit('fechar')">
     <form class="space-y-4 p-6" @submit.prevent="enviar">
       <Heading :level="3" class="text-lg font-semibold">{{ questao ? 'Editar questão' : 'Nova questão' }}</Heading>
 

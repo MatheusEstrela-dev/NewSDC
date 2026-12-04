@@ -16,7 +16,7 @@ class ProfessorService
 {
     public const PERMISSAO = 'treinamento.professor.acessar';
 
-    /** Quem edita cursos (treinamento.cursos.edit) gerencia qualquer curso EAD, sem precisar ser designado. */
+    /** Quem edita cursos (treinamento.cursos.edit) abre a area de qualquer curso, sem precisar ser designado. */
     public const PERMISSAO_ADMIN = 'treinamento.cursos.edit';
 
     public function designar(Treinamento $treinamento, int $userId): TreinamentoProfessor
@@ -74,22 +74,35 @@ class ProfessorService
             ->exists();
     }
 
-    /** Admin (edita cursos) ou professor designado no curso. */
+    /**
+     * Admin (edita cursos) ou professor designado no curso. A designacao so vale no EAD (designar()
+     * recusa as demais): curso que trocou de modalidade nao deixa a area aberta a quem sobrou.
+     */
     public function gerencia(User $usuario, Treinamento $treinamento): bool
     {
         return $usuario->can(self::PERMISSAO_ADMIN)
-            || $this->leciona((int) $usuario->getKey(), $treinamento);
+            || ($treinamento->isEad() && $this->leciona((int) $usuario->getKey(), $treinamento));
     }
 
     /**
-     * Abre a area do professor do curso (conteudo, provas, alunos, capa): o grupo de rotas pede
-     * professor.acessar ou cursos.edit, e LecionaCurso pede EAD e admin ou designado. Recebe a
-     * designacao pronta para a lista de cursos nao consultar curso a curso.
+     * Abre a area do curso (Conteudo e Gestao; no EAD tambem provas, alunos e capa): o grupo de
+     * rotas pede professor.acessar ou cursos.edit, e LecionaCurso pede a area do curso e admin ou
+     * designado. Fora do EAD so quem edita cursos (sem designacao). Recebe a designacao pronta para
+     * a lista de cursos nao consultar curso a curso.
      */
     public function abreAreaDoCurso(User $usuario, Treinamento $treinamento, bool $designado): bool
     {
-        return $treinamento->isEad()
-            && ($usuario->can(self::PERMISSAO_ADMIN) || ($designado && $usuario->can(self::PERMISSAO)));
+        return $treinamento->temAreaDoCurso()
+            && ($usuario->can(self::PERMISSAO_ADMIN)
+                || ($treinamento->isEad() && $designado && $usuario->can(self::PERMISSAO)));
+    }
+
+    /** abreAreaDoCurso de um curso so: a designacao (que so vale no EAD) e consultada aqui. */
+    public function abreAreaDe(User $usuario, Treinamento $treinamento): bool
+    {
+        $designado = $treinamento->isEad() && $this->leciona((int) $usuario->getKey(), $treinamento);
+
+        return $this->abreAreaDoCurso($usuario, $treinamento, $designado);
     }
 
     /**

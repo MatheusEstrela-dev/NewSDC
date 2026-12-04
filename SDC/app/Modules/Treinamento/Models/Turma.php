@@ -23,8 +23,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * PADRAO que espelha data_inicio, data_fim e numero_vagas do treinamento
  * (gatilho do banco); em tutoria a versao pode ter turmas extras.
  *
- * Aqui ficam as regras de data. Os comandos (criar, prorrogar, cancelar, mover)
- * sao do TurmaService.
+ * Aqui ficam as regras de data e da pausa. Os comandos (criar, prorrogar, pausar,
+ * retomar, cancelar, mover) sao do TurmaService.
  */
 #[ObservedBy([CursoTempoRealObserver::class])]
 class Turma extends Model
@@ -46,7 +46,8 @@ class Turma extends Model
     ];
 
     // cancelada_em, cancelada_por e cancelamento_motivo ficam fora do fillable: so o
-    // TurmaService::cancelar grava, com forceFill.
+    // TurmaService::cancelar grava, com forceFill. pausada_em e pausada_por idem, com
+    // TurmaService::pausar e retomar.
 
     protected $casts = [
         'treinamento_id' => 'integer',
@@ -58,6 +59,8 @@ class Turma extends Model
         'vagas' => 'integer',
         'cancelada_em' => 'datetime',
         'cancelada_por' => 'integer',
+        'pausada_em' => 'datetime',
+        'pausada_por' => 'integer',
         'created_by' => 'integer',
     ];
 
@@ -103,6 +106,21 @@ class Turma extends Model
         return $this->cancelada_em !== null;
     }
 
+    /** Pausa e do gestor e reversivel: sem inscricao nova e com a sala fechada ate retomar. */
+    public function estaPausada(): bool
+    {
+        return $this->pausada_em !== null;
+    }
+
+    /**
+     * So pausa antes de as aulas comecarem pela data: depois disso o aluno ja esta na sala.
+     * Oferta livre e turma sem inicio abrem na hora, entao nunca pausam.
+     */
+    public function podeSerPausada(?CarbonInterface $agora = null): bool
+    {
+        return ! $this->estaCancelada() && ! $this->estaPausada() && ! $this->chegouOInicioDasAulas($agora);
+    }
+
     /**
      * Oferta livre nao espera data: a sala e a prova abrem na hora. As demais
      * ofertas seguem o calendario da turma.
@@ -128,7 +146,7 @@ class Turma extends Model
 
     public function inscricoesAbertas(?CarbonInterface $agora = null): bool
     {
-        if ($this->estaCancelada()) {
+        if ($this->estaCancelada() || $this->estaPausada()) {
             return false;
         }
 
@@ -168,7 +186,14 @@ class Turma extends Model
         return $query->ativas()->where(fn (Builder $q) => $q->whereNull('aulas_fim')->orWhere('aulas_fim', '>=', $hoje));
     }
 
+    /** A sala abre para o aluno: chegou o inicio das aulas e a turma nao esta pausada. */
     public function aulasComecaram(?CarbonInterface $agora = null): bool
+    {
+        return ! $this->estaPausada() && $this->chegouOInicioDasAulas($agora);
+    }
+
+    /** So a data: oferta livre e turma sem inicio contam como ja comecadas. */
+    public function chegouOInicioDasAulas(?CarbonInterface $agora = null): bool
     {
         if (! $this->temCalendario() || $this->aulas_inicio === null) {
             return true;

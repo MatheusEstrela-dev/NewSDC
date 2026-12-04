@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { DocumentArrowUpIcon } from '@heroicons/vue/24/outline';
 import draggable from '@/lib/vuedraggable-src/vuedraggable.js';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
@@ -13,14 +13,17 @@ import { useToast } from '@/Composables/useToast';
 import { mensagensDeErro, useProvaApi } from '@/Composables/treinamento/useProvaApi';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import { useConfirmacao } from '@/Composables/core/useConfirmacao';
+import { useAlteracoesNaoSalvas } from '@/Composables/core/useAlteracoesNaoSalvas';
 
 /**
  * Editor de uma prova: configuracao (nota minima, tentativas) e lista de
- * questoes com criar, editar, reordenar e excluir.
+ * questoes com criar, editar, reordenar e excluir. Na versao EAD travada
+ * (TravaDoConteudo) so exibe: mudar a prova exige uma nova versao.
  */
 const props = defineProps({
   treinamentoId: { type: Number, required: true },
   provaId: { type: Number, required: true },
+  somenteLeitura: { type: Boolean, default: false },
 });
 const emit = defineEmits(['alterado']);
 
@@ -102,6 +105,29 @@ async function aoImportar(criadas) {
 
 const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
 
+// Configuracao digitada e nao salva (regra 5 da issue #88: o que nao e salvo se perde).
+const configuracaoAlterada = computed(() => prova.value !== null && (
+  Number(configuracao.value.nota_minima) !== Number(prova.value.nota_minima)
+  || Number(configuracao.value.max_tentativas) !== Number(prova.value.max_tentativas)
+));
+useAlteracoesNaoSalvas(configuracaoAlterada, pedirConfirmacao);
+
+const PEDIDO_DE_SAIDA = {
+  title: 'Alterações não salvas',
+  message: 'A configuração desta prova não foi salva. Trocar de prova sem salvar?',
+  variant: 'warning',
+  confirmText: 'Trocar sem salvar',
+  cancelText: 'Continuar aqui',
+};
+
+// Trocar de prova na lista desmonta este editor sem navegar: a pagina pergunta aqui antes.
+function liberarSaida(aoSair) {
+  if (configuracaoAlterada.value) pedirConfirmacao(PEDIDO_DE_SAIDA, aoSair);
+  else aoSair();
+}
+
+defineExpose({ liberarSaida });
+
 function excluirQuestao(questao) {
   pedirConfirmacao({
     title: 'Excluir questão',
@@ -159,13 +185,14 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
         <form class="mt-3 flex flex-wrap items-end gap-4" @submit.prevent="salvarConfiguracao">
           <div>
             <label for="prova-nota" class="mb-1 block text-sm font-medium">Nota minima (0 a 100)</label>
-            <input id="prova-nota" v-model="configuracao.nota_minima" type="number" min="0" max="100" :class="campo">
+            <input id="prova-nota" v-model="configuracao.nota_minima" type="number" min="0" max="100" :class="campo" :disabled="somenteLeitura">
           </div>
           <div>
             <label for="prova-tentativas" class="mb-1 block text-sm font-medium">Maximo de tentativas</label>
-            <input id="prova-tentativas" v-model="configuracao.max_tentativas" type="number" min="1" max="20" :class="campo">
+            <input id="prova-tentativas" v-model="configuracao.max_tentativas" type="number" min="1" max="20" :class="campo" :disabled="somenteLeitura">
           </div>
-          <Button type="submit" size="sm" variant="outline" :loading="salvandoConfig">Salvar configuracao</Button>
+          <Button v-if="!somenteLeitura" type="submit" :loading="salvandoConfig">Salvar</Button>
+          <span v-if="!somenteLeitura && configuracaoAlterada" class="self-center text-xs font-medium text-amber-700 dark:text-amber-400" role="status">Alterações não salvas</span>
         </form>
         <ul v-if="errosConfig.length" role="alert" class="mt-2 list-disc space-y-1 pl-5 text-sm text-red-600">
           <li v-for="(erro, indice) in errosConfig" :key="indice">{{ erro }}</li>
@@ -174,7 +201,7 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <Text color="muted">{{ questoes.length }} questao(oes)</Text>
-        <div class="flex flex-wrap gap-2">
+        <div v-if="!somenteLeitura" class="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" :icon="DocumentArrowUpIcon" @click="importacaoAberta = true">Importar de PDF ou Word</Button>
           <Button size="sm" @click="abrirQuestao()">+ Nova questão</Button>
         </div>
@@ -195,7 +222,7 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
         <template #item="{ element: questao, index }">
           <CardBase>
             <div class="flex items-start gap-3">
-              <span class="handle-questao cursor-grab select-none text-slate-400" title="Arraste para reordenar" aria-hidden="true">::</span>
+              <span v-if="!somenteLeitura" class="handle-questao cursor-grab select-none text-slate-400" title="Arraste para reordenar" aria-hidden="true">::</span>
               <div class="min-w-0 flex-1">
                 <p class="whitespace-pre-line text-sm font-medium">{{ index + 1 }}. {{ questao.enunciado }}</p>
                 <ul class="mt-2 space-y-1">
@@ -206,7 +233,7 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
                   </li>
                 </ul>
               </div>
-              <div class="flex flex-wrap justify-end gap-2">
+              <div v-if="!somenteLeitura" class="flex flex-wrap justify-end gap-2">
                 <Button size="sm" variant="outline" :disabled="index === 0" :aria-label="`Subir a questao ${index + 1}`" @click="mover(index, -1)">Subir</Button>
                 <Button size="sm" variant="outline" :disabled="index === questoes.length - 1" :aria-label="`Descer a questao ${index + 1}`" @click="mover(index, 1)">Descer</Button>
                 <Button size="sm" variant="outline" @click="abrirQuestao(questao)">Editar</Button>

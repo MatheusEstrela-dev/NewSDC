@@ -10,8 +10,9 @@ use Illuminate\Support\Str;
 /**
  * Atalhos do cartao lateral dos detalhes do curso ("Estrutura do conteudo" e "Cronograma das
  * turmas"): cada url so vem para quem passa nas regras da rota de destino, e o cronograma
- * abre a Gestao ja na ancora do calendario. Cobre tambem o que a tela fazia antes com a
- * designacao do professor (404 do EAD nao publicado e o motivo sem inscricao).
+ * abre a Gestao ja na ancora do calendario (a da area do curso, para quem a abre, no EAD e no
+ * presencial). Cobre tambem o que a tela fazia antes com a designacao do professor (404 do EAD
+ * nao publicado e o motivo sem inscricao).
  */
 class AtalhosDePlanejamentoTest extends TreinamentoGestorTestCase
 {
@@ -37,13 +38,37 @@ class AtalhosDePlanejamentoTest extends TreinamentoGestorTestCase
         $this->assertAtalhos($curso, route('treinamentos.professor.conteudo', $curso->id), null);
     }
 
-    public function test_curso_que_nao_e_ead_nao_tem_conteudo_e_o_cronograma_vai_para_a_gestao_avulsa(): void
+    public function test_presencial_para_quem_abre_a_area_recebe_conteudo_e_a_gestao_da_area(): void
     {
         $curso = $this->criarCurso();
         $this->logarComo($this->usuarioComCargo('manager'));
 
+        $this->assertAtalhos(
+            $curso,
+            route('treinamentos.professor.conteudo', $curso->id),
+            route('treinamentos.professor.gestao', $curso->id).'#cronograma',
+        );
+        $this->get(route('treinamentos.professor.conteudo', $curso->id))->assertOk();
+        $this->get(route('treinamentos.professor.gestao', $curso->id))->assertOk();
+    }
+
+    public function test_presencial_para_quem_so_tem_a_gestao_vai_para_a_gestao_avulsa_sem_conteudo(): void
+    {
+        $curso = $this->criarCurso();
+        $this->logarComo($this->usuarioComPermissoes(['treinamento.cursos.view', 'treinamento.gestor.acessar']));
+
         $this->assertAtalhos($curso, null, route('treinamentos.gestor.show', $curso->id).'#cronograma');
         $this->get(route('treinamentos.gestor.show', $curso->id))->assertOk();
+    }
+
+    /** Fora do EAD a area do curso e de quem edita cursos: o acesso de professor sozinho nao a abre. */
+    public function test_presencial_para_professor_sem_cursos_edit_nao_tem_conteudo(): void
+    {
+        $curso = $this->criarCurso();
+        $this->logarComo($this->usuarioComPermissoes(['treinamento.cursos.view', 'treinamento.professor.acessar']));
+
+        $this->assertAtalhos($curso, null, null);
+        $this->get(route('treinamentos.professor.conteudo', $curso->id))->assertForbidden();
     }
 
     public function test_professor_designado_sem_gestao_so_recebe_o_conteudo(): void
@@ -74,10 +99,7 @@ class AtalhosDePlanejamentoTest extends TreinamentoGestorTestCase
         $this->get(route('treinamentos.professor.gestao', $curso->id))->assertOk();
     }
 
-    /**
-     * A Gestao de um EAD so existe na area do professor; a pagina avulsa e das outras
-     * modalidades e, num EAD, o menu dela levaria a telas que dao 403.
-     */
+    /** A Gestao de um EAD e a da area do curso: sem abrir a area, nao ha atalho. */
     public function test_quem_tem_gestao_mas_nao_abre_a_area_do_professor_nao_recebe_atalho_no_ead(): void
     {
         $curso = $this->criarCursoEad(['com_tutoria' => true]);

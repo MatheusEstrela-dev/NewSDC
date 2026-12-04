@@ -40,6 +40,8 @@ const podeLiberarCpf = computed(() => can('treinamento.inscricoes.manage') && pr
 
 const moduloSelecionado = ref(props.treinamento.modulos?.[0]?.id ?? null);
 const chamadaHabilitada = computed(() => can('treinamento.presencas.registrar') && props.treinamento.presenca_liberada);
+// As aulas da chamada sao as pastas do Conteudo: sem nenhuma, nao ha presenca nem frequencia.
+const semAulas = computed(() => props.treinamento.usa_controle_presenca && (props.treinamento.modulos?.length ?? 0) === 0);
 
 const pagination = usePaginacaoDoRecurso(() => props.inscricoes);
 
@@ -181,7 +183,19 @@ onUnmounted(() => {
       variant="gradient"
     />
 
-    <CardBase v-if="chamadaHabilitada" class="p-6 mb-6">
+    <CardBase v-if="semAulas && can('treinamento.presencas.registrar')" class="p-6 mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <Heading :level="3" class="text-base font-semibold">Este curso ainda não tem aulas</Heading>
+          <Text size="sm" color="muted" class="mt-1 block">
+            A chamada registra a presença por aula, e as aulas são as pastas do Conteúdo do curso. Sem aula não há frequência nem certificado.
+          </Text>
+        </div>
+        <Button v-if="treinamento.conteudo_url" size="sm" :href="treinamento.conteudo_url">Criar aulas no Conteúdo</Button>
+      </div>
+    </CardBase>
+
+    <CardBase v-if="chamadaHabilitada && !semAulas" class="p-6 mb-6">
       <div class="flex items-center justify-between mb-3">
         <Heading :level="3" class="text-base font-semibold">Chamada</Heading>
         <div v-if="pendentes > 0" class="flex items-center gap-2">

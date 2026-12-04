@@ -33,6 +33,8 @@ enum TipoEventoCurso: string
     case TURMA_ATUALIZADA = 'TURMA_ATUALIZADA';
     case TURMA_PRORROGADA = 'TURMA_PRORROGADA';
     case TURMA_CANCELADA = 'TURMA_CANCELADA';
+    case TURMA_PAUSADA = 'TURMA_PAUSADA';
+    case TURMA_RETOMADA = 'TURMA_RETOMADA';
     case INSCRICOES_TROCADAS_DE_TURMA = 'INSCRICOES_TROCADAS_DE_TURMA';
 
     public function getLabel(): string
@@ -58,6 +60,8 @@ enum TipoEventoCurso: string
             self::TURMA_ATUALIZADA => 'Turma atualizada',
             self::TURMA_PRORROGADA => 'Turma prorrogada',
             self::TURMA_CANCELADA => 'Turma cancelada',
+            self::TURMA_PAUSADA => 'Turma pausada',
+            self::TURMA_RETOMADA => 'Turma retomada',
             self::INSCRICOES_TROCADAS_DE_TURMA => 'Alunos trocados de turma',
         };
     }
@@ -67,8 +71,8 @@ enum TipoEventoCurso: string
     {
         return match ($this) {
             self::CURSO_CANCELADO, self::CURSO_DESATIVADO, self::CRONOGRAMA_REMOVIDO, self::TURMA_CANCELADA => 'danger',
-            self::CURSO_PAUSADO, self::TURMA_PRORROGADA => 'warning',
-            self::CURSO_PUBLICADO, self::VERSAO_PUBLICADA, self::CURSO_REATIVADO, self::CURSO_RETOMADO, self::CRONOGRAMA_ADICIONADO, self::TURMA_CRIADA => 'success',
+            self::CURSO_PAUSADO, self::TURMA_PRORROGADA, self::TURMA_PAUSADA => 'warning',
+            self::CURSO_PUBLICADO, self::VERSAO_PUBLICADA, self::CURSO_REATIVADO, self::CURSO_RETOMADO, self::CRONOGRAMA_ADICIONADO, self::TURMA_CRIADA, self::TURMA_RETOMADA => 'success',
             default => 'info',
         };
     }

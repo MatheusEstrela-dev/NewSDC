@@ -7,6 +7,8 @@ namespace App\Modules\Treinamento\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
+use App\Modules\Treinamento\Models\Modulo;
+use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
@@ -105,11 +107,11 @@ class TreinamentoShowController extends Controller
 
     /**
      * Atalhos do cartao lateral para montar o curso a partir dos detalhes: a estrutura do
-     * conteudo (pastas e itens, so no EAD, para quem abre a area do professor deste curso) e o
-     * cronograma das turmas na Gestao. Cada url so vem para quem passa nas regras da rota de
-     * destino; null esconde o botao.
+     * conteudo (pastas e itens; no presencial, as aulas da chamada) para quem abre a area do
+     * curso, e o cronograma das turmas na Gestao (a da area, para quem a abre). Cada url so vem
+     * para quem passa nas regras da rota de destino; null esconde o botao.
      *
-     * @return array{conteudo_url: ?string, cronograma_url: ?string}
+     * @return array{conteudo_url: ?string, cronograma_url: ?string, conteudo_vazio: bool}
      */
     private function atalhosDePlanejamento(Treinamento $treinamento, User $user, bool $leciona): array
     {
@@ -117,8 +119,8 @@ class TreinamentoShowController extends Controller
 
         // A ancora leva direto ao calendario. Sem cronograma:
         // - EAD livre: nao tem calendario (Turma::temCalendario), as datas nao chegariam ao aluno;
-        // - EAD para quem nao abre a area do professor: a Gestao de EAD so existe la (a pagina
-        //   avulsa e das outras modalidades e, num EAD, o menu dela leva a telas que dao 403).
+        // - EAD para quem nao abre a area do curso: a Gestao de EAD e a da area; fora do EAD,
+        //   sem a area, vale a pagina avulsa.
         $gestao = match (true) {
             ! $user->can('treinamento.gestor.acessar') => null,
             ClassificacaoDeOferta::ehLivre($treinamento->tipo, $treinamento->modalidade, (bool) $treinamento->com_tutoria) => null,
@@ -130,7 +132,24 @@ class TreinamentoShowController extends Controller
         return [
             'conteudo_url' => $abreArea ? route('treinamentos.professor.conteudo', $treinamento->id) : null,
             'cronograma_url' => $gestao === null ? null : $gestao.'#cronograma',
+            'conteudo_vazio' => $abreArea && $this->conteudoVazio($treinamento),
         ];
+    }
+
+    /**
+     * EAD ainda nao publicado e sem nenhum item: o cartao lateral troca "Estrutura do conteudo"
+     * por "Criar conteudo" em destaque, o passo seguinte do fluxo (issue #88). Uma consulta so,
+     * e so quando o botao pode aparecer.
+     */
+    private function conteudoVazio(Treinamento $treinamento): bool
+    {
+        if (! $treinamento->isEad() || $treinamento->estaPublicado()) {
+            return false;
+        }
+
+        return ! ModuloItem::query()
+            ->whereIn('modulo_id', Modulo::query()->select('id')->where('treinamento_id', $treinamento->id))
+            ->exists();
     }
 
     /**

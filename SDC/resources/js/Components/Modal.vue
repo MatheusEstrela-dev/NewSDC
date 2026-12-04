@@ -5,7 +5,9 @@ const pilhaDeModais = [];
 
 <script setup>
 import { computed, onMounted, onUnmounted, watch } from 'vue';
+import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import { useBloqueioDeRolagem } from '@/Composables/ui/useBloqueioDeRolagem';
+import { useConfirmacao } from '@/Composables/core/useConfirmacao';
 
 const props = defineProps({
     show: {
@@ -27,6 +29,14 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    // Opt-in: com alteracoes nao salvas, Esc e clique fora pedem confirmacao
+    // antes de fechar (o que nao e salvo se perde). Padrao false: os demais
+    // modais seguem fechando direto. Os botoes do proprio conteudo (Cancelar,
+    // X) continuam diretos: sao escolha explicita, nao acidente.
+    alteracoesPendentes: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const emit = defineEmits(['close']);
@@ -35,10 +45,25 @@ const emit = defineEmits(['close']);
 // montados na mesma pagina e cada um limpava o estado global do outro.
 useBloqueioDeRolagem(() => props.show);
 
+const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
+
 const close = () => {
-    if (props.closeable) {
-        emit('close');
+    if (!props.closeable) {
+        return;
     }
+
+    if (props.alteracoesPendentes) {
+        pedirConfirmacao({
+            title: 'Alterações não salvas',
+            message: 'Fechar sem salvar? O que foi preenchido aqui será perdido.',
+            variant: 'warning',
+            confirmText: 'Fechar sem salvar',
+            cancelText: 'Continuar editando',
+        }, () => emit('close'));
+        return;
+    }
+
+    emit('close');
 };
 
 // Pilha dos modais abertos, compartilhada entre instancias. Todos escutam o
@@ -135,6 +160,15 @@ const maxWidthClass = computed(() => {
                 </Transition>
             </div>
         </Transition>
+
+        <!-- Depois do painel no body: com o mesmo z-index, fica por cima dele. So monta nos modais que usam a confirmacao. -->
+        <ConfirmDialog
+            v-if="alteracoesPendentes || confirmacao.aberto"
+            :is-open="confirmacao.aberto"
+            v-bind="confirmacao.opcoes"
+            @confirm="confirmar"
+            @cancel="cancelar"
+        />
     </Teleport>
 </template>
 

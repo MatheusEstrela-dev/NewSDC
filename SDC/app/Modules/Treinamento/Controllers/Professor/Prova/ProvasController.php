@@ -10,6 +10,8 @@ use App\Modules\Treinamento\Services\AcompanhamentoService;
 use App\Modules\Treinamento\Services\ListaVip\ListaVipConsulta;
 use App\Modules\Treinamento\Services\ProvasDoCursoService;
 use App\Modules\Treinamento\Support\CursoDoMenu;
+use App\Modules\Treinamento\Support\TravaDoConteudo;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,13 +23,15 @@ class ProvasController extends Controller
         private readonly ListaVipConsulta $listaVip,
     ) {}
 
-    public function __invoke(Treinamento $treinamento): Response
+    public function __invoke(Request $request, Treinamento $treinamento): Response
     {
         return Inertia::render('Treinamento/Professor/Provas', [
             'curso' => CursoDoMenu::de($treinamento),
             'provas' => $this->provas->resumo($treinamento),
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),
             'lista_vip' => $this->listaVip->resumo($treinamento),
+            // Prova e conteudo: na versao publicada ou substituida a tela fica so leitura.
+            'trava' => TravaDoConteudo::paraTela($treinamento, $request->user()),
         ]);
     }
 }

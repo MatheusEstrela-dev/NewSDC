@@ -15,6 +15,7 @@ use DomainException;
  * antecipada que o modulo sempre permitiu (TreinamentoService::publicar abre a
  * inscricao de um curso PLANEJADO antes de ele comecar), e a turma padrao nasce
  * assim. So o gestor, ao definir inscricoes_inicio numa turma, adia a abertura.
+ * Turma pausada (TurmaService::pausar) nao recebe inscricao em periodo nenhum.
  */
 final class PeriodoDeInscricao
 {
@@ -22,6 +23,11 @@ final class PeriodoDeInscricao
     {
         if ($turma->estaCancelada()) {
             throw new DomainException('Esta turma foi cancelada.');
+        }
+
+        // Pausa vale antes do periodo: com ela o periodo aberto nao conta.
+        if ($turma->estaPausada()) {
+            throw new DomainException('Esta turma está pausada e não recebe inscrições no momento.');
         }
 
         if ($turma->inscricoesNaoAbriram()) {

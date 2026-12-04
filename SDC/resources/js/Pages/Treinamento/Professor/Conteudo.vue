@@ -12,16 +12,18 @@ import TextInput from '@/Components/Atoms/Input/TextInput.vue';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import PublicarVersaoModal from '@/Components/Organisms/Treinamento/Versoes/PublicarVersaoModal.vue';
+import FaixaDeVersaoTravada from '@/Components/Organisms/Treinamento/Versoes/FaixaDeVersaoTravada.vue';
 import PendenciasPublicacao from '@/Components/Molecules/Treinamento/PendenciasPublicacao.vue';
 import MenuCurso from '@/Components/Organisms/Treinamento/Professor/MenuCurso.vue';
 import UploaderVideo from '@/Components/Organisms/Treinamento/Conteudo/UploaderVideo.vue';
 import SeletorVideo from '@/Components/Organisms/Treinamento/Conteudo/SeletorVideo.vue';
 import ItemConteudoModal from '@/Components/Organisms/Treinamento/Conteudo/ItemConteudoModal.vue';
 import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
-import { CalendarDaysIcon, FolderIcon } from '@heroicons/vue/24/outline';
+import { CalendarDaysIcon, ClockIcon, ExclamationTriangleIcon, FolderIcon, FolderPlusIcon } from '@heroicons/vue/24/outline';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { useToast } from '@/Composables/useToast';
 import { formatarDuracao } from '@/Composables/treinamento/formatarDuracao';
+import { formatarMinutos } from '@/Composables/treinamento/formatarMinutos';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import { useConfirmacao } from '@/Composables/core/useConfirmacao';
 import { TEMPO_POR_PAGINA_PDF_ROTULO } from '@/Support/leituraDePdf';
@@ -36,7 +38,13 @@ const props = defineProps({
   turma_padrao_id: { type: Number, default: null },
   pendentes: { type: Number, default: 0 },
   lista_vip: { type: Object, default: null },
+  // Versao EAD publicada ou substituida (TravaDoConteudo): so leitura, menos as datas.
+  trava: { type: Object, default: () => ({ travada: false }) },
+  // Rascunho de nova versao sem nenhuma mudanca em relacao a anterior.
+  sem_mudanca: { type: Boolean, default: false },
 });
+
+const travada = computed(() => Boolean(props.trava?.travada));
 
 const { show: toast } = useToast();
 
@@ -46,6 +54,15 @@ const lista = ref(copiar(props.pastas));
 watch(() => props.pastas, (novas) => { lista.value = copiar(novas); });
 
 const totalItens = computed(() => lista.value.reduce((soma, p) => soma + p.itens.length, 0));
+
+// Carga horaria (regra 12): o tempo de cada item soma na pasta e no curso.
+const minutosDaPasta = (pasta) => pasta.itens.reduce((soma, item) => soma + (Number(item.carga_horaria_minutos) || 0), 0);
+const semTempo = (pasta) => pasta.itens.filter((item) => !item.carga_horaria_minutos).length;
+const totalMinutos = computed(() => lista.value.reduce((soma, p) => soma + minutosDaPasta(p), 0));
+const itensSemTempo = computed(() => lista.value.reduce((soma, p) => soma + semTempo(p), 0));
+const minutosDoCurso = computed(() => (Number(props.curso.carga_horaria) || 0) * 60);
+// So avisa: a carga do curso vem dos dados do curso e nao barra a publicacao.
+const cargaDiverge = computed(() => totalItens.value > 0 && totalMinutos.value !== minutosDoCurso.value);
 
 
 const errosPublicacao = computed(() => usePage().props.errors ?? {});
@@ -59,7 +76,8 @@ function avisarErro(erros) {
 
 const pastaAberta = ref(false);
 const pastaEmEdicao = ref(null);
-const PASTA_VAZIA = { titulo: '', descricao: '', carga_horaria: 0 };
+// Sem carga digitada: a carga da pasta e a soma do tempo dos itens.
+const PASTA_VAZIA = { titulo: '', descricao: '' };
 const formPasta = useForm({ ...PASTA_VAZIA });
 
 function abrirPasta(pasta = null) {
@@ -71,8 +89,9 @@ function abrirPasta(pasta = null) {
   if (pasta) {
     formPasta.titulo = pasta.titulo;
     formPasta.descricao = pasta.descricao ?? '';
-    formPasta.carga_horaria = pasta.carga_horaria ?? 0;
   }
+  // A pasta como abriu vira a base do isDirty: so o que for mudado pede confirmacao ao fechar.
+  formPasta.defaults();
   pastaAberta.value = true;
 }
 
@@ -104,11 +123,16 @@ function excluirPasta(pasta) {
   }));
 }
 
-function reordenarPastas() {
+// A ordem grava sozinha ao soltar: o aviso confirma, ja que nao ha botao Salvar para ela.
+// Soltar no mesmo lugar nao muda nada e nao envia.
+function reordenarPastas(evento) {
+  if (evento?.oldIndex === evento?.newIndex) return;
   router.post(route('treinamentos.professor.pastas.ordem', props.curso.id), {
     ids: lista.value.map((p) => p.id),
-  }, { preserveScroll: true, onError: avisarErro });
+  }, { preserveScroll: true, onSuccess: avisarOrdemSalva, onError: avisarErro });
 }
+
+const avisarOrdemSalva = () => toast('Ordem salva.');
 
 // ---- Itens --------------------------------------------------------------
 
@@ -151,10 +175,11 @@ function excluirItem(item) {
   }));
 }
 
-function reordenarItens(pasta) {
+function reordenarItens(pasta, evento) {
+  if (evento?.oldIndex === evento?.newIndex) return;
   router.post(route('treinamentos.professor.itens.ordem', [props.curso.id, pasta.id]), {
     ids: pasta.itens.map((i) => i.id),
-  }, { preserveScroll: true, onError: avisarErro });
+  }, { preserveScroll: true, onSuccess: avisarOrdemSalva, onError: avisarErro });
 }
 
 // ---- Video do item -------------------------------------------------------
@@ -260,7 +285,9 @@ function enviarPublicacao(dados) {
   <div>
     <PageHeader
       :title="curso.titulo"
-      description="Monte as pastas e os itens do curso. Os alunos veem as pastas na ordem abaixo."
+      :description="curso.ead === false
+        ? 'Monte as aulas (pastas) e os materiais do curso. A chamada registra a presença por aula, e a frequência conta sobre o total de aulas.'
+        : 'Monte as pastas e os itens do curso. Os alunos veem as pastas na ordem abaixo.'"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     />
@@ -270,8 +297,30 @@ function enviarPublicacao(dados) {
 
       <div class="min-w-0 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <Text color="muted">{{ lista.length }} pasta(s), {{ totalItens }} item(ns)</Text>
-          <Button size="sm" variant="outline" @click="abrirPasta()">+ Nova pasta</Button>
+          <Text color="muted">
+            {{ lista.length }} pasta(s), {{ totalItens }} item(ns)
+            <template v-if="totalItens"> · {{ formatarMinutos(totalMinutos) }} de {{ curso.carga_horaria }}h do curso</template>
+          </Text>
+          <Button v-if="!travada" size="sm" variant="outline" @click="abrirPasta()">+ Nova pasta</Button>
+        </div>
+
+        <FaixaDeVersaoTravada v-if="travada" :curso-id="curso.id" :trava="trava" aba="conteudo" />
+
+        <div
+          v-if="cargaDiverge || (itensSemTempo && !travada)"
+          role="status"
+          class="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <ExclamationTriangleIcon class="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div class="space-y-1">
+            <p v-if="cargaDiverge">
+              A soma do tempo dos itens ({{ formatarMinutos(totalMinutos) }}) é diferente da carga horária do curso ({{ curso.carga_horaria }}h).
+              Isso não impede a publicação: ajuste o tempo dos itens ou a carga nos dados do curso.
+            </p>
+            <p v-if="itensSemTempo && !travada">
+              {{ itensSemTempo === 1 ? '1 item está sem tempo' : itensSemTempo + ' itens estão sem tempo' }}: informe em "Editar" antes de publicar.
+            </p>
+          </div>
         </div>
 
         <PublicarVersaoModal
@@ -279,14 +328,20 @@ function enviarPublicacao(dados) {
           :rotulo="`v${curso.versao}.0`"
           :processando="publicando"
           :erro="errosPublicacao.versao_notas ?? ''"
+          :aviso="sem_mudanca ? 'Nada mudou no conteúdo em relação à versão anterior. Sem mudança de conteúdo, o curso pode seguir na versão atual: confira antes de publicar.' : ''"
           @close="modalPublicar = false"
           @confirmar="(notas) => enviarPublicacao({ versao_notas: notas })"
         />
 
         <PendenciasPublicacao :erros="errosPublicacao" :href-provas="route('treinamentos.professor.provas', curso.id)" />
 
+        <!-- Conteudo vazio: o proximo passo do curso e criar a primeira pasta, com a acao ali mesmo. -->
         <CardBase v-if="lista.length === 0">
-          <Text color="muted">Nenhuma pasta ainda. Crie a primeira com "+ Nova pasta".</Text>
+          <div class="flex flex-col items-center gap-3 py-6 text-center">
+            <FolderPlusIcon class="h-10 w-10 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+            <Text color="muted">Nenhuma pasta ainda. Comece criando a primeira pasta do curso; depois, adicione os itens dentro dela.</Text>
+            <Button v-if="!travada" size="lg" :icon="FolderPlusIcon" @click="abrirPasta()">Criar primeira pasta</Button>
+          </div>
         </CardBase>
 
         <draggable
@@ -300,12 +355,17 @@ function enviarPublicacao(dados) {
           <template #item="{ element: pasta, index }">
             <CardBase>
               <div class="flex items-start gap-3">
-                <span class="handle-pasta cursor-grab select-none text-slate-400" title="Arraste para reordenar" role="img" :aria-label="`Arrastar para reordenar a pasta ${pasta.titulo}`">::</span>
+                <span v-if="!travada" class="handle-pasta cursor-grab select-none text-slate-400" title="Arraste para reordenar" role="img" :aria-label="`Arrastar para reordenar a pasta ${pasta.titulo}`">::</span>
                 <div class="min-w-0 flex-1">
                   <Heading :level="3" class="text-base font-semibold">{{ index + 1 }}. {{ pasta.titulo }}</Heading>
                   <Text v-if="pasta.descricao" size="xs" color="muted">{{ pasta.descricao }}</Text>
+                  <p v-if="pasta.itens.length" class="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400" title="Soma do tempo dos itens da pasta">
+                    <ClockIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Carga da pasta: {{ formatarMinutos(minutosDaPasta(pasta)) }}
+                    <span v-if="semTempo(pasta)" class="font-medium text-amber-700 dark:text-amber-300">· {{ semTempo(pasta) }} sem tempo</span>
+                  </p>
                 </div>
-                <div class="flex flex-wrap justify-end gap-2">
+                <div v-if="!travada" class="flex flex-wrap justify-end gap-2">
                   <Button size="sm" variant="outline" @click="abrirPasta(pasta)">Editar</Button>
                   <Button size="sm" variant="danger" @click="excluirPasta(pasta)">Excluir</Button>
                 </div>
@@ -317,18 +377,21 @@ function enviarPublicacao(dados) {
                 handle=".handle-item"
                 :animation="200"
                 class="mt-3 space-y-2"
-                @end="reordenarItens(pasta)"
+                @end="reordenarItens(pasta, $event)"
               >
                 <template #item="{ element: item }">
                   <div class="rounded-md border border-slate-200 dark:border-slate-700">
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
-                      <span class="handle-item cursor-grab select-none text-slate-400" title="Arraste para reordenar" role="img" :aria-label="`Arrastar para reordenar o item ${item.titulo}`">::</span>
+                      <span v-if="!travada" class="handle-item cursor-grab select-none text-slate-400" title="Arraste para reordenar" role="img" :aria-label="`Arrastar para reordenar o item ${item.titulo}`">::</span>
                       <div class="min-w-0 flex-1 basis-40">
                         <Text class="block truncate font-medium">{{ item.titulo }}</Text>
                         <Text size="xs" color="muted">
                           {{ item.tipo_label }}
                           <template v-if="item.tipo === 'PDF'"> - {{ item.total_paginas }} {{ item.formato === 'PPTX' ? 'slide(s)' : 'pagina(s)' }}{{ item.exige_tempo_leitura === false ? ' - sem tempo mínimo de leitura' : ` - leitura mínima de ${item.formato === 'PPTX' ? TEMPO_POR_PAGINA_PDF_ROTULO.replace('página', 'slide') : TEMPO_POR_PAGINA_PDF_ROTULO}` }}</template>
                           - {{ item.obrigatorio ? 'Obrigatorio' : 'Opcional' }}
+                          -
+                          <span v-if="item.carga_horaria_minutos">{{ formatarMinutos(item.carga_horaria_minutos) }}</span>
+                          <span v-else class="font-medium text-amber-700 dark:text-amber-300">sem tempo</span>
                         </Text>
                         <span
                           v-if="dataNaAgenda(item)"
@@ -346,8 +409,8 @@ function enviarPublicacao(dados) {
                         variant="outline"
                         :href="route('treinamentos.professor.provas', { treinamento: curso.id, item: item.id })"
                       >Questões</Button>
-                      <Button size="sm" variant="outline" @click="abrirItem(pasta, item)">Editar</Button>
-                      <Button size="sm" variant="danger" @click="excluirItem(item)">Excluir</Button>
+                      <Button size="sm" variant="outline" @click="abrirItem(pasta, item)">{{ travada ? 'Ver e agendar' : 'Editar' }}</Button>
+                      <Button v-if="!travada" size="sm" variant="danger" @click="excluirItem(item)">Excluir</Button>
                     </div>
 
                     <div v-if="item.tipo === 'VIDEO'" class="space-y-2 border-t border-slate-200 px-3 py-2 dark:border-slate-700">
@@ -361,13 +424,13 @@ function enviarPublicacao(dados) {
                       </template>
                       <Text v-else size="xs" color="muted">Nenhum vídeo vinculado a este item.</Text>
 
-                      <div class="flex flex-wrap gap-2">
+                      <div v-if="!travada" class="flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" @click="abrirSeletor(item)">{{ item.video ? 'Trocar vídeo' : 'Escolher vídeo' }}</Button>
                         <Button v-if="item.video" size="sm" variant="outline" @click="desvincularVideo(item)">Desvincular</Button>
                       </div>
 
                       <UploaderVideo
-                        v-if="item.video"
+                        v-if="item.video && !travada"
                         :key="item.video.id"
                         :video="item.video"
                         :arquivo-inicial="arquivoPendente(item.video)"
@@ -379,7 +442,7 @@ function enviarPublicacao(dados) {
                 </template>
               </draggable>
 
-              <div class="mt-3">
+              <div v-if="!travada" class="mt-3">
                 <Button size="sm" variant="outline" @click="abrirItem(pasta)">+ Adicionar item</Button>
               </div>
             </CardBase>
@@ -389,7 +452,7 @@ function enviarPublicacao(dados) {
     </div>
 
     <!-- Modal de pasta -->
-    <Modal :show="pastaAberta" max-width="lg" @close="pastaAberta = false">
+    <Modal :show="pastaAberta" max-width="lg" :alteracoes-pendentes="formPasta.isDirty" @close="pastaAberta = false">
       <form class="flex flex-col" @submit.prevent="salvarPasta">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
           <ModalHeader
@@ -415,11 +478,10 @@ function enviarPublicacao(dados) {
               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
           </div>
-          <div>
-            <label for="pasta-carga" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Carga horária (horas)</label>
-            <TextInput id="pasta-carga" v-model="formPasta.carga_horaria" type="number" min="0" class="w-full" />
-            <p v-if="formPasta.errors.carga_horaria" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ formPasta.errors.carga_horaria }}</p>
-          </div>
+          <p class="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
+            <ClockIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
+            A carga horária da pasta é a soma do tempo dos itens dela{{ pastaEmEdicao ? ' (hoje, ' + formatarMinutos(minutosDaPasta(pastaEmEdicao)) + ')' : '' }}.
+          </p>
         </div>
 
         <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-700 sm:px-6">
@@ -437,6 +499,8 @@ function enviarPublicacao(dados) {
       :item="itemEmEdicao"
       :turmas="turmas"
       :turma-padrao-id="turma_padrao_id"
+      :tipos="curso.tipos_de_item ?? null"
+      :somente-leitura="travada"
       @fechar="itemAberto = false"
     />
 

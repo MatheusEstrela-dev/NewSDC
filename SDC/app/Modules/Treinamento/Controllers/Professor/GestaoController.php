@@ -14,8 +14,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Aba Gestao do curso EAD na Area do Gestor: vagas, periodo, cronograma,
- * historico e cancelamento, ao lado de Conteudo, Provas e Alunos.
+ * Aba Gestao da area do curso: vagas, periodo, cronograma, historico e
+ * cancelamento, ao lado do Conteudo (no EAD, tambem de Provas e Alunos).
+ * O presencial e as demais modalidades com chamada usam esta mesma aba.
  */
 class GestaoController extends Controller
 {

@@ -12,9 +12,13 @@ import PastaFormModal from '@/Components/Organisms/Treinamento/Pastas/PastaFormM
 import ComTutoriaField from '@/Components/Molecules/Treinamento/ComTutoriaField.vue';
 import AprovacaoAutomaticaField from '@/Components/Molecules/Treinamento/AprovacaoAutomaticaField.vue';
 import AcessoAoCursoField from '@/Components/Molecules/Treinamento/AcessoAoCursoField.vue';
+import { CheckIcon } from '@heroicons/vue/24/outline';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { ehEvento } from '@/Support/categoriaOferta';
 import { useToast } from '@/Composables/useToast';
+import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
+import { useConfirmacao } from '@/Composables/core/useConfirmacao';
+import { useAlteracoesNaoSalvas } from '@/Composables/core/useAlteracoesNaoSalvas';
 
 const props = defineProps({
   filterOptions: {
@@ -73,6 +77,10 @@ const form = useForm({
   cpfs_lista_vip: '',
   com_tutoria: false,
 });
+
+// O que nao e salvo se perde (regra 5 da issue #88): sair com o formulario alterado pede confirmacao.
+const { confirmacao, pedirConfirmacao, confirmar, cancelar: cancelarConfirmacao } = useConfirmacao();
+useAlteracoesNaoSalvas(computed(() => form.isDirty), pedirConfirmacao);
 
 // Mesma regra do backend (usaControleDePresenca): o EAD nao tem presenca, exceto nos tipos de evento.
 const usaPresenca = computed(() => form.modalidade !== 'EAD' || ehEvento(form.tipo));
@@ -258,15 +266,22 @@ function cancelar() {
         </label>
       </div>
 
-      <footer class="mt-6 flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700/50">
-        <Button variant="secondary" size="sm" type="button" @click="cancelar">Cancelar</Button>
-        <Button variant="success" size="sm" :loading="form.processing" :disabled="!form.titulo.trim() || !form.pasta_id || form.processing" @click="salvar">
-          Cadastrar
-        </Button>
+      <!-- Rodape fixo: o Salvar fica a vista no formulario longo, com o aviso do que ainda nao foi salvo. -->
+      <footer class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-6 flex flex-col gap-3 rounded-b-xl border-t border-slate-200 bg-white/95 px-6 py-4 backdrop-blur dark:border-slate-700/50 dark:bg-slate-900/95 sm:flex-row sm:items-center sm:justify-end">
+        <p v-if="form.isDirty" class="text-sm font-medium text-amber-700 dark:text-amber-400 sm:mr-auto" role="status">
+          Alterações não salvas: salve antes de sair desta tela.
+        </p>
+        <div class="flex items-center justify-end gap-2">
+          <Button variant="outline" type="button" @click="cancelar">Cancelar</Button>
+          <Button variant="primary" size="lg" type="button" :icon="CheckIcon" :loading="form.processing" :disabled="!form.titulo.trim() || !form.pasta_id || form.processing" @click="salvar">
+            Salvar
+          </Button>
+        </div>
       </footer>
     </CardBase>
 
     <PastaFormModal :show="modalPasta" @fechar="modalPasta = false" @criado="pastaCriada" />
+    <ConfirmDialog :is-open="confirmacao.aberto" v-bind="confirmacao.opcoes" @confirm="confirmar" @cancel="cancelarConfirmacao" />
   </div>
 </template>
 

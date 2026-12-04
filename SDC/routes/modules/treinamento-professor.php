@@ -16,6 +16,7 @@ use App\Modules\Treinamento\Controllers\Professor\CursoReativarController;
 use App\Modules\Treinamento\Controllers\Professor\CursoRetomarController;
 use App\Modules\Treinamento\Controllers\Professor\EntregaArquivoController;
 use App\Modules\Treinamento\Controllers\Professor\GestaoController;
+use App\Modules\Treinamento\Controllers\Professor\ItemAgendaController;
 use App\Modules\Treinamento\Controllers\Professor\ItemArquivoController;
 use App\Modules\Treinamento\Controllers\Professor\ItemDestroyController;
 use App\Modules\Treinamento\Controllers\Professor\ItemReordenarController;
@@ -53,7 +54,8 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Rotas: Treinamento EAD - area do professor e designacao de professores
+| Rotas: Treinamento - area do curso (EAD completo; grade e Gestao nas
+| modalidades com chamada) e designacao de professores (so EAD)
 |--------------------------------------------------------------------------
 | Incluido de dentro do grupo prefix('treinamentos')->name('treinamentos.')
 | de routes/modules/treinamento.php, antes do wildcard /{id}.
@@ -64,7 +66,7 @@ Route::get('professor', AreaDoGestorRedirectController::class)
     ->middleware('permission:treinamento.professor.acessar|treinamento.cursos.edit|treinamento.gestor.acessar')
     ->name('professor.index');
 
-// Entra quem tem o acesso de professor ou quem edita cursos (admin gerencia qualquer curso EAD).
+// Entra quem tem o acesso de professor ou quem edita cursos (admin abre a area de qualquer curso).
 Route::prefix('professor')->name('professor.')->middleware('permission:treinamento.professor.acessar|treinamento.cursos.edit')->group(function () {
     // Biblioteca de videos: declarada antes das rotas com /{treinamento}.
     Route::get('/videos', VideoIndexController::class)->name('videos.index');
@@ -84,15 +86,38 @@ Route::prefix('professor')->name('professor.')->middleware('permission:treinamen
             ->whereUuid('upload')->name('videos.upload.cancelar');
     });
 
-    Route::middleware('leciona.curso')->group(function () {
+    // Grade do curso (pastas e itens) e Gestao da area: EAD e as modalidades com chamada, em que
+    // as pastas sao as aulas da presenca.
+    Route::middleware('leciona.curso:grade')->group(function () {
         Route::get('/{treinamento}/conteudo', ConteudoController::class)->name('conteudo');
+        // Aba Gestao (vagas, periodo, cronograma, historico): so quem abre a gestao.
+        Route::get('/{treinamento}/gestao', GestaoController::class)->middleware('can:treinamento.gestor.acessar')->name('gestao');
+
+        // Pastas, itens e provas: na versao EAD publicada ou substituida os servicos recusam
+        // com 422 (TravaDoConteudo); a data do item no cronograma segue livre (itens.agenda).
+        Route::post('/{treinamento}/pastas', PastaStoreController::class)->name('pastas.store');
+        Route::put('/{treinamento}/pastas/{modulo}', PastaUpdateController::class)->name('pastas.update');
+        Route::delete('/{treinamento}/pastas/{modulo}', PastaDestroyController::class)->name('pastas.destroy');
+        Route::post('/{treinamento}/pastas-ordem', PastaReordenarController::class)->name('pastas.ordem');
+
+        Route::post('/{treinamento}/pastas/{modulo}/itens', ItemStoreController::class)->name('itens.store');
+        Route::post('/{treinamento}/pastas/{modulo}/itens-ordem', ItemReordenarController::class)->name('itens.ordem');
+        Route::post('/{treinamento}/itens/{item}', ItemUpdateController::class)->name('itens.update');
+        Route::delete('/{treinamento}/itens/{item}', ItemDestroyController::class)->name('itens.destroy');
+        Route::put('/{treinamento}/itens/{item}/agenda', ItemAgendaController::class)->name('itens.agenda');
+        Route::get('/{treinamento}/itens/{item}/arquivo', ItemArquivoController::class)->name('itens.arquivo');
+        Route::put('/{treinamento}/itens/{item}/video', ItemVideoVincularController::class)->name('itens.video.vincular');
+        Route::delete('/{treinamento}/itens/{item}/video', ItemVideoDesvincularController::class)->name('itens.video.desvincular');
+    });
+
+    // Sala de aula do EAD: andamento dos alunos, provas, correcoes, previa, capa e o publicar do
+    // conteudo. Fora do EAD respondem 404 (o presencial publica pelos detalhes do curso).
+    Route::middleware('leciona.curso')->group(function () {
         Route::get('/{treinamento}/alunos', AlunosController::class)->name('alunos');
         Route::get('/{treinamento}/correcoes', CorrecoesController::class)->name('correcoes');
         Route::post('/{treinamento}/entregas/{entrega}/correcao', CorrecaoStoreController::class)->name('entregas.correcao');
         Route::get('/{treinamento}/entregas/{entrega}/arquivo', EntregaArquivoController::class)->name('entregas.arquivo');
         Route::get('/{treinamento}/previa', PreviaController::class)->name('previa');
-        // Aba Gestao (vagas, periodo, cronograma, historico): so quem abre a gestao.
-        Route::get('/{treinamento}/gestao', GestaoController::class)->middleware('can:treinamento.gestor.acessar')->name('gestao');
         Route::get('/{treinamento}/provas', ProvasController::class)->name('provas');
         Route::get('/{treinamento}/provas/{prova}', ProvaShowController::class)->whereNumber('prova')->name('provas.show');
         Route::put('/{treinamento}/provas/{prova}', ProvaUpdateController::class)->whereNumber('prova')->name('provas.update');
@@ -107,19 +132,6 @@ Route::prefix('professor')->name('professor.')->middleware('permission:treinamen
         Route::post('/{treinamento}/publicar', PublicarController::class)->name('publicar');
         Route::post('/{treinamento}/capa', CapaStoreController::class)->name('capa.store');
         Route::delete('/{treinamento}/capa', CapaDestroyController::class)->name('capa.destroy');
-
-        Route::post('/{treinamento}/pastas', PastaStoreController::class)->name('pastas.store');
-        Route::put('/{treinamento}/pastas/{modulo}', PastaUpdateController::class)->name('pastas.update');
-        Route::delete('/{treinamento}/pastas/{modulo}', PastaDestroyController::class)->name('pastas.destroy');
-        Route::post('/{treinamento}/pastas-ordem', PastaReordenarController::class)->name('pastas.ordem');
-
-        Route::post('/{treinamento}/pastas/{modulo}/itens', ItemStoreController::class)->name('itens.store');
-        Route::post('/{treinamento}/pastas/{modulo}/itens-ordem', ItemReordenarController::class)->name('itens.ordem');
-        Route::post('/{treinamento}/itens/{item}', ItemUpdateController::class)->name('itens.update');
-        Route::delete('/{treinamento}/itens/{item}', ItemDestroyController::class)->name('itens.destroy');
-        Route::get('/{treinamento}/itens/{item}/arquivo', ItemArquivoController::class)->name('itens.arquivo');
-        Route::put('/{treinamento}/itens/{item}/video', ItemVideoVincularController::class)->name('itens.video.vincular');
-        Route::delete('/{treinamento}/itens/{item}/video', ItemVideoDesvincularController::class)->name('itens.video.desvincular');
     });
 });
 

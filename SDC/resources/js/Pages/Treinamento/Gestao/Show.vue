@@ -1,8 +1,8 @@
 <script setup>
 /**
- * Gestao do curso aberta pelo detalhe do curso, para as modalidades sem area do professor
- * (presencial, semipresencial, online). Mesmo padrao das telas do curso EAD (Professor/Gestao):
- * o menu lateral do curso ao lado do painel, sem a estrutura da turma, que e so do EAD. Lista
+ * Gestao avulsa do curso, para quem tem a Gestao sem abrir a area do curso (Lista VIP e links
+ * antigos tambem chegam aqui). Mesmo painel da aba Gestao da area (Professor/Gestao), com o menu
+ * lateral do curso: ele mostra o Conteudo so a quem abre a area (curso.area_do_curso). Lista
  * VIP, inscritos, detalhes e cancelar ficam no menu, nao soltos no cabecalho.
  */
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';

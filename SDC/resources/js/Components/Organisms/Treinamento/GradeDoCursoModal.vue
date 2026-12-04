@@ -12,7 +12,8 @@ import CalendarioDoCurso from '@/Components/Molecules/Treinamento/CalendarioDoCu
  * Grade e cronograma do curso antes da inscricao, em duas sub-abas: a Grade mostra
  * so a estrutura (modulos e itens); o Cronograma, a turma, o calendario e as datas.
  * Busca a grade (so leitura) ao abrir; com varias turmas abertas o seletor troca as
- * datas. O Inscrever-se do rodape emite o mesmo `inscrever` do cartao.
+ * datas. O Inscrever-se do rodape emite o mesmo `inscrever` do cartao, com a turma
+ * que o aluno estava vendo no Cronograma (null sem turma com datas).
  */
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -156,7 +157,7 @@ const info = computed(() => [
       <div class="mt-5 flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-700/60">
         <Button variant="outline" @click="emit('fechar')">Fechar</Button>
         <span v-if="pausado" class="text-xs text-slate-500 dark:text-slate-400">Inscrições suspensas</span>
-        <Button v-else :loading="inscrevendo" @click="emit('inscrever', curso)">Inscrever-se</Button>
+        <Button v-else :loading="inscrevendo" @click="emit('inscrever', curso, turma?.id ?? null)">Inscrever-se</Button>
       </div>
     </div>
   </Modal>

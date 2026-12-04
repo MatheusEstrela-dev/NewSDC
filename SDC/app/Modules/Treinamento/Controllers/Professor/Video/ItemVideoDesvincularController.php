@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Services\ConteudoCursoService;
 use App\Modules\Treinamento\Services\Video\VideoBibliotecaService;
+use App\Modules\Treinamento\Support\TravaDoConteudo;
 use Illuminate\Http\Response;
 
 class ItemVideoDesvincularController extends Controller
@@ -21,6 +22,7 @@ class ItemVideoDesvincularController extends Controller
     public function __invoke(Treinamento $treinamento, ModuloItem $item): Response
     {
         $this->conteudo->garantirDoCurso($treinamento, $item);
+        TravaDoConteudo::garantirEditavel($treinamento);
         $this->biblioteca->desvincular($item);
 
         return response()->noContent();

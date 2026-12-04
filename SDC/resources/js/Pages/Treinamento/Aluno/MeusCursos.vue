@@ -67,10 +67,18 @@ const inscrevendo = ref(null);
 const atualizando = ref(null);
 const cursoEscolhido = ref(null);
 const cursoDaGrade = ref(null);
+// Turma que o aluno via no cronograma da grade: chega marcada na confirmacao da inscricao.
+const turmaDaGrade = ref(null);
 
-// O Inscrever-se do modal da grade segue o mesmo caminho do cartao.
-function inscreverDaGrade(curso) {
+function escolherCurso(curso) {
+  turmaDaGrade.value = null;
+  cursoEscolhido.value = curso;
+}
+
+// O Inscrever-se do modal da grade segue o mesmo caminho do cartao, levando a turma vista.
+function inscreverDaGrade(curso, turmaId = null) {
   cursoDaGrade.value = null;
+  turmaDaGrade.value = turmaId;
   cursoEscolhido.value = curso;
 }
 
@@ -192,7 +200,7 @@ function inscrever(perfil) {
             :curso="curso"
             modo="disponivel"
             :loading="inscrevendo === curso.id"
-            @inscrever="cursoEscolhido = $event"
+            @inscrever="escolherCurso"
             @cronograma="cursoDaGrade = $event"
           />
         </div>
@@ -214,6 +222,7 @@ function inscrever(perfil) {
       :padrao="sexo_padrao"
       :data-nascimento-padrao="data_nascimento_padrao"
       :turmas="cursoEscolhido?.turmas ?? []"
+      :turma-inicial="turmaDaGrade"
       @fechar="cursoEscolhido = null"
       @confirmar="inscrever"
     />

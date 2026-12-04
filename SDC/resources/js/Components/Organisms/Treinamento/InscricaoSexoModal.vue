@@ -14,7 +14,8 @@ import DataNascimentoInscricaoField from '@/Components/Molecules/Treinamento/Dat
  * (pre-preenchem). Emite `confirmar` com { sexo, data_nascimento, turma_id }, vazios =
  * nao informado; quem abre faz o POST. `turmas` (opcional) traz as turmas abertas
  * da capacitacao com tutoria: com uma ela ja vem marcada; com varias o envio
- * espera a escolha e o emit leva turma_id.
+ * espera a escolha e o emit leva turma_id. `turmaInicial` (opcional) ja marca a turma
+ * escolhida antes, na grade do curso; o aluno ainda pode trocar.
  */
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -22,6 +23,7 @@ const props = defineProps({
   padrao: { type: String, default: null },
   dataNascimentoPadrao: { type: String, default: null },
   turmas: { type: Array, default: () => [] },
+  turmaInicial: { type: Number, default: null },
   processando: { type: Boolean, default: false },
 });
 const emit = defineEmits(['fechar', 'confirmar']);
@@ -36,7 +38,9 @@ watch(() => props.show, (aberto) => {
   if (!aberto) return;
   sexo.value = props.padrao ?? '';
   dataNascimento.value = props.dataNascimentoPadrao ?? '';
-  turmaId.value = props.turmas.length === 1 ? props.turmas[0].id : null;
+  // A turma vista no cronograma chega marcada; uma que saiu da lista (encheu, fechou) nao.
+  const vista = props.turmas.find((turma) => turma.id === props.turmaInicial);
+  turmaId.value = props.turmas.length === 1 ? props.turmas[0].id : vista?.id ?? null;
 });
 
 function confirmar() {

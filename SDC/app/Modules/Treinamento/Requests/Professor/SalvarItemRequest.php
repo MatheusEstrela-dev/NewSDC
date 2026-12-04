@@ -6,6 +6,8 @@ namespace App\Modules\Treinamento\Requests\Professor;
 
 use App\Modules\Treinamento\Enums\TipoItem;
 use App\Modules\Treinamento\Models\ModuloItem;
+use App\Modules\Treinamento\Models\Treinamento;
+use App\Modules\Treinamento\Requests\Concerns\ValidaAgendaDoItem;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -13,7 +15,12 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class SalvarItemRequest extends FormRequest
 {
+    use ValidaAgendaDoItem;
+
     private const MAX_KB = 51200;
+
+    /** Mesmo teto que a pasta tinha em horas (1000 h). */
+    private const MAX_MINUTOS = 60000;
 
     public function authorize(): bool
     {
@@ -32,6 +39,8 @@ class SalvarItemRequest extends FormRequest
             // Texto rico da barra de formatacao (HTML limpo por TextoRico ao gravar): mais folga que texto puro.
             'descricao' => ['nullable', 'string', 'max:20000'],
             'obrigatorio' => ['required', 'boolean'],
+            // Regra 12 da issue #88: todo item tem tempo; a soma e a carga da pasta.
+            'carga_horaria_minutos' => ['required', 'integer', 'min:1', 'max:'.self::MAX_MINUTOS],
             'total_paginas' => $pdf
                 ? [$edicao ? 'sometimes' : 'required', 'integer', 'min:1']
                 : ['nullable', 'integer', 'min:1'],
@@ -50,45 +59,33 @@ class SalvarItemRequest extends FormRequest
         }
 
         if (! $edicao) {
-            $regras['tipo'] = ['required', 'in:'.implode(',', array_column(TipoItem::cases(), 'value'))];
+            $regras['tipo'] = ['required', 'in:'.implode(',', array_column($this->tiposDoCurso(), 'value'))];
         }
 
         // Agenda (opcional): a data do item no cronograma da Gestao, lancada no proprio modal.
-        $regras['agenda_inicio'] = ['sometimes', 'nullable', 'date', 'required_with:agenda_fim'];
-        $regras['agenda_fim'] = ['sometimes', 'nullable', 'date', 'after_or_equal:agenda_inicio'];
-        $regras['agenda_turma_id'] = ['sometimes', 'nullable', 'integer'];
+        return $regras + $this->regrasDaAgenda();
+    }
 
-        return $regras;
+    /**
+     * Fora do EAD (sem sala) a grade nao aceita prova nem projeto (TipoItem::disponiveisPara).
+     *
+     * @return list<TipoItem>
+     */
+    private function tiposDoCurso(): array
+    {
+        $curso = $this->route('treinamento');
+
+        return $curso instanceof Treinamento ? TipoItem::disponiveisPara($curso) : TipoItem::cases();
     }
 
     public function attributes(): array
     {
-        return ['agenda_inicio' => 'início', 'agenda_fim' => 'término', 'agenda_turma_id' => 'turma'];
+        return ['carga_horaria_minutos' => 'tempo do item'] + $this->atributosDaAgenda();
     }
 
     /** Campos do item, sem o arquivo e sem a agenda (que vai para o cronograma). */
     public function dadosDoItem(): array
     {
-        return $this->safe()->except(['arquivo', 'agenda_inicio', 'agenda_fim', 'agenda_turma_id']);
-    }
-
-    /**
-     * Agenda pedida no modal; null quando o pedido nao fala dela (a data atual fica como esta).
-     *
-     * @return array{inicio: ?string, fim: ?string, turma_id: ?int}|null
-     */
-    public function agenda(): ?array
-    {
-        if (! $this->has('agenda_inicio')) {
-            return null;
-        }
-
-        $turmaId = $this->validated('agenda_turma_id');
-
-        return [
-            'inicio' => $this->validated('agenda_inicio'),
-            'fim' => $this->validated('agenda_fim'),
-            'turma_id' => $turmaId !== null ? (int) $turmaId : null,
-        ];
+        return $this->safe()->except(['arquivo', ...self::CAMPOS_DA_AGENDA]);
     }
 }

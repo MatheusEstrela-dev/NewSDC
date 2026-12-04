@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Services\Gestao;
 
 use App\Models\User;
-use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Enums\TipoEventoCronograma;
 use App\Modules\Treinamento\Models\CursoCronograma;
@@ -38,16 +37,16 @@ class GestaoCursoConsulta
     }
 
     /**
-     * Props comuns das telas de gestao do curso: a aba Gestao da Area do
-     * Gestor (EAD) e a pagina avulsa aberta pelo detalhe do curso (demais
-     * modalidades).
+     * Props comuns das telas de gestao do curso: a aba Gestao da area do curso
+     * e a pagina avulsa aberta pelo detalhe do curso. $abreArea vai para o menu
+     * (CursoDoMenu): a avulsa calcula, a da area ja passou pelo leciona.curso.
      *
      * @return array{curso: array, historico: LengthAwarePaginator, tipoEventoCronogramaOptions: array, turmas: list<array>, turmas_config: array, provas_da_versao: list<array>}
      */
-    public function pagina(Treinamento $curso, int $paginaHistorico = 1): array
+    public function pagina(Treinamento $curso, int $paginaHistorico = 1, bool $abreArea = true): array
     {
         return [
-            'curso' => $this->resumo($curso),
+            'curso' => $this->resumo($curso, $abreArea),
             'historico' => $this->historico($curso, 15, max(1, $paginaHistorico)),
             'tipoEventoCronogramaOptions' => TipoEventoCronograma::toSelectArray(),
             'turmas' => TurmaResource::collection($this->turmas->daVersao($curso))->resolve(),
@@ -58,18 +57,20 @@ class GestaoCursoConsulta
 
     /**
      * O que a tela de turmas precisa para decidir o que mostrar: se a versao
-     * admite varias turmas, se da para criar e qual e a turma padrao (a que o
-     * calendario abre).
+     * admite varias turmas, se da para criar (e, se nao, por que) e qual e a
+     * turma padrao (a que o calendario abre). A regra de criar e a mesma do
+     * TurmaService::criar: o botao nunca promete o que o envio recusa.
      *
-     * @return array{admite_varias: bool, pode_criar: bool, padrao_id: int}
+     * @return array{admite_varias: bool, pode_criar: bool, motivo_nao_cria: ?string, padrao_id: int}
      */
     private function configuracaoDasTurmas(Treinamento $curso): array
     {
-        $admiteVarias = $curso->admiteVariasTurmas();
+        $motivo = $this->turmas->motivoParaNaoCriar($curso);
 
         return [
-            'admite_varias' => $admiteVarias,
-            'pode_criar' => $admiteVarias && $curso->status !== StatusTreinamento::CANCELADO,
+            'admite_varias' => $curso->admiteVariasTurmas(),
+            'pode_criar' => $motivo === null,
+            'motivo_nao_cria' => $motivo,
             'padrao_id' => (int) $this->turmas->padraoDe($curso)->id,
         ];
     }
@@ -126,7 +127,7 @@ class GestaoCursoConsulta
      *     inscricoes_pendentes: int
      * }
      */
-    public function resumo(Treinamento $curso): array
+    public function resumo(Treinamento $curso, bool $abreArea = true): array
     {
         $exibicao = $curso->statusDeExibicao();
         $situacao = $curso->situacaoEfetiva();
@@ -142,7 +143,7 @@ class GestaoCursoConsulta
         $pendentes = (int) ($porStatus[StatusInscricao::PENDENTE->value] ?? 0);
 
         return [
-            ...CursoDoMenu::de($curso),
+            ...CursoDoMenu::de($curso, $abreArea),
             'modalidade' => $curso->modalidade->value,
             // O menu lateral do curso (MenuCurso) le esta marca, igual ao CursoDoMenu.
             'ead' => $curso->isEad(),
