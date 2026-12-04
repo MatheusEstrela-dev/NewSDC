@@ -46,7 +46,8 @@ final class SalaDeAulaProps
     /**
      * Turma da inscricao na sala: a sala so abre a partir do inicio das aulas
      * (aguardando_inicio) e o fim das aulas e so o prazo informado. Curso livre
-     * nao tem calendario: nunca aguarda e nao mostra prazo.
+     * nao tem calendario: nunca aguarda e nao mostra prazo. Turma pausada fica
+     * fechada mesmo depois da data, e a data nao vale como contagem (pausada).
      *
      * @return array<string, mixed>
      */
@@ -54,12 +55,18 @@ final class SalaDeAulaProps
     {
         $turma = app(TurmaService::class)->daInscricao($inscricao);
         $aguardando = ! $turma->aulasComecaram();
+        $pausada = $turma->estaPausada();
         $comPrazo = $turma->temCalendario() && $turma->aulas_fim !== null;
 
         return [
             ...Arr::only(TurmaResource::doAluno($turma), ['nome', 'varias', 'aulas_inicio', 'aulas_fim']),
             'aguardando_inicio' => $aguardando,
-            'mensagem_inicio' => $aguardando ? 'As aulas começam em '.Turma::dataCurta($turma->aulas_inicio).'.' : null,
+            'pausada' => $pausada,
+            'mensagem_inicio' => match (true) {
+                $pausada => 'Turma pausada. A sala abre quando a turma for retomada.',
+                $aguardando => 'As aulas começam em '.Turma::dataCurta($turma->aulas_inicio).'.',
+                default => null,
+            },
             'prazo_rotulo' => $comPrazo ? 'Prazo da turma: até '.Turma::dataCurta($turma->aulas_fim).'.' : null,
         ];
     }

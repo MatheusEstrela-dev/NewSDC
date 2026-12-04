@@ -8,19 +8,22 @@ use App\Modules\Treinamento\Models\Turma;
 use Carbon\CarbonInterface;
 
 /**
- * Situacao que a turma mostra. E derivada das datas: so o cancelamento e manual
- * (cancelada_em), e a unica coluna que a guarda.
+ * Situacao que a turma mostra. E derivada das datas: so o cancelamento
+ * (cancelada_em) e a pausa (pausada_em) sao manuais, e sao as colunas que as guardam.
  *
  * PRECEDENCIA (primeira que casar vence):
  *   1. cancelada_em preenchido                     -> Cancelada
- *   2. aulas_fim antes de hoje                     -> Encerrada
- *   3. tem calendario e aulas_inicio ate hoje      -> Em andamento
- *   4. inscricoes abertas (periodo e nao cancelada)-> Inscricoes abertas
- *   5. inscricoes_inicio depois de hoje            -> Agendada
- *   6. caso restante                               -> Inscricoes encerradas
+ *   2. pausada_em preenchido                       -> Pausada
+ *   3. aulas_fim antes de hoje                     -> Encerrada
+ *   4. tem calendario e aulas_inicio ate hoje      -> Em andamento
+ *   5. inscricoes abertas (periodo, sem cancelamento nem pausa) -> Inscricoes abertas
+ *   6. inscricoes_inicio depois de hoje            -> Agendada
+ *   7. caso restante                               -> Inscricoes encerradas
  *
- * Turma sem nenhuma data cai na 4: inscricao aberta desde a publicacao, como o
- * curso sempre foi. A turma de oferta livre nunca entra na 3 (sem calendario).
+ * Turma sem nenhuma data cai na 5: inscricao aberta desde a publicacao, como o
+ * curso sempre foi. A turma de oferta livre nunca entra na 4 (sem calendario).
+ * A pausa vem logo abaixo do cancelamento: turma pausada nao abre a sala nem na
+ * data de inicio, entao "Em andamento" mentiria.
  */
 enum SituacaoTurma: string
 {
@@ -30,6 +33,7 @@ enum SituacaoTurma: string
     case EM_ANDAMENTO = 'EM_ANDAMENTO';
     case ENCERRADA = 'ENCERRADA';
     case CANCELADA = 'CANCELADA';
+    case PAUSADA = 'PAUSADA';
 
     public function getLabel(): string
     {
@@ -40,6 +44,7 @@ enum SituacaoTurma: string
             self::EM_ANDAMENTO => 'Em andamento',
             self::ENCERRADA => 'Encerrada',
             self::CANCELADA => 'Cancelada',
+            self::PAUSADA => 'Pausada',
         };
     }
 
@@ -53,6 +58,7 @@ enum SituacaoTurma: string
             self::EM_ANDAMENTO => 'info',
             self::ENCERRADA => 'neutral',
             self::CANCELADA => 'danger',
+            self::PAUSADA => 'warning',
         };
     }
 
@@ -65,6 +71,7 @@ enum SituacaoTurma: string
             self::EM_ANDAMENTO => 'blue',
             self::ENCERRADA => 'slate',
             self::CANCELADA => 'red',
+            self::PAUSADA => 'orange',
         };
     }
 
@@ -89,6 +96,7 @@ enum SituacaoTurma: string
 
         return match (true) {
             $turma->estaCancelada() => self::CANCELADA,
+            $turma->estaPausada() => self::PAUSADA,
             $turma->aulas_fim !== null && $turma->aulas_fim->copy()->startOfDay()->lessThan($dia) => self::ENCERRADA,
             $turma->temCalendario() && $turma->aulas_inicio !== null && $turma->aulas_inicio->copy()->startOfDay()->lessThanOrEqualTo($dia) => self::EM_ANDAMENTO,
             $turma->inscricoesAbertas($hoje) => self::INSCRICOES_ABERTAS,

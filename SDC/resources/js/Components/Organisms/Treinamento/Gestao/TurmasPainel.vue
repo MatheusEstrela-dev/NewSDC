@@ -4,23 +4,28 @@
  * periodos e vagas; a versao sem varias turmas mostra so a turma padrao, com
  * "Editar". Criar, editar/prorrogar, mover alunos e cancelar abrem janelas
  * proprias; o servidor decide o que e permitido (turma padrao nunca cancela,
- * turma com aluno aprovado so cancela depois de mover os alunos).
+ * turma com aluno aprovado so cancela depois de mover os alunos, turma nova so
+ * com o curso publicado). Pausar e retomar pedem confirmacao e usam a mesma
+ * permissao do cancelar; so pausa turma cujas aulas ainda nao comecaram.
  */
 import { computed, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
 import SecaoRecolhivel from '@/Components/Molecules/Treinamento/SecaoRecolhivel.vue';
 import SituacaoTurmaBadge from '@/Components/Molecules/Treinamento/SituacaoTurmaBadge.vue';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import TurmaFormModal from '@/Components/Organisms/Treinamento/Gestao/TurmaFormModal.vue';
 import CancelarTurmaModal from '@/Components/Organisms/Treinamento/Gestao/CancelarTurmaModal.vue';
 import MoverInscricoesModal from '@/Components/Organisms/Treinamento/Gestao/MoverInscricoesModal.vue';
+import { useConfirmacao } from '@/Composables/core/useConfirmacao';
 import { usePermissions } from '@/Composables/usePermissions';
 
 const props = defineProps({
   cursoId: { type: [Number, String], required: true },
   turmas: { type: Array, default: () => [] },
-  config: { type: Object, default: () => ({ admite_varias: false, pode_criar: false, padrao_id: null }) },
+  config: { type: Object, default: () => ({ admite_varias: false, pode_criar: false, motivo_nao_cria: null, padrao_id: null }) },
   podeConfigurar: { type: Boolean, default: false },
   podeCancelar: { type: Boolean, default: false },
   podeMover: { type: Boolean, default: false },
@@ -60,12 +65,48 @@ function editar(turma) {
   turmaEmEdicao.value = turma;
   modalForm.value = true;
 }
+
+// O resultado (sucesso ou regra recusada) volta como aviso do servidor.
+const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
+
+function enviar(rota, turma) {
+  router.post(route(rota, [props.cursoId, turma.id]), {}, { preserveScroll: true });
+}
+
+function pausar(turma) {
+  pedirConfirmacao({
+    title: 'Pausar turma',
+    message: `Pausar a ${turma.nome}?`,
+    description: 'Enquanto pausada, a turma não recebe inscrições e a sala não abre para os alunos, nem na data de início. Quem já se inscreveu continua inscrito. Essa ação fica registrada no histórico.',
+    variant: 'warning',
+    confirmText: 'Pausar turma',
+  }, () => enviar('treinamentos.gestor.turmas.pausar', turma));
+}
+
+function retomar(turma) {
+  pedirConfirmacao({
+    title: 'Retomar turma',
+    message: `Retomar a ${turma.nome}?`,
+    description: 'A turma volta a seguir as próprias datas: recebe inscrições no período e a sala abre no início das aulas.',
+    variant: 'info',
+    confirmText: 'Retomar turma',
+  }, () => enviar('treinamentos.gestor.turmas.retomar', turma));
+}
 </script>
 
 <template>
   <SecaoRecolhivel titulo="Turmas" :total="turmasAtivas.length" namespace="treinamento-gestor" secao-id="turmas">
-    <div v-if="podeConfigurar && config.pode_criar" class="mb-3 flex flex-wrap items-center justify-end gap-2">
-      <Button variant="primary" size="sm" @click="novaTurma">Nova turma</Button>
+    <div v-if="podeConfigurar && config.admite_varias" class="mb-3 flex flex-wrap items-center justify-end gap-2">
+      <Text v-if="!config.pode_criar && config.motivo_nao_cria" size="xs" color="muted">{{ config.motivo_nao_cria }}</Text>
+      <Button
+        variant="primary"
+        size="sm"
+        :disabled="!config.pode_criar"
+        :title="config.pode_criar ? undefined : config.motivo_nao_cria"
+        @click="novaTurma"
+      >
+        Nova turma
+      </Button>
     </div>
 
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -95,6 +136,8 @@ function editar(turma) {
           >
             Mover alunos
           </Button>
+          <Button v-if="podeCancelar && turma.pode_pausar" variant="warning" size="sm" @click="pausar(turma)">Pausar turma</Button>
+          <Button v-if="podeCancelar && turma.pode_retomar" variant="success" size="sm" @click="retomar(turma)">Retomar turma</Button>
           <Button
             v-if="podeCancelar && !turma.padrao && !turma.cancelada"
             variant="danger"
@@ -121,5 +164,6 @@ function editar(turma) {
       :destinos="turmasAtivas"
       @fechar="turmaEmMovimento = null"
     />
+    <ConfirmDialog :is-open="confirmacao.aberto" v-bind="confirmacao.opcoes" @confirm="confirmar" @cancel="cancelar" />
   </SecaoRecolhivel>
 </template>

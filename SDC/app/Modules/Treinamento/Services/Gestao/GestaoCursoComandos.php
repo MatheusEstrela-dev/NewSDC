@@ -15,6 +15,7 @@ use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\Turma;
 use App\Modules\Treinamento\Services\HistoricoDoCursoService;
 use App\Modules\Treinamento\Services\TreinamentoService;
+use App\Modules\Treinamento\Services\TurmaService;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\ControleDeVagas;
 use Carbon\CarbonImmutable;
@@ -35,6 +36,7 @@ class GestaoCursoComandos
     public function __construct(
         private readonly HistoricoDoCursoService $historico,
         private readonly TreinamentoService $treinamentos,
+        private readonly TurmaService $turmas,
     ) {}
 
     /**
@@ -76,6 +78,9 @@ class GestaoCursoComandos
         if ($novoInicio !== null && $novoFim !== null) {
             $this->exigirPeriodoValido($novoInicio, $novoFim);
         }
+
+        // As datas do curso sao as da Turma 1 (gatilho): sem turma em paralelo com ela.
+        $this->turmas->exigirDatasDoCursoSemParalelo($curso, $novoInicio, $novoFim);
 
         $antes = [
             'data_inicio' => $curso->data_inicio?->toDateString(),
