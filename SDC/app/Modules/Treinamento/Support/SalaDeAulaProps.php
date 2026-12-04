@@ -65,7 +65,9 @@ final class SalaDeAulaProps
             'aguardando_inicio' => $aguardando,
             'mensagem_inicio' => $aguardando ? 'As aulas começam em '.Turma::dataCurta($turma->aulas_inicio).'.' : null,
             'prazo_rotulo' => $comPrazo ? 'Prazo da turma: até '.Turma::dataCurta($turma->aulas_fim).'.' : null,
-            ...($aguardando ? self::contagemAteAsAulas($turma) : ['aulas_comecam_em' => null, 'segundos_para_inicio' => null]),
+            // Pela data, nao por $aguardando: a sala tambem fecha por outros motivos (turma pausada)
+            // e ai nao ha contagem. Aulas por comecar garantem aulas_inicio preenchido.
+            ...(! $turma->aulasComecaram() ? self::contagemAteAsAulas($turma) : ['aulas_comecam_em' => null, 'segundos_para_inicio' => null]),
         ];
     }
 

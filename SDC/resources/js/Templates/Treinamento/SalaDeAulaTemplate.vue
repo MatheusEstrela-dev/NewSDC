@@ -59,11 +59,14 @@ function atualizarContagem() {
   router.reload();
 }
 
+// Turma pausada (agente de Turmas) tambem fecha a sala, mas sem data para abrir: so a mensagem.
+const turmaPausada = computed(() => props.turma?.pausada === true);
+
 function iniciarContagem() {
   window.clearInterval(relogioDaContagem);
   relogioDaContagem = null;
   const segundos = props.turma?.segundos_para_inicio;
-  if (!aguardandoInicio.value || typeof segundos !== 'number') {
+  if (!aguardandoInicio.value || turmaPausada.value || typeof segundos !== 'number') {
     segundosRestantes.value = null;
     return;
   }
@@ -90,7 +93,7 @@ onMounted(() => {
   iniciarContagem();
   document.addEventListener('visibilitychange', atualizarContagem);
 });
-watch(() => [aguardandoInicio.value, props.turma?.segundos_para_inicio], iniciarContagem);
+watch(() => [aguardandoInicio.value, turmaPausada.value, props.turma?.segundos_para_inicio], iniciarContagem);
 onBeforeUnmount(() => {
   window.clearInterval(relogioDaContagem);
   relogioDaContagem = null;
