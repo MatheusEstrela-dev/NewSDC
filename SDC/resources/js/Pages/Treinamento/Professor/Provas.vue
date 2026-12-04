@@ -8,6 +8,7 @@ import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import MenuCurso from '@/Components/Organisms/Treinamento/Professor/MenuCurso.vue';
 import ProvaEditor from '@/Components/Organisms/Treinamento/Professor/ProvaEditor.vue';
+import FaixaDeVersaoTravada from '@/Components/Organisms/Treinamento/Versoes/FaixaDeVersaoTravada.vue';
 import { formatarNota } from '@/Composables/treinamento/formatarNota';
 import { moduleIcon } from '@/Support/moduleIcons';
 
@@ -18,6 +19,8 @@ const props = defineProps({
   provas: { type: Array, default: () => [] },
   pendentes: { type: Number, default: 0 },
   lista_vip: { type: Object, default: null },
+  // Versao EAD publicada ou substituida (TravaDoConteudo): provas so leitura.
+  trava: { type: Object, default: () => ({ travada: false }) },
 });
 
 // `?item=` (vindo do Conteudo) escolhe a prova pelo item da pasta.
@@ -46,7 +49,9 @@ function atualizarResumos() {
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
       <MenuCurso :curso="curso" ativo="provas" :pendentes="pendentes" :lista-vip="lista_vip" />
 
-      <div class="min-w-0">
+      <div class="min-w-0 space-y-4">
+        <FaixaDeVersaoTravada v-if="trava.travada" :curso-id="curso.id" :trava="trava" aba="provas" />
+
         <CardBase v-if="provas.length === 0">
           <Text color="muted">Nenhuma prova ainda. Adicione um item do tipo Prova ao fim de cada pasta na aba Conteudo.</Text>
         </CardBase>
@@ -81,6 +86,7 @@ function atualizarResumos() {
             :key="selecionada.id"
             :treinamento-id="curso.id"
             :prova-id="selecionada.id"
+            :somente-leitura="trava.travada"
             @alterado="atualizarResumos"
           />
         </div>

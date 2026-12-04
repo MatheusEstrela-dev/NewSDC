@@ -3,6 +3,9 @@
  * Adicionar/editar item de uma pasta do Conteudo. Alem do item (tipo, titulo, arquivo, regras),
  * lanca a data dele no cronograma da Gestao: a entrada fica ligada ao item, uma por turma
  * (AgendaDoItemService). Na prova essa data e a data de prova: so abre para a turma a partir dela.
+ *
+ * Na versao EAD travada (TravaDoConteudo) o item abre so leitura e so a data muda: as turmas
+ * criadas depois da publicacao ainda precisam do cronograma (rota itens.agenda).
  */
 import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
@@ -22,6 +25,9 @@ import ArquivoArrastaSolta from '@/Components/Molecules/Upload/ArquivoArrastaSol
 import { usePdf } from '@/Composables/treinamento/usePdf';
 import { useApresentacao } from '@/Composables/treinamento/useApresentacao';
 import { TEMPO_POR_PAGINA_PDF_ROTULO } from '@/Support/leituraDePdf';
+import TextoRico from '@/Components/Atoms/Typography/TextoRico.vue';
+import { formatarDuracao } from '@/Composables/treinamento/formatarDuracao';
+import { formatarMinutos, minutosDoVideo } from '@/Composables/treinamento/formatarMinutos';
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -32,6 +38,8 @@ const props = defineProps({
   item: { type: Object, default: null },
   turmas: { type: Array, default: () => [] },
   turmaPadraoId: { type: Number, default: null },
+  // Versao travada: o item so e exibido; a data no cronograma continua editavel.
+  somenteLeitura: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['fechar']);
@@ -57,6 +65,7 @@ const ITEM_VAZIO = {
   titulo: '',
   descricao: '',
   obrigatorio: true,
+  carga_horaria_minutos: '',
   total_paginas: '',
   exige_tempo_leitura: true,
   arquivo: null,
@@ -97,6 +106,15 @@ const dicaDoArquivo = computed(() => {
   return ehApresentacao.value
     ? `PPTX até ${TAMANHO_MAXIMO_MB} MB · os slides são contados sozinhos e o aluno vê na sala, sem baixar`
     : `PDF até ${TAMANHO_MAXIMO_MB} MB · as páginas são contadas sozinhas`;
+});
+
+// Tempo do item (regra 12): no video, a duracao do video vinculado e a sugestao.
+const segundosDoVideo = computed(() => (ehVideo.value ? props.item?.video?.duracao_segundos ?? null : null));
+const minutosSugeridos = computed(() => minutosDoVideo(segundosDoVideo.value));
+const dicaDoTempo = computed(() => {
+  if (minutosSugeridos.value) return `O vídeo tem ${formatarDuracao(segundosDoVideo.value)}: a sugestão é ${minutosSugeridos.value} min, arredondado para cima.`;
+  if (ehVideo.value) return 'Quando o vídeo estiver vinculado, a duração dele vira a sugestão de tempo.';
+  return 'Somado ao dos outros itens, vira a carga horária da pasta.';
 });
 
 const variasTurmas = computed(() => props.turmas.length > 1);
@@ -141,6 +159,8 @@ watch(() => props.show, (aberto) => {
     form.titulo = props.item.titulo;
     form.descricao = props.item.descricao ?? '';
     form.obrigatorio = props.item.obrigatorio;
+    // Item antigo sem tempo: no video, ja vem a duracao como sugestao (editavel).
+    form.carga_horaria_minutos = props.item.carga_horaria_minutos ?? minutosSugeridos.value ?? '';
     form.total_paginas = props.item.total_paginas ?? '';
     form.exige_tempo_leitura = props.item.exige_tempo_leitura ?? true;
     if (props.item.tipo === 'PROVA') {
@@ -191,6 +211,10 @@ async function escolherArquivo(arquivo) {
 // A agenda vai sempre: data vazia na edicao tira o item do cronograma da turma escolhida.
 // O cartao PPTX e material de leitura no servidor (tipo PDF).
 form.transform((dados) => {
+  // Versao travada: so a agenda segue (rota itens.agenda).
+  if (props.somenteLeitura) {
+    return { agenda_inicio: dados.agenda_inicio, agenda_fim: dados.agenda_fim, agenda_turma_id: dados.agenda_turma_id ?? '' };
+  }
   const { nota_minima: notaMinima, max_tentativas: maxTentativas, ...resto } = dados;
   const base = { ...resto, tipo: resto.tipo === 'PPTX' ? 'PDF' : resto.tipo, agenda_turma_id: resto.agenda_turma_id ?? '' };
   if (!ehProva.value) return base;
@@ -198,6 +222,14 @@ form.transform((dados) => {
 });
 
 function salvar() {
+  if (props.somenteLeitura) {
+    form.put(route('treinamentos.professor.itens.agenda', [props.cursoId, props.item.id]), {
+      preserveScroll: true,
+      onSuccess: () => emit('fechar'),
+    });
+    return;
+  }
+
   const rota = editando.value
     ? route('treinamentos.professor.itens.update', [props.cursoId, props.item.id])
     : route('treinamentos.professor.itens.store', [props.cursoId, props.pasta.id]);
@@ -215,17 +247,40 @@ function salvar() {
     <form class="flex flex-col" @submit.prevent="salvar">
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
         <ModalHeader
-          :title="editando ? 'Editar item' : 'Adicionar item'"
-          :subtitle="pasta ? `Pasta: ${pasta.titulo}` : ''"
+          :title="somenteLeitura ? 'Ver item' : editando ? 'Editar item' : 'Adicionar item'"
+          :subtitle="pasta ? `Pasta: ${pasta.titulo}${somenteLeitura ? ' · nesta versão, só a data no cronograma pode mudar' : ''}` : ''"
           :icon="iconeDoTipo"
           @close="emit('fechar')"
         />
       </div>
 
       <div class="space-y-6 px-5 py-5 sm:px-6">
-        <p v-if="form.errors.item" class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-          {{ form.errors.item }}
+        <p v-if="form.errors.item || form.errors.conteudo" class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+          {{ form.errors.item || form.errors.conteudo }}
         </p>
+
+        <!-- Versao travada: o item so e exibido (mudar exige nova versao). -->
+        <section v-if="somenteLeitura && item" class="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+          <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <div class="sm:col-span-3">
+              <dt class="text-xs text-slate-500 dark:text-slate-400">Título</dt>
+              <dd class="font-medium text-slate-900 dark:text-white">{{ item.titulo }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-slate-500 dark:text-slate-400">Tipo</dt>
+              <dd class="text-slate-800 dark:text-slate-100">{{ item.tipo_label }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-slate-500 dark:text-slate-400">Tempo</dt>
+              <dd class="text-slate-800 dark:text-slate-100">{{ item.carga_horaria_minutos ? formatarMinutos(item.carga_horaria_minutos) : 'Sem tempo' }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-slate-500 dark:text-slate-400">Regra</dt>
+              <dd class="text-slate-800 dark:text-slate-100">{{ item.obrigatorio ? 'Obrigatório' : 'Opcional' }}</dd>
+            </div>
+          </dl>
+          <TextoRico v-if="item.descricao" :html="item.descricao" class="text-sm" />
+        </section>
 
         <!-- Tipo: so na criacao (o tipo do item nao muda depois). -->
         <section v-if="!editando">
@@ -256,7 +311,7 @@ function salvar() {
           <p v-if="form.errors.tipo" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.tipo }}</p>
         </section>
 
-        <section class="space-y-4">
+        <section v-if="!somenteLeitura" class="space-y-4">
           <div>
             <label for="item-titulo" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
               Título <span class="text-red-500">*</span>
@@ -269,10 +324,29 @@ function salvar() {
             <EditorDeTexto v-model="form.descricao" rotulo="Descrição do item" />
             <p v-if="form.errors.descricao" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.descricao }}</p>
           </div>
+          <div>
+            <label for="item-minutos" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+              Tempo do item (minutos) <span class="text-red-500">*</span>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <TextInput id="item-minutos" v-model="form.carga_horaria_minutos" type="number" min="1" class="w-32" />
+              <Button
+                v-if="minutosSugeridos && Number(form.carga_horaria_minutos) !== minutosSugeridos"
+                type="button"
+                size="sm"
+                variant="outline"
+                @click="form.carga_horaria_minutos = minutosSugeridos"
+              >
+                Usar {{ minutosSugeridos }} min
+              </Button>
+            </div>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ dicaDoTempo }}</p>
+            <p v-if="form.errors.carga_horaria_minutos" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.carga_horaria_minutos }}</p>
+          </div>
         </section>
 
         <!-- Arquivo: material (PDF ou PPTX, obrigatorio) e projeto (apoio opcional). Video e prova nao levam. -->
-        <section v-if="!ehVideo && !ehProva">
+        <section v-if="!ehVideo && !ehProva && !somenteLeitura">
           <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
             {{ ehApresentacao ? 'Apresentação PPTX' : ehMaterial ? 'Arquivo PDF' : 'Arquivo de apoio (opcional)' }}
             <span v-if="ehMaterial && !editando" class="text-red-500">*</span>
@@ -297,7 +371,7 @@ function salvar() {
           O vídeo é escolhido na biblioteca depois que o item for criado.
         </p>
 
-        <section v-if="ehProva" class="space-y-3">
+        <section v-if="ehProva && !somenteLeitura" class="space-y-3">
           <div v-if="!editando" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label for="item-nota-minima" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Nota mínima (0 a 100)</label>
@@ -316,7 +390,7 @@ function salvar() {
         </section>
 
         <!-- Regras do item (a prova e sempre obrigatoria e nao tem tempo de leitura). -->
-        <section v-if="!ehProva" class="space-y-2">
+        <section v-if="!ehProva && !somenteLeitura" class="space-y-2">
           <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Regras</p>
           <ToggleField
             v-if="ehMaterial"

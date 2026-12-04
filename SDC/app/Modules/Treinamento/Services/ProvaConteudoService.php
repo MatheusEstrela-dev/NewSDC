@@ -12,6 +12,7 @@ use App\Modules\Treinamento\Models\ProvaQuestao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\Ordenacao;
+use App\Modules\Treinamento\Support\TravaDoConteudo;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -20,6 +21,10 @@ use Illuminate\Validation\ValidationException;
  * Exclusao sempre logica (spec 8.7): tentativas ja enviadas continuam
  * apontando para o que existia. Mudar gabarito ou nota minima nao reavalia
  * nada: a correcao e gravada no envio.
+ *
+ * Prova e conteudo: na versao EAD publicada ou substituida nada muda aqui
+ * (TravaDoConteudo). criarParaItem fica de fora: so roda dentro do criarItem,
+ * que ja conferiu a trava.
  */
 class ProvaConteudoService
 {
@@ -38,6 +43,8 @@ class ProvaConteudoService
      */
     public function configurar(Prova $prova, array $dados): Prova
     {
+        $this->garantirEditavel($prova);
+
         $prova->update($this->configuracao($dados));
 
         if ($prova->wasChanged('nota_minima')) {
@@ -73,6 +80,16 @@ class ProvaConteudoService
      */
     public function criarQuestao(Prova $prova, array $dados): ProvaQuestao
     {
+        $this->garantirEditavel($prova);
+
+        return $this->inserirQuestao($prova, $dados);
+    }
+
+    /**
+     * @param  array{enunciado: string, alternativas: list<array{texto: string, correta?: bool}>}  $dados
+     */
+    private function inserirQuestao(Prova $prova, array $dados): ProvaQuestao
+    {
         $this->exigirUmaCorreta($dados['alternativas']);
 
         return ConexaoTreinamento::transacao(function () use ($prova, $dados) {
@@ -105,10 +122,13 @@ class ProvaConteudoService
      */
     public function criarQuestoes(Prova $prova, array $questoes): int
     {
+        // Uma conferencia para o lote, nao uma por questao.
+        $this->garantirEditavel($prova);
+
         return ConexaoTreinamento::transacao(function () use ($prova, $questoes): int {
             foreach (array_values($questoes) as $posicao => $dados) {
                 try {
-                    $this->criarQuestao($prova, $dados);
+                    $this->inserirQuestao($prova, $dados);
                 } catch (ValidationException $erro) {
                     $rotulo = 'Questão '.($posicao + 1).': ';
                     $erros = [];
@@ -133,6 +153,7 @@ class ProvaConteudoService
      */
     public function atualizarQuestao(ProvaQuestao $questao, array $dados): ProvaQuestao
     {
+        $this->garantirEditavel($questao->prova);
         $this->exigirUmaCorreta($dados['alternativas']);
 
         return ConexaoTreinamento::transacao(function () use ($questao, $dados) {
@@ -174,6 +195,7 @@ class ProvaConteudoService
     public function excluirQuestao(ProvaQuestao $questao): void
     {
         $prova = $questao->prova;
+        $this->garantirEditavel($prova);
         $ultima = ProvaQuestao::query()->where('prova_id', $prova->id)->count() <= 1;
 
         if ($ultima && $prova->item->modulo->treinamento->estaPublicado()) {
@@ -191,6 +213,8 @@ class ProvaConteudoService
      */
     public function reordenarQuestoes(Prova $prova, array $ids): void
     {
+        $this->garantirEditavel($prova);
+
         $ativas = ProvaQuestao::query()->where('prova_id', $prova->id)->pluck('id')->all();
 
         try {
@@ -198,6 +222,11 @@ class ProvaConteudoService
         } catch (\DomainException $e) {
             throw ValidationException::withMessages(['ids' => $e->getMessage()]);
         }
+    }
+
+    private function garantirEditavel(Prova $prova): void
+    {
+        TravaDoConteudo::garantirEditavel($prova->item->modulo->treinamento);
     }
 
     /**

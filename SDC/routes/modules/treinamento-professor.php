@@ -16,6 +16,7 @@ use App\Modules\Treinamento\Controllers\Professor\CursoReativarController;
 use App\Modules\Treinamento\Controllers\Professor\CursoRetomarController;
 use App\Modules\Treinamento\Controllers\Professor\EntregaArquivoController;
 use App\Modules\Treinamento\Controllers\Professor\GestaoController;
+use App\Modules\Treinamento\Controllers\Professor\ItemAgendaController;
 use App\Modules\Treinamento\Controllers\Professor\ItemArquivoController;
 use App\Modules\Treinamento\Controllers\Professor\ItemDestroyController;
 use App\Modules\Treinamento\Controllers\Professor\ItemReordenarController;
@@ -108,6 +109,8 @@ Route::prefix('professor')->name('professor.')->middleware('permission:treinamen
         Route::post('/{treinamento}/capa', CapaStoreController::class)->name('capa.store');
         Route::delete('/{treinamento}/capa', CapaDestroyController::class)->name('capa.destroy');
 
+        // Pastas, itens e provas: na versao EAD publicada ou substituida os servicos recusam
+        // com 422 (TravaDoConteudo); a data do item no cronograma segue livre (itens.agenda).
         Route::post('/{treinamento}/pastas', PastaStoreController::class)->name('pastas.store');
         Route::put('/{treinamento}/pastas/{modulo}', PastaUpdateController::class)->name('pastas.update');
         Route::delete('/{treinamento}/pastas/{modulo}', PastaDestroyController::class)->name('pastas.destroy');
@@ -117,6 +120,7 @@ Route::prefix('professor')->name('professor.')->middleware('permission:treinamen
         Route::post('/{treinamento}/pastas/{modulo}/itens-ordem', ItemReordenarController::class)->name('itens.ordem');
         Route::post('/{treinamento}/itens/{item}', ItemUpdateController::class)->name('itens.update');
         Route::delete('/{treinamento}/itens/{item}', ItemDestroyController::class)->name('itens.destroy');
+        Route::put('/{treinamento}/itens/{item}/agenda', ItemAgendaController::class)->name('itens.agenda');
         Route::get('/{treinamento}/itens/{item}/arquivo', ItemArquivoController::class)->name('itens.arquivo');
         Route::put('/{treinamento}/itens/{item}/video', ItemVideoVincularController::class)->name('itens.video.vincular');
         Route::delete('/{treinamento}/itens/{item}/video', ItemVideoDesvincularController::class)->name('itens.video.desvincular');
