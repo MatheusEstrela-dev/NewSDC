@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Enums\StatusFrequencia;
 use App\Modules\Treinamento\Enums\Sexo;
 use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Support\Database\UsaConexaoDeTreinamento;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -128,10 +129,9 @@ class Inscricao extends Model
         $treinamento->loadMissing('modulos');
         $lista = collect($inscricoes);
 
-        $presencas = $lista->isEmpty() ? collect() : Frequencia::query()
+        $presencas = $lista->isEmpty() ? collect() : self::presencasQueContam((int) $treinamento->id)
             ->whereIn('inscricao_id', $lista->pluck('id'))
-            ->whereIn('status', self::statusQueContamPresenca())
-            ->selectRaw('inscricao_id, count(*) as total')
+            ->selectRaw('inscricao_id, count(distinct modulo_id) as total')
             ->groupBy('inscricao_id')
             ->pluck('total', 'inscricao_id');
 
@@ -147,6 +147,18 @@ class Inscricao extends Model
         return [StatusFrequencia::PRESENTE->value, StatusFrequencia::JUSTIFICADA->value];
     }
 
+    /**
+     * Presencas que contam para a frequencia: uma por aula (pasta) ativa do curso. A chamada da
+     * mesma aula em outro dia nao soma de novo, e a aula excluida da grade sai da conta junto com
+     * o total, para o percentual nunca passar de 100%.
+     */
+    private static function presencasQueContam(int $treinamentoId): Builder
+    {
+        return Frequencia::query()
+            ->whereIn('status', self::statusQueContamPresenca())
+            ->whereIn('modulo_id', Modulo::query()->porTreinamento($treinamentoId)->select('id'));
+    }
+
     public function calcularPercentualFrequencia(): float
     {
         $totalModulos = $this->totalDeModulos();
@@ -155,9 +167,10 @@ class Inscricao extends Model
             return 0;
         }
 
-        $presencas = $this->presencasPrecarregadas ?? Frequencia::where('inscricao_id', $this->id)
-            ->whereIn('status', self::statusQueContamPresenca())
-            ->count();
+        $presencas = $this->presencasPrecarregadas ?? self::presencasQueContam((int) $this->treinamento_id)
+            ->where('inscricao_id', $this->id)
+            ->distinct()
+            ->count('modulo_id');
 
         return ($presencas / $totalModulos) * 100;
     }

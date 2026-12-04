@@ -13,8 +13,13 @@ use App\Modules\Treinamento\Models\Treinamento;
  */
 final class CursoDoMenu
 {
-    /** @return array{id: int, titulo: string, publicado: bool, versao: int|null, cancelavel: bool, ead: bool} */
-    public static function de(Treinamento $treinamento): array
+    /**
+     * $abreArea: quem ve a tela abre a area do curso (ProfessorService::abreAreaDoCurso). As telas
+     * da area ja passaram pelo leciona.curso e ficam no padrao; Gestao avulsa e Lista VIP calculam.
+     *
+     * @return array{id: int, titulo: string, publicado: bool, versao: int|null, cancelavel: bool, ead: bool, area_do_curso: bool}
+     */
+    public static function de(Treinamento $treinamento, bool $abreArea = true): array
     {
         return [
             'id' => (int) $treinamento->id,
@@ -22,8 +27,10 @@ final class CursoDoMenu
             'publicado' => $treinamento->estaPublicado(),
             'versao' => $treinamento->versao,
             'cancelavel' => $treinamento->podeSerCancelado(),
-            // Fora do EAD o menu esconde a estrutura da turma (conteudo, provas...) e o publicar.
+            // Fora do EAD o menu esconde o que e da sala (provas, correcoes, previa) e o publicar do conteudo.
             'ead' => $treinamento->isEad(),
+            // Com a area o menu leva ao Conteudo e a Gestao da area; sem ela, a Gestao avulsa.
+            'area_do_curso' => $abreArea && $treinamento->temAreaDoCurso(),
         ];
     }
 }

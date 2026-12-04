@@ -9,6 +9,7 @@ use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\Curso\ListasDoCurso;
+use App\Modules\Treinamento\Services\ProfessorService;
 use App\Modules\Treinamento\Services\TurmaService;
 use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class InscricaoIndexController extends Controller
     public function __construct(
         private readonly ListasDoCurso $listas,
         private readonly TurmaService $turmas,
+        private readonly ProfessorService $professores,
     ) {
     }
 
@@ -45,10 +47,15 @@ class InscricaoIndexController extends Controller
                 'presenca_liberada' => (bool) $treinamento->presenca_liberada,
                 'usa_controle_presenca' => $treinamento->usaControleDePresenca(),
                 'admite_varias_turmas' => $treinamento->admiteVariasTurmas(),
+                // Aulas da chamada: as pastas da grade do curso, na ordem do Conteudo.
                 'modulos' => $modulos->map(fn ($m) => [
                     'id' => $m->id,
                     'titulo' => $m->titulo,
                 ]),
+                // Sem aula nao ha o que registrar: quem abre a area do curso vai ao Conteudo criar as pastas.
+                'conteudo_url' => $treinamento->usaControleDePresenca() && $this->professores->abreAreaDe($request->user(), $treinamento)
+                    ? route('treinamentos.professor.conteudo', $treinamento->id)
+                    : null,
             ],
             'inscricoes' => $this->listas->inscritos($treinamento, $filters, caminho: $request->url()),
             'filters' => $origem === null ? $filters : $filters + ['origem' => $origem],

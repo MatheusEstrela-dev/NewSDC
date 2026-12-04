@@ -260,7 +260,9 @@ function enviarPublicacao(dados) {
   <div>
     <PageHeader
       :title="curso.titulo"
-      description="Monte as pastas e os itens do curso. Os alunos veem as pastas na ordem abaixo."
+      :description="curso.ead === false
+        ? 'Monte as aulas (pastas) e os materiais do curso. A chamada registra a presença por aula, e a frequência conta sobre o total de aulas.'
+        : 'Monte as pastas e os itens do curso. Os alunos veem as pastas na ordem abaixo.'"
       :icon-image="moduleIcon('treinamento')"
       variant="gradient"
     />
@@ -437,6 +439,7 @@ function enviarPublicacao(dados) {
       :item="itemEmEdicao"
       :turmas="turmas"
       :turma-padrao-id="turma_padrao_id"
+      :tipos="curso.tipos_de_item ?? null"
       @fechar="itemAberto = false"
     />
 

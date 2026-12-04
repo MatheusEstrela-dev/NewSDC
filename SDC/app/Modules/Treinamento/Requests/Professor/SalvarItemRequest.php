@@ -6,6 +6,7 @@ namespace App\Modules\Treinamento\Requests\Professor;
 
 use App\Modules\Treinamento\Enums\TipoItem;
 use App\Modules\Treinamento\Models\ModuloItem;
+use App\Modules\Treinamento\Models\Treinamento;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -50,7 +51,7 @@ class SalvarItemRequest extends FormRequest
         }
 
         if (! $edicao) {
-            $regras['tipo'] = ['required', 'in:'.implode(',', array_column(TipoItem::cases(), 'value'))];
+            $regras['tipo'] = ['required', 'in:'.implode(',', array_column($this->tiposDoCurso(), 'value'))];
         }
 
         // Agenda (opcional): a data do item no cronograma da Gestao, lancada no proprio modal.
@@ -59,6 +60,18 @@ class SalvarItemRequest extends FormRequest
         $regras['agenda_turma_id'] = ['sometimes', 'nullable', 'integer'];
 
         return $regras;
+    }
+
+    /**
+     * Fora do EAD (sem sala) a grade nao aceita prova nem projeto (TipoItem::disponiveisPara).
+     *
+     * @return list<TipoItem>
+     */
+    private function tiposDoCurso(): array
+    {
+        $curso = $this->route('treinamento');
+
+        return $curso instanceof Treinamento ? TipoItem::disponiveisPara($curso) : TipoItem::cases();
     }
 
     public function attributes(): array

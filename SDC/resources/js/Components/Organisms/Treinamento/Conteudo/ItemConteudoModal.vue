@@ -32,6 +32,8 @@ const props = defineProps({
   item: { type: Object, default: null },
   turmas: { type: Array, default: () => [] },
   turmaPadraoId: { type: Number, default: null },
+  // Tipos que o curso aceita (servidor, TipoItem::disponiveisPara); null = todos. Fora do EAD nao ha prova nem projeto.
+  tipos: { type: Array, default: null },
 });
 
 const emit = defineEmits(['fechar']);
@@ -48,6 +50,11 @@ const TIPOS = [
   { valor: 'VIDEO', rotulo: 'Vídeo', dica: 'Da biblioteca de vídeos', icone: PlayCircleIcon },
   { valor: 'PROVA', rotulo: 'Prova', dica: 'Questões na aba Provas', icone: AcademicCapIcon },
 ];
+
+// O cartao PPTX e um item PDF no servidor: segue a permissao do PDF.
+const tiposDisponiveis = computed(() => (props.tipos
+  ? TIPOS.filter((opcao) => props.tipos.includes(opcao.valor === 'PPTX' ? 'PDF' : opcao.valor))
+  : TIPOS));
 
 // Mesmo teto do SalvarItemRequest (50 MB).
 const TAMANHO_MAXIMO_MB = 50;
@@ -232,7 +239,7 @@ function salvar() {
           <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Tipo</p>
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Tipo do item">
             <button
-              v-for="opcao in TIPOS"
+              v-for="opcao in tiposDisponiveis"
               :key="opcao.valor"
               type="button"
               role="radio"
