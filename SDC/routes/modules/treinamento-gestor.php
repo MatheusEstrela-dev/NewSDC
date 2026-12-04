@@ -15,6 +15,8 @@ use App\Modules\Treinamento\Controllers\Gestao\PeriodoUpdateController;
 use App\Modules\Treinamento\Controllers\Gestao\ShowController;
 use App\Modules\Treinamento\Controllers\Gestao\TurmaCancelarController;
 use App\Modules\Treinamento\Controllers\Gestao\TurmaMoverInscricoesController;
+use App\Modules\Treinamento\Controllers\Gestao\TurmaPausarController;
+use App\Modules\Treinamento\Controllers\Gestao\TurmaRetomarController;
 use App\Modules\Treinamento\Controllers\Gestao\TurmaStoreController;
 use App\Modules\Treinamento\Controllers\Gestao\TurmaUpdateController;
 use App\Modules\Treinamento\Controllers\Gestao\VagasUpdateController;
@@ -45,8 +47,8 @@ use Illuminate\Support\Facades\Route;
 | config/permissions.php ja esperam esse nome, independente da URL).
 |
 | Leitura: treinamento.gestor.acessar. Escrita estrutural (vagas,
-| periodo, cronograma): treinamento.cursos.configurar. Cancelar:
-| treinamento.cursos.cancelar.
+| periodo, cronograma): treinamento.cursos.configurar. Cancelar (curso ou
+| turma) e pausar/retomar turma: treinamento.cursos.cancelar.
 */
 Route::prefix('treinamentos-gestor')
     ->name('treinamentos.gestor.')
@@ -92,4 +94,14 @@ Route::prefix('treinamentos-gestor')
             ->whereNumber(['treinamento', 'turma'])
             ->middleware('can:treinamento.cursos.cancelar')
             ->name('turmas.cancelar');
+
+        // Pausar e retomar a turma: substatus ao lado do cancelar, com a mesma permissao.
+        Route::post('/{treinamento}/turmas/{turma}/pausar', TurmaPausarController::class)
+            ->whereNumber(['treinamento', 'turma'])
+            ->middleware('can:treinamento.cursos.cancelar')
+            ->name('turmas.pausar');
+        Route::post('/{treinamento}/turmas/{turma}/retomar', TurmaRetomarController::class)
+            ->whereNumber(['treinamento', 'turma'])
+            ->middleware('can:treinamento.cursos.cancelar')
+            ->name('turmas.retomar');
     });

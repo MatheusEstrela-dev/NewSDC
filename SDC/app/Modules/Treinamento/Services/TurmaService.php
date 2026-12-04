@@ -25,7 +25,9 @@ use Illuminate\Support\Collection;
  * Toda versao tem uma turma PADRAO (criada pelo banco) que espelha as datas e
  * as vagas do treinamento: escrever na padrao e escrever no treinamento, e o
  * gatilho leva para a turma. Em tutoria a versao pode ter turmas extras, que
- * guardam tudo em si. Datas sao Y-m-d; vagas null = ilimitadas.
+ * guardam tudo em si. Datas sao Y-m-d; vagas null = ilimitadas. Turmas ativas da
+ * versao nao acontecem ao mesmo tempo (exigirSemTurmaEmParalelo), e turma nova so
+ * entra com o curso publicado e ativo (motivoParaNaoCriar).
  *
  * Sem estado: resolvido pelo container e seguro como singleton sob Octane.
  */
@@ -213,16 +215,30 @@ class TurmaService
     // ─── Escrita ────────────────────────────────────────────────────────────
 
     /**
+     * Por que a versao nao recebe turma nova; null = pode. Turma nova so depois da
+     * publicacao e nunca em curso concluido ou cancelado. A Turma 1 nao passa por
+     * aqui: o banco a cria junto com o curso.
+     */
+    public function motivoParaNaoCriar(Treinamento $versao): ?string
+    {
+        return match (true) {
+            ! $versao->admiteVariasTurmas() => 'Só capacitações com tutoria têm várias turmas.',
+            $versao->status === StatusTreinamento::CANCELADO => 'Curso cancelado não recebe novas turmas.',
+            $versao->status === StatusTreinamento::CONCLUIDO => 'Curso concluído não recebe novas turmas.',
+            ! $versao->estaPublicado() => 'Publique o curso para criar novas turmas.',
+            default => null,
+        };
+    }
+
+    /**
      * @param  array<string, mixed>  $dados
      */
     public function criar(Treinamento $versao, array $dados, User $autor): Turma
     {
-        if (! $versao->admiteVariasTurmas()) {
-            throw new DomainException('Só capacitações com tutoria têm várias turmas.');
-        }
+        $motivo = $this->motivoParaNaoCriar($versao);
 
-        if ($versao->status === StatusTreinamento::CANCELADO) {
-            throw new DomainException('Curso cancelado não recebe novas turmas.');
+        if ($motivo !== null) {
+            throw new DomainException($motivo);
         }
 
         $dados = $this->normalizar($dados);
@@ -230,7 +246,12 @@ class TurmaService
         $this->exigirAulasDaTurmaExtra(null, $dados);
         $this->exigirPeriodosValidos($dados);
 
-        $turma = ConexaoTreinamento::transacao(function () use ($versao, $dados, $autor): Turma {
+        [$turma, $reaberto] = ConexaoTreinamento::transacao(function () use ($versao, $dados, $autor): array {
+            // Versao travada: duas turmas criadas juntas nao passam ao mesmo tempo pela
+            // checagem de paralelo (a edicao trava a mesma linha pelo ControleDeVagas).
+            ConexaoTreinamento::conexao()->selectOne('SELECT id FROM treinamento.treinamentos WHERE id = ? FOR UPDATE', [$versao->getKey()], false);
+            $this->exigirSemTurmaEmParalelo((int) $versao->getKey(), null, $dados['aulas_inicio'], $dados['aulas_fim']);
+
             $total = Turma::query()->where('treinamento_id', $versao->getKey())->count();
             $nome = trim((string) ($dados['nome'] ?? ''));
 
@@ -246,16 +267,25 @@ class TurmaService
                 'created_by' => (int) $autor->getKey(),
             ]);
 
+            $reaberto = ! $turma->aulasTerminaram() && $this->reabrirEncerradoPelaData($versao);
+
             $this->historico->registrar(
                 (int) $versao->getKey(),
                 TipoEventoCurso::TURMA_CRIADA,
-                'Turma "'.$turma->nome.'" criada.',
-                ['turma_id' => $turma->getKey(), 'depois' => $this->valores($turma)],
+                'Turma "'.$turma->nome.'" criada.'.($reaberto ? ' O curso, encerrado pela data, foi reaberto.' : ''),
+                ['turma_id' => $turma->getKey(), 'depois' => $this->valores($turma), 'curso_reaberto' => $reaberto],
                 (int) $autor->getKey(),
             );
 
-            return $turma;
+            return [$turma, $reaberto];
         });
+
+        // A lista de turmas carregada antes nao tem a nova (prazoVencido e as vagas leem dela).
+        $versao->unsetRelation('turmas');
+
+        if ($reaberto) {
+            $versao->forceFill(['encerrado_em' => null])->syncOriginalAttribute('encerrado_em');
+        }
 
         return $turma->setRelation('treinamento', $versao);
     }
@@ -287,6 +317,13 @@ class TurmaService
             // invertido nao pode impedir renomear a turma ou mudar vagas.
             if (array_intersect(self::CAMPOS_DE_DATA, array_keys($dados)) !== []) {
                 $this->exigirPeriodosValidos(array_merge($antes, $dados));
+            }
+
+            // Paralelo so quando as aulas mudam de fato: o formulario manda todas as datas, e
+            // turma ja sobreposta (dado antigo) precisa poder trocar nome e vagas.
+            $novas = array_merge($antes, $dados);
+            if ($novas['aulas_inicio'] !== $antes['aulas_inicio'] || $novas['aulas_fim'] !== $antes['aulas_fim']) {
+                $this->exigirSemTurmaEmParalelo((int) $turma->treinamento_id, (int) $turma->getKey(), $novas['aulas_inicio'], $novas['aulas_fim']);
             }
             $this->exigirVagasValidas($dados, $ocupadas);
 
@@ -365,6 +402,83 @@ class TurmaService
         });
 
         AvisoDeCursos::avisar();
+    }
+
+    /**
+     * Pausa a turma antes do inicio das aulas: nao recebe inscricao nova e a sala nao
+     * abre, nem quando chegar a data. Reversivel (retomar). Vale para a turma padrao;
+     * quem ja se inscreveu continua inscrito.
+     */
+    public function pausar(Turma $turma, User $autor): void
+    {
+        ConexaoTreinamento::transacao(function () use ($turma, $autor): void {
+            // Travada e relida: a pausa nao cruza com cancelamento nem com outra pausa.
+            ControleDeVagas::contagemDaTurmaComTrava($turma);
+            $turma->refresh();
+
+            if ($turma->estaPausada()) {
+                throw new DomainException('Esta turma já está pausada.');
+            }
+
+            if (! $turma->podeSerPausada()) {
+                throw new DomainException('Só é possível pausar turma cujas aulas ainda não começaram.');
+            }
+
+            $turma->forceFill([
+                'pausada_em' => now(),
+                'pausada_por' => (int) $autor->getKey(),
+            ])->save();
+
+            $this->historico->registrar(
+                (int) $turma->treinamento_id,
+                TipoEventoCurso::TURMA_PAUSADA,
+                'Turma "'.$turma->nome.'" pausada.',
+                ['turma_id' => $turma->getKey()],
+                (int) $autor->getKey(),
+            );
+        });
+    }
+
+    /** Desfaz a pausa: inscricao e sala voltam a seguir as datas da turma. */
+    public function retomar(Turma $turma, User $autor): void
+    {
+        ConexaoTreinamento::transacao(function () use ($turma, $autor): void {
+            ControleDeVagas::contagemDaTurmaComTrava($turma);
+            $turma->refresh();
+
+            if (! $turma->estaPausada()) {
+                throw new DomainException('Esta turma não está pausada.');
+            }
+
+            $pausadaEm = $turma->pausada_em?->toIso8601String();
+
+            $turma->forceFill(['pausada_em' => null, 'pausada_por' => null])->save();
+
+            $this->historico->registrar(
+                (int) $turma->treinamento_id,
+                TipoEventoCurso::TURMA_RETOMADA,
+                'Turma "'.$turma->nome.'" retomada.',
+                ['turma_id' => $turma->getKey(), 'pausada_em' => $pausadaEm],
+                (int) $autor->getKey(),
+            );
+        });
+    }
+
+    /**
+     * Datas novas do curso vao para a turma padrao pelo gatilho, entao a regra de
+     * turmas em paralelo vale para elas tambem. So confere quando alguma data muda:
+     * curso com turmas ja sobrepostas (dado antigo) segue editavel no resto.
+     */
+    public function exigirDatasDoCursoSemParalelo(Treinamento $versao, mixed $inicio, mixed $fim): void
+    {
+        $novoInicio = $this->dataOuNull($inicio);
+        $novoFim = $this->dataOuNull($fim);
+
+        if ($novoInicio === $versao->data_inicio?->toDateString() && $novoFim === $versao->data_fim?->toDateString()) {
+            return;
+        }
+
+        $this->exigirSemTurmaEmParalelo((int) $versao->getKey(), (int) $this->padraoDe($versao)->getKey(), $novoInicio, $novoFim);
     }
 
     /**
@@ -572,6 +686,60 @@ class TurmaService
         if ($inscricoesInicio !== null && $inscricoesFim !== null && $inscricoesFim < $inscricoesInicio) {
             throw new DomainException('O fim das inscrições não pode ser antes do início.');
         }
+    }
+
+    /**
+     * Sem turmas em paralelo na versao: as aulas de duas turmas ativas nao se cruzam
+     * (inicio < fim da outra e inicio da outra < fim). Encostar pode: uma termina no
+     * dia em que a outra comeca. Turma sem as duas datas fica de fora; cancelada nao
+     * conta, pausada conta (pode voltar).
+     */
+    private function exigirSemTurmaEmParalelo(int $versaoId, ?int $turmaId, ?string $inicio, ?string $fim): void
+    {
+        if ($inicio === null || $fim === null) {
+            return;
+        }
+
+        $outra = Turma::query()
+            ->where('treinamento_id', $versaoId)
+            ->ativas()
+            ->when($turmaId !== null, fn ($consulta) => $consulta->whereKeyNot($turmaId))
+            ->whereNotNull('aulas_inicio')
+            ->whereNotNull('aulas_fim')
+            ->where('aulas_inicio', '<', $fim)
+            ->where('aulas_fim', '>', $inicio)
+            ->naOrdem()
+            ->first();
+
+        if ($outra === null) {
+            return;
+        }
+
+        throw new DomainException(
+            'As datas das aulas coincidem com as de "'.$outra->nome.'" (de '.Turma::dataCurta($outra->aulas_inicio)
+            .' a '.Turma::dataCurta($outra->aulas_fim).'). Turmas da mesma versão não podem acontecer ao mesmo tempo:'
+            .' a próxima pode começar no dia em que a anterior termina.'
+        );
+    }
+
+    /**
+     * O agendador encerra o curso quando a ultima turma acaba e so o reabre na proxima
+     * rodada: sem isto a turma nova nasceria sem inscricao. So o encerramento da data
+     * (sem autor) volta; concluido e cancelado nao.
+     */
+    private function reabrirEncerradoPelaData(Treinamento $versao): bool
+    {
+        return Treinamento::query()
+            ->whereKey($versao->getKey())
+            ->whereNotNull('encerrado_em')
+            ->whereNull('encerrado_por')
+            ->whereNotIn('status', [StatusTreinamento::CONCLUIDO->value, StatusTreinamento::CANCELADO->value])
+            ->update(['encerrado_em' => null]) > 0;
+    }
+
+    private function dataOuNull(mixed $valor): ?string
+    {
+        return $valor === null || $valor === '' ? null : CarbonImmutable::parse($valor)->toDateString();
     }
 
     /**

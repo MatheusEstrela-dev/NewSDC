@@ -298,7 +298,8 @@ class TrilhaService
             ->unique('modulo_item_id')
             ->keyBy('modulo_item_id');
 
-        // Antes do inicio das aulas da turma nada abre: nem a primeira pasta.
+        // Antes do inicio das aulas da turma nada abre: nem a primeira pasta. Turma
+        // pausada conta como antes do inicio (Turma::aulasComecaram).
         $calendario = $lote['calendarios'][$inscricao->id] ?? CalendarioDaTurma::daInscricao($inscricao);
         $liberada = $inscricao->status === StatusInscricao::APROVADA && $calendario->aulasComecaram();
         $resultado = [];

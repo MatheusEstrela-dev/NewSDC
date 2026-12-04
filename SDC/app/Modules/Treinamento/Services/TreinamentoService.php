@@ -122,6 +122,15 @@ class TreinamentoService extends BaseService
             return false;
         }
 
+        // As datas do curso sao as da Turma 1 (gatilho): sem turma em paralelo com ela.
+        if (array_key_exists('data_inicio', $data) || array_key_exists('data_fim', $data)) {
+            app(TurmaService::class)->exigirDatasDoCursoSemParalelo(
+                $treinamento,
+                array_key_exists('data_inicio', $data) ? $data['data_inicio'] : $treinamento->data_inicio,
+                array_key_exists('data_fim', $data) ? $data['data_fim'] : $treinamento->data_fim,
+            );
+        }
+
         $alterado = $this->semColisaoDeVersao(fn () => $treinamento->update($data));
 
         // So vira linha de historico o que de fato mudou: salvar o formulario

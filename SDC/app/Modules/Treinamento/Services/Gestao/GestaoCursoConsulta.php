@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Services\Gestao;
 
 use App\Models\User;
-use App\Modules\Treinamento\Enums\StatusTreinamento;
 use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Enums\TipoEventoCronograma;
 use App\Modules\Treinamento\Models\CursoCronograma;
@@ -58,18 +57,20 @@ class GestaoCursoConsulta
 
     /**
      * O que a tela de turmas precisa para decidir o que mostrar: se a versao
-     * admite varias turmas, se da para criar e qual e a turma padrao (a que o
-     * calendario abre).
+     * admite varias turmas, se da para criar (e, se nao, por que) e qual e a
+     * turma padrao (a que o calendario abre). A regra de criar e a mesma do
+     * TurmaService::criar: o botao nunca promete o que o envio recusa.
      *
-     * @return array{admite_varias: bool, pode_criar: bool, padrao_id: int}
+     * @return array{admite_varias: bool, pode_criar: bool, motivo_nao_cria: ?string, padrao_id: int}
      */
     private function configuracaoDasTurmas(Treinamento $curso): array
     {
-        $admiteVarias = $curso->admiteVariasTurmas();
+        $motivo = $this->turmas->motivoParaNaoCriar($curso);
 
         return [
-            'admite_varias' => $admiteVarias,
-            'pode_criar' => $admiteVarias && $curso->status !== StatusTreinamento::CANCELADO,
+            'admite_varias' => $curso->admiteVariasTurmas(),
+            'pode_criar' => $motivo === null,
+            'motivo_nao_cria' => $motivo,
             'padrao_id' => (int) $this->turmas->padraoDe($curso)->id,
         ];
     }
