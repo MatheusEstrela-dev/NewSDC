@@ -249,6 +249,12 @@ class TreinamentoService extends BaseService
             );
         }
 
+        // Fluxo do EAD (issue #88): o curso so comeca depois de publicado; sem isso o aluno
+        // teria um curso em andamento sem conteudo liberado. O presencial nao depende disso.
+        if ($novoStatus === StatusTreinamento::EM_ANDAMENTO && $treinamento->isEad() && ! $treinamento->estaPublicado()) {
+            throw new \DomainException('Publique o curso antes de iniciar o treinamento: o EAD só começa com o conteúdo publicado.');
+        }
+
         $anterior = $treinamento->status;
 
         if ($novoStatus === StatusTreinamento::CONCLUIDO) {

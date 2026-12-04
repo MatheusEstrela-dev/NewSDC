@@ -75,6 +75,8 @@ const pendentes = computed(() => questoes.value.filter((questao) => problemasDo(
 const paraConferir = computed(() => questoes.value.filter((questao) => situacao(questao) === 'conferir').length);
 const excedeu = computed(() => questoes.value.length > MAX_POR_IMPORTACAO);
 const podeAdicionar = computed(() => questoes.value.length > 0 && pendentes.value === 0 && !excedeu.value);
+// Arquivo lido ou previa em conferencia ainda nao gravados: Esc e clique fora pedem confirmacao (Modal).
+const temAlteracoes = computed(() => arquivo.value !== null || questoes.value.length > 0);
 
 const detalheDoArquivo = computed(() => {
   if (lendo.value) return 'Lendo o arquivo...';
@@ -158,7 +160,7 @@ async function adicionar() {
 </script>
 
 <template>
-  <Modal :show="show" max-width="4xl" @close="emit('fechar')">
+  <Modal :show="show" max-width="4xl" :alteracoes-pendentes="temAlteracoes" @close="emit('fechar')">
     <form class="flex flex-col" @submit.prevent="adicionar">
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
         <ModalHeader

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { DocumentArrowUpIcon } from '@heroicons/vue/24/outline';
 import draggable from '@/lib/vuedraggable-src/vuedraggable.js';
 import CardBase from '@/Components/Atoms/Card/CardBase.vue';
@@ -13,6 +13,7 @@ import { useToast } from '@/Composables/useToast';
 import { mensagensDeErro, useProvaApi } from '@/Composables/treinamento/useProvaApi';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import { useConfirmacao } from '@/Composables/core/useConfirmacao';
+import { useAlteracoesNaoSalvas } from '@/Composables/core/useAlteracoesNaoSalvas';
 
 /**
  * Editor de uma prova: configuracao (nota minima, tentativas) e lista de
@@ -104,6 +105,29 @@ async function aoImportar(criadas) {
 
 const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
 
+// Configuracao digitada e nao salva (regra 5 da issue #88: o que nao e salvo se perde).
+const configuracaoAlterada = computed(() => prova.value !== null && (
+  Number(configuracao.value.nota_minima) !== Number(prova.value.nota_minima)
+  || Number(configuracao.value.max_tentativas) !== Number(prova.value.max_tentativas)
+));
+useAlteracoesNaoSalvas(configuracaoAlterada, pedirConfirmacao);
+
+const PEDIDO_DE_SAIDA = {
+  title: 'Alterações não salvas',
+  message: 'A configuração desta prova não foi salva. Trocar de prova sem salvar?',
+  variant: 'warning',
+  confirmText: 'Trocar sem salvar',
+  cancelText: 'Continuar aqui',
+};
+
+// Trocar de prova na lista desmonta este editor sem navegar: a pagina pergunta aqui antes.
+function liberarSaida(aoSair) {
+  if (configuracaoAlterada.value) pedirConfirmacao(PEDIDO_DE_SAIDA, aoSair);
+  else aoSair();
+}
+
+defineExpose({ liberarSaida });
+
 function excluirQuestao(questao) {
   pedirConfirmacao({
     title: 'Excluir questão',
@@ -167,7 +191,8 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
             <label for="prova-tentativas" class="mb-1 block text-sm font-medium">Maximo de tentativas</label>
             <input id="prova-tentativas" v-model="configuracao.max_tentativas" type="number" min="1" max="20" :class="campo" :disabled="somenteLeitura">
           </div>
-          <Button v-if="!somenteLeitura" type="submit" size="sm" variant="outline" :loading="salvandoConfig">Salvar configuracao</Button>
+          <Button v-if="!somenteLeitura" type="submit" :loading="salvandoConfig">Salvar</Button>
+          <span v-if="!somenteLeitura && configuracaoAlterada" class="self-center text-xs font-medium text-amber-700 dark:text-amber-400" role="status">Alterações não salvas</span>
         </form>
         <ul v-if="errosConfig.length" role="alert" class="mt-2 list-disc space-y-1 pl-5 text-sm text-red-600">
           <li v-for="(erro, indice) in errosConfig" :key="indice">{{ erro }}</li>
