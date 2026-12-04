@@ -29,6 +29,15 @@ function provaInicial() {
 const selecionadaId = ref(provaInicial());
 const selecionada = computed(() => props.provas.find((p) => p.id === selecionadaId.value) ?? null);
 
+// Trocar de prova desmonta o editor: ele confirma antes se a configuracao nao foi salva.
+const editor = ref(null);
+function escolherProva(id) {
+  if (id === selecionadaId.value) return;
+  const trocar = () => { selecionadaId.value = id; };
+  if (editor.value) editor.value.liberarSaida(trocar);
+  else trocar();
+}
+
 function atualizarResumos() {
   router.reload({ only: ['provas'], preserveScroll: true });
 }
@@ -64,7 +73,7 @@ function atualizarResumos() {
                   ? 'border-blue-300 bg-blue-50 dark:border-blue-500/40 dark:bg-blue-500/20'
                   : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
               ]"
-              @click="selecionadaId = prova.id"
+              @click="escolherProva(prova.id)"
             >
               <span class="block truncate font-medium">{{ prova.titulo }}</span>
               <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ prova.pasta }}</span>
@@ -78,6 +87,7 @@ function atualizarResumos() {
 
           <ProvaEditor
             v-if="selecionada"
+            ref="editor"
             :key="selecionada.id"
             :treinamento-id="curso.id"
             :prova-id="selecionada.id"

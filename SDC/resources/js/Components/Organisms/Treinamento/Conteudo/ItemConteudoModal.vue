@@ -149,6 +149,8 @@ watch(() => props.show, (aberto) => {
     }
     preencherAgenda(form.agenda_turma_id);
   }
+  // O item como abriu vira a base do isDirty: so o que o usuario mudar pede confirmacao ao fechar.
+  form.defaults();
 });
 
 // Na edicao, trocar a turma mostra a data do item nela; na criacao a data digitada fica.
@@ -211,7 +213,7 @@ function salvar() {
 </script>
 
 <template>
-  <Modal :show="show" max-width="3xl" @close="emit('fechar')">
+  <Modal :show="show" max-width="3xl" :alteracoes-pendentes="form.isDirty" @close="emit('fechar')">
     <form class="flex flex-col" @submit.prevent="salvar">
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
         <ModalHeader
@@ -377,7 +379,7 @@ function salvar() {
 
       <div class="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3 dark:border-slate-700 dark:bg-gray-800 sm:px-6">
         <Button type="button" variant="outline" @click="emit('fechar')">Cancelar</Button>
-        <Button type="submit" :loading="form.processing" :disabled="lendoPdf">{{ editando ? 'Salvar' : 'Adicionar item' }}</Button>
+        <Button type="submit" :loading="form.processing" :disabled="lendoPdf">Salvar</Button>
       </div>
     </form>
   </Modal>

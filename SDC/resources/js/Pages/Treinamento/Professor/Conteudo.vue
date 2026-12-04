@@ -18,7 +18,7 @@ import UploaderVideo from '@/Components/Organisms/Treinamento/Conteudo/UploaderV
 import SeletorVideo from '@/Components/Organisms/Treinamento/Conteudo/SeletorVideo.vue';
 import ItemConteudoModal from '@/Components/Organisms/Treinamento/Conteudo/ItemConteudoModal.vue';
 import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
-import { CalendarDaysIcon, FolderIcon } from '@heroicons/vue/24/outline';
+import { CalendarDaysIcon, FolderIcon, FolderPlusIcon } from '@heroicons/vue/24/outline';
 import { moduleIcon } from '@/Support/moduleIcons';
 import { useToast } from '@/Composables/useToast';
 import { formatarDuracao } from '@/Composables/treinamento/formatarDuracao';
@@ -73,6 +73,8 @@ function abrirPasta(pasta = null) {
     formPasta.descricao = pasta.descricao ?? '';
     formPasta.carga_horaria = pasta.carga_horaria ?? 0;
   }
+  // A pasta como abriu vira a base do isDirty: so o que for mudado pede confirmacao ao fechar.
+  formPasta.defaults();
   pastaAberta.value = true;
 }
 
@@ -104,11 +106,16 @@ function excluirPasta(pasta) {
   }));
 }
 
-function reordenarPastas() {
+// A ordem grava sozinha ao soltar: o aviso confirma, ja que nao ha botao Salvar para ela.
+// Soltar no mesmo lugar nao muda nada e nao envia.
+function reordenarPastas(evento) {
+  if (evento?.oldIndex === evento?.newIndex) return;
   router.post(route('treinamentos.professor.pastas.ordem', props.curso.id), {
     ids: lista.value.map((p) => p.id),
-  }, { preserveScroll: true, onError: avisarErro });
+  }, { preserveScroll: true, onSuccess: avisarOrdemSalva, onError: avisarErro });
 }
+
+const avisarOrdemSalva = () => toast('Ordem salva.');
 
 // ---- Itens --------------------------------------------------------------
 
@@ -151,10 +158,11 @@ function excluirItem(item) {
   }));
 }
 
-function reordenarItens(pasta) {
+function reordenarItens(pasta, evento) {
+  if (evento?.oldIndex === evento?.newIndex) return;
   router.post(route('treinamentos.professor.itens.ordem', [props.curso.id, pasta.id]), {
     ids: pasta.itens.map((i) => i.id),
-  }, { preserveScroll: true, onError: avisarErro });
+  }, { preserveScroll: true, onSuccess: avisarOrdemSalva, onError: avisarErro });
 }
 
 // ---- Video do item -------------------------------------------------------
@@ -285,8 +293,13 @@ function enviarPublicacao(dados) {
 
         <PendenciasPublicacao :erros="errosPublicacao" :href-provas="route('treinamentos.professor.provas', curso.id)" />
 
+        <!-- Conteudo vazio: o proximo passo do curso e criar a primeira pasta, com a acao ali mesmo. -->
         <CardBase v-if="lista.length === 0">
-          <Text color="muted">Nenhuma pasta ainda. Crie a primeira com "+ Nova pasta".</Text>
+          <div class="flex flex-col items-center gap-3 py-6 text-center">
+            <FolderPlusIcon class="h-10 w-10 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+            <Text color="muted">Nenhuma pasta ainda. Comece criando a primeira pasta do curso; depois, adicione os itens dentro dela.</Text>
+            <Button size="lg" :icon="FolderPlusIcon" @click="abrirPasta()">Criar primeira pasta</Button>
+          </div>
         </CardBase>
 
         <draggable
@@ -317,7 +330,7 @@ function enviarPublicacao(dados) {
                 handle=".handle-item"
                 :animation="200"
                 class="mt-3 space-y-2"
-                @end="reordenarItens(pasta)"
+                @end="reordenarItens(pasta, $event)"
               >
                 <template #item="{ element: item }">
                   <div class="rounded-md border border-slate-200 dark:border-slate-700">
@@ -389,7 +402,7 @@ function enviarPublicacao(dados) {
     </div>
 
     <!-- Modal de pasta -->
-    <Modal :show="pastaAberta" max-width="lg" @close="pastaAberta = false">
+    <Modal :show="pastaAberta" max-width="lg" :alteracoes-pendentes="formPasta.isDirty" @close="pastaAberta = false">
       <form class="flex flex-col" @submit.prevent="salvarPasta">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
           <ModalHeader
