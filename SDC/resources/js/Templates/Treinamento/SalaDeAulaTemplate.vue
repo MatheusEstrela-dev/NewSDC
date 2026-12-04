@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import { CalendarDaysIcon, LockClosedIcon } from '@heroicons/vue/24/outline';
 import axios from 'axios';
 import Button from '@/Components/Atoms/Button/Button.vue';
@@ -20,6 +20,8 @@ import { SEGUNDOS_POR_PAGINA_PDF } from '@/Support/leituraDePdf';
 const ATRASO_PROGRESSO_MS = 1000;
 const ATRASO_RETENTATIVA_MS = 3000;
 const MAX_RETENTATIVAS = 3;
+// Zerada a contagem, a sala que ainda nao abriu no servidor (relogios diferentes) tenta de novo.
+const RECARGA_DA_SALA_MS = 30000;
 
 const props = defineProps({
   curso: { type: Object, required: true },
@@ -39,6 +41,62 @@ const { show: toast } = useToast();
 const previa = computed(() => props.escopo === 'previa');
 // Antes do inicio das aulas da turma a sala nao abre: so a data de inicio.
 const aguardandoInicio = computed(() => !previa.value && props.turma?.aguardando_inicio === true);
+
+// Contagem ate a sala abrir (00:00 do inicio das aulas, America/Sao_Paulo). Os segundos vem do
+// servidor e sao ancorados no relogio do aparelho ao carregar: relogio adiantado ou atrasado nao
+// muda a conta, e a suspensao do aparelho conta (Date.now segue andando).
+const segundosRestantes = ref(null);
+let fimDaContagem = 0;
+let relogioDaContagem = null;
+let ultimaRecarga = 0;
+
+function atualizarContagem() {
+  if (relogioDaContagem === null) return;
+  segundosRestantes.value = Math.max(0, Math.ceil((fimDaContagem - Date.now()) / 1000));
+  if (segundosRestantes.value > 0 || Date.now() - ultimaRecarga < RECARGA_DA_SALA_MS) return;
+
+  ultimaRecarga = Date.now();
+  router.reload();
+}
+
+function iniciarContagem() {
+  window.clearInterval(relogioDaContagem);
+  relogioDaContagem = null;
+  const segundos = props.turma?.segundos_para_inicio;
+  if (!aguardandoInicio.value || typeof segundos !== 'number') {
+    segundosRestantes.value = null;
+    return;
+  }
+
+  fimDaContagem = Date.now() + segundos * 1000;
+  relogioDaContagem = window.setInterval(atualizarContagem, 1000);
+  atualizarContagem();
+}
+
+const partesDaContagem = computed(() => {
+  const total = segundosRestantes.value ?? 0;
+  const partes = [
+    { rotulo: total >= 172800 ? 'dias' : 'dia', valor: Math.floor(total / 86400) },
+    { rotulo: 'h', valor: Math.floor((total % 86400) / 3600) },
+    { rotulo: 'min', valor: Math.floor((total % 3600) / 60) },
+    { rotulo: 's', valor: total % 60 },
+  ];
+  return partes[0].valor > 0 ? partes : partes.slice(1);
+});
+const contagemPorExtenso = computed(() => partesDaContagem.value.map((p) => `${p.valor} ${p.rotulo}`).join(' '));
+
+// Ao voltar a aba o intervalo pode ter ficado para tras: acerta na hora.
+onMounted(() => {
+  iniciarContagem();
+  document.addEventListener('visibilitychange', atualizarContagem);
+});
+watch(() => [aguardandoInicio.value, props.turma?.segundos_para_inicio], iniciarContagem);
+onBeforeUnmount(() => {
+  window.clearInterval(relogioDaContagem);
+  relogioDaContagem = null;
+  document.removeEventListener('visibilitychange', atualizarContagem);
+});
+
 const faixaDaTurma = computed(() => [props.turma?.varias ? props.turma.nome : null, props.turma?.prazo_rotulo].filter(Boolean).join(' · '));
 const rotas = useRotasSala(props.escopo, props.escopo === 'portal' ? props.curso.slug : props.curso.id);
 
@@ -81,6 +139,11 @@ const itens = computed(() => estadoLocal.value.pastas.flatMap((pasta, indice) =>
 }))));
 
 const itemAtualId = ref(estadoLocal.value.proximo_item_id ?? itens.value[0]?.id ?? null);
+
+// A sala aberta pela contagem (router.reload) mantem este componente: posiciona no item como na carga.
+watch(aguardandoInicio, (aguardando, antes) => {
+  if (antes && !aguardando) itemAtualId.value = estadoLocal.value.proximo_item_id ?? itens.value[0]?.id ?? null;
+});
 
 // Com a trilha cumprida (nada mais a fazer nos modulos) a sala abre direto na etapa final.
 const avaliacaoAberta = ref(!previa.value && situacaoAvaliacao.value !== 'BLOQUEADA' && estadoLocal.value.proximo_item_id === null);
@@ -220,6 +283,23 @@ onBeforeUnmount(enviarPendente);
       <Heading :level="2" class="text-base font-semibold text-slate-800 dark:text-slate-100">{{ curso.titulo }}</Heading>
       <p v-if="turma.varias" class="text-sm text-slate-500 dark:text-slate-400">{{ turma.nome }}</p>
       <p class="max-w-md text-sm text-slate-600 dark:text-slate-300">{{ turma.mensagem_inicio }}</p>
+
+      <template v-if="segundosRestantes !== null">
+        <div v-if="segundosRestantes > 0" class="mt-2 flex flex-col items-center gap-2" role="timer" :aria-label="`A sala abre em ${contagemPorExtenso}`">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400" aria-hidden="true">A sala abre em</p>
+          <div class="flex items-stretch gap-2" aria-hidden="true">
+            <div
+              v-for="parte in partesDaContagem"
+              :key="parte.rotulo"
+              class="flex min-w-[3.5rem] flex-col items-center rounded-lg bg-slate-900 px-2 py-2 text-white dark:bg-slate-700"
+            >
+              <span class="text-xl font-bold tabular-nums sm:text-2xl">{{ String(parte.valor).padStart(2, '0') }}</span>
+              <span class="text-[11px] text-slate-300">{{ parte.rotulo }}</span>
+            </div>
+          </div>
+        </div>
+        <p v-else class="text-sm font-medium text-slate-700 dark:text-slate-200" role="status">Abrindo a sala...</p>
+      </template>
     </div>
 
     <div v-else-if="faixaDaTurma" class="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300">

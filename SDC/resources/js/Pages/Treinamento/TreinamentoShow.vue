@@ -14,6 +14,7 @@ import {
   CalendarDaysIcon,
   ClockIcon,
   FolderIcon,
+  FolderPlusIcon,
   MapPinIcon,
   UserIcon,
   UserGroupIcon,
@@ -77,10 +78,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  // Atalhos de montagem no cartao lateral: { conteudo_url, cronograma_url }; null esconde cada botao.
+  // Atalhos de montagem no cartao lateral: { conteudo_url, cronograma_url, conteudo_vazio }; null esconde cada botao.
   planejamento: {
     type: Object,
-    default: () => ({ conteudo_url: null, cronograma_url: null }),
+    default: () => ({ conteudo_url: null, cronograma_url: null, conteudo_vazio: false }),
   },
   rascunho_id: {
     type: Number,
@@ -214,6 +215,10 @@ const mostrarPublicarGrade = computed(() => can('treinamento.cursos.configurar')
 const publicarGradeEad = () => router.visit(route('treinamentos.professor.conteudo', props.treinamento.id), { data: { publicar: 1 } });
 // Link e selo do Portal do Cidadão só fazem sentido em curso de cidadãos (o de servidores não tem página pública).
 const publicoCidadao = computed(() => props.treinamento.publico_alvo === 'CIDADAOS');
+
+// Fluxo do EAD (issue #88): criar o conteudo, publicar e so entao iniciar. O servidor recusa
+// iniciar antes de publicar; aqui o botao ja explica em vez de recusar depois.
+const iniciarAntesDePublicar = computed(() => ehEad.value && !props.treinamento.esta_publicado);
 
 const podeTransicionarPara = (status) => (props.treinamento.status_transicoes || []).includes(status);
 // Mesma regra da rota (transicao.status.curso): cancelar pede cursos.cancelar; as demais, cursos.edit.
@@ -543,16 +548,34 @@ function copiarLinkPublico() {
             <CursoResumoTurma :treinamento="treinamento">
               <template #acao>
                 <div class="space-y-3">
+                  <!-- Proximo passo do EAD sem nenhum item: montar o conteudo, em destaque no topo. -->
                   <Button
-                    v-if="podeMudarStatusPara('EM_ANDAMENTO')"
-                    variant="success"
+                    v-if="planejamento.conteudo_url && planejamento.conteudo_vazio"
+                    variant="primary"
+                    size="lg"
                     full-width
-                    class="min-h-[44px] lg:min-h-0"
-                    :loading="acaoOcupada('treinamentos.status')"
-                    @click="transicionar('EM_ANDAMENTO')"
+                    :href="planejamento.conteudo_url"
+                    :icon="FolderPlusIcon"
                   >
-                    Iniciar Treinamento
+                    Criar conteúdo
                   </Button>
+                  <template v-if="podeMudarStatusPara('EM_ANDAMENTO')">
+                    <Button
+                      variant="success"
+                      full-width
+                      class="min-h-[44px] lg:min-h-0"
+                      :disabled="iniciarAntesDePublicar"
+                      :title="iniciarAntesDePublicar ? 'Publique o curso para iniciar o treinamento.' : undefined"
+                      aria-describedby="dica-iniciar-treinamento"
+                      :loading="acaoOcupada('treinamentos.status')"
+                      @click="transicionar('EM_ANDAMENTO')"
+                    >
+                      Iniciar Treinamento
+                    </Button>
+                    <Text v-if="iniciarAntesDePublicar" id="dica-iniciar-treinamento" size="xs" color="muted">
+                      Publique o curso para iniciar o treinamento: no EAD, o curso só começa com o conteúdo publicado.
+                    </Text>
+                  </template>
                   <!-- Concluir libera os certificados de instrutor (curso concluido). -->
                   <Button
                     v-if="podeMudarStatusPara('CONCLUIDO')"
@@ -588,7 +611,7 @@ function copiarLinkPublico() {
 
                   <!-- Montagem do curso direto dos detalhes: pastas e itens (EAD) e as datas por turma na Gestao. -->
                   <Button
-                    v-if="planejamento.conteudo_url"
+                    v-if="planejamento.conteudo_url && !planejamento.conteudo_vazio"
                     variant="outline"
                     full-width
                     class="min-h-[44px] lg:min-h-0"

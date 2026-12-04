@@ -14,6 +14,7 @@ use App\Modules\Treinamento\Models\Turma;
 use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\ConclusaoService;
 use App\Modules\Treinamento\Services\TurmaService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 
 /**
@@ -21,6 +22,9 @@ use Illuminate\Support\Arr;
  */
 final class SalaDeAulaProps
 {
+    /** Fuso das datas de aula (o mesmo do app); fixo para a contagem nao mudar com o servidor. */
+    private const FUSO_DAS_AULAS = 'America/Sao_Paulo';
+
     /**
      * @return array<string, mixed>
      */
@@ -61,6 +65,24 @@ final class SalaDeAulaProps
             'aguardando_inicio' => $aguardando,
             'mensagem_inicio' => $aguardando ? 'As aulas começam em '.Turma::dataCurta($turma->aulas_inicio).'.' : null,
             'prazo_rotulo' => $comPrazo ? 'Prazo da turma: até '.Turma::dataCurta($turma->aulas_fim).'.' : null,
+            ...($aguardando ? self::contagemAteAsAulas($turma) : ['aulas_comecam_em' => null, 'segundos_para_inicio' => null]),
+        ];
+    }
+
+    /**
+     * Contagem regressiva da sala fechada (issue #88): ate 00:00 do dia de inicio das aulas em
+     * Sao Paulo, o mesmo instante em que Turma::aulasComecaram passa a valer. Os segundos vem
+     * do servidor para a contagem nao depender do relogio do aparelho do aluno.
+     *
+     * @return array{aulas_comecam_em: string, segundos_para_inicio: int}
+     */
+    private static function contagemAteAsAulas(Turma $turma): array
+    {
+        $inicio = CarbonImmutable::parse($turma->aulas_inicio->format('Y-m-d'), self::FUSO_DAS_AULAS)->startOfDay();
+
+        return [
+            'aulas_comecam_em' => $inicio->toIso8601String(),
+            'segundos_para_inicio' => max(0, $inicio->getTimestamp() - now()->getTimestamp()),
         ];
     }
 

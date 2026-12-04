@@ -7,6 +7,8 @@ namespace App\Modules\Treinamento\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Treinamento\Enums\PublicoAlvo;
+use App\Modules\Treinamento\Models\Modulo;
+use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
@@ -109,7 +111,7 @@ class TreinamentoShowController extends Controller
      * cronograma das turmas na Gestao. Cada url so vem para quem passa nas regras da rota de
      * destino; null esconde o botao.
      *
-     * @return array{conteudo_url: ?string, cronograma_url: ?string}
+     * @return array{conteudo_url: ?string, cronograma_url: ?string, conteudo_vazio: bool}
      */
     private function atalhosDePlanejamento(Treinamento $treinamento, User $user, bool $leciona): array
     {
@@ -130,7 +132,24 @@ class TreinamentoShowController extends Controller
         return [
             'conteudo_url' => $abreArea ? route('treinamentos.professor.conteudo', $treinamento->id) : null,
             'cronograma_url' => $gestao === null ? null : $gestao.'#cronograma',
+            'conteudo_vazio' => $abreArea && $this->conteudoVazio($treinamento),
         ];
+    }
+
+    /**
+     * EAD ainda nao publicado e sem nenhum item: o cartao lateral troca "Estrutura do conteudo"
+     * por "Criar conteudo" em destaque, o passo seguinte do fluxo (issue #88). Uma consulta so,
+     * e so quando o botao pode aparecer.
+     */
+    private function conteudoVazio(Treinamento $treinamento): bool
+    {
+        if (! $treinamento->isEad() || $treinamento->estaPublicado()) {
+            return false;
+        }
+
+        return ! ModuloItem::query()
+            ->whereIn('modulo_id', Modulo::query()->select('id')->where('treinamento_id', $treinamento->id))
+            ->exists();
     }
 
     /**
