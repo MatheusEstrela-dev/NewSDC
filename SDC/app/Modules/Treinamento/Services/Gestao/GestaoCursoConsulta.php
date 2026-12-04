@@ -38,16 +38,16 @@ class GestaoCursoConsulta
     }
 
     /**
-     * Props comuns das telas de gestao do curso: a aba Gestao da Area do
-     * Gestor (EAD) e a pagina avulsa aberta pelo detalhe do curso (demais
-     * modalidades).
+     * Props comuns das telas de gestao do curso: a aba Gestao da area do curso
+     * e a pagina avulsa aberta pelo detalhe do curso. $abreArea vai para o menu
+     * (CursoDoMenu): a avulsa calcula, a da area ja passou pelo leciona.curso.
      *
      * @return array{curso: array, historico: LengthAwarePaginator, tipoEventoCronogramaOptions: array, turmas: list<array>, turmas_config: array, provas_da_versao: list<array>}
      */
-    public function pagina(Treinamento $curso, int $paginaHistorico = 1): array
+    public function pagina(Treinamento $curso, int $paginaHistorico = 1, bool $abreArea = true): array
     {
         return [
-            'curso' => $this->resumo($curso),
+            'curso' => $this->resumo($curso, $abreArea),
             'historico' => $this->historico($curso, 15, max(1, $paginaHistorico)),
             'tipoEventoCronogramaOptions' => TipoEventoCronograma::toSelectArray(),
             'turmas' => TurmaResource::collection($this->turmas->daVersao($curso))->resolve(),
@@ -126,7 +126,7 @@ class GestaoCursoConsulta
      *     inscricoes_pendentes: int
      * }
      */
-    public function resumo(Treinamento $curso): array
+    public function resumo(Treinamento $curso, bool $abreArea = true): array
     {
         $exibicao = $curso->statusDeExibicao();
         $situacao = $curso->situacaoEfetiva();
@@ -142,7 +142,7 @@ class GestaoCursoConsulta
         $pendentes = (int) ($porStatus[StatusInscricao::PENDENTE->value] ?? 0);
 
         return [
-            ...CursoDoMenu::de($curso),
+            ...CursoDoMenu::de($curso, $abreArea),
             'modalidade' => $curso->modalidade->value,
             // O menu lateral do curso (MenuCurso) le esta marca, igual ao CursoDoMenu.
             'ead' => $curso->isEad(),

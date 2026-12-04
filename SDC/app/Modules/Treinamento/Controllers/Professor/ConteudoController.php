@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Treinamento\Controllers\Professor;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Treinamento\Enums\TipoItem;
 use App\Modules\Treinamento\Models\Modulo;
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
@@ -83,6 +84,8 @@ class ConteudoController extends Controller
             'curso' => [
                 ...CursoDoMenu::de($treinamento),
                 'carga_horaria' => $treinamento->carga_horaria,
+                // Fora do EAD (sem sala) o modal do item nao oferece prova nem projeto.
+                'tipos_de_item' => array_column(TipoItem::disponiveisPara($treinamento), 'value'),
             ],
             'pastas' => $pastas,
             'turmas' => $turmas,

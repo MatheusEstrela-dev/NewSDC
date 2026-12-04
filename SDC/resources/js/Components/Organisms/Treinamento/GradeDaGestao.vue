@@ -15,7 +15,7 @@ import AcoesCicloCurso from '@/Components/Organisms/Treinamento/Professor/AcoesC
 
 defineProps({
   cartoes: { type: Array, default: () => [] },
-  // Gestao (cronograma, vagas, periodo) dos cursos que nao sao EAD.
+  // Gestao (cronograma, vagas, periodo): o destino vem no cartao (da area do curso, ou a avulsa).
   podeGestao: { type: Boolean, default: false },
 });
 
@@ -45,7 +45,7 @@ function abrirCertificado(url) {
 
     <div v-else class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
       <CursoEadCard v-for="curso in cartoes" :key="curso.id" :curso="curso" modo="professor">
-        <template v-if="curso.gerencia" #capa-acoes>
+        <template v-if="curso.gerencia && curso.eh_ead" #capa-acoes>
           <CapaCursoUpload :curso="curso" />
         </template>
 
@@ -66,15 +66,18 @@ function abrirCertificado(url) {
 
         <template #rodape>
           <div v-if="!curso.eh_ead" class="flex flex-wrap gap-2">
-            <Button size="sm" :href="curso.url_abrir">Abrir</Button>
+            <!-- Quem abre a area do curso monta as aulas (pastas) da chamada no Conteudo. -->
+            <Button v-if="curso.url_conteudo" size="sm" :href="curso.url_conteudo">Conteúdo</Button>
+            <Button v-else size="sm" :href="curso.url_abrir">Abrir</Button>
             <Button size="sm" variant="outline" :href="curso.url_visualizar">Visualizar</Button>
             <Button size="sm" variant="outline" :href="curso.url_inscritos">Inscritos</Button>
-            <Button v-if="podeGestao" size="sm" variant="outline" :href="curso.url_gestao">Gestão</Button>
+            <Button v-if="podeGestao && curso.url_gestao" size="sm" variant="outline" :href="curso.url_gestao">Gestão</Button>
           </div>
           <div v-else class="flex flex-wrap gap-2">
             <!-- Sem "Previa" aqui: ela ja fica no menu do curso (Estrutura da turma). -->
             <Button v-if="curso.url_conteudo" size="sm" :href="curso.url_conteudo">Conteúdo</Button>
             <Button size="sm" variant="outline" :href="curso.url_visualizar">Visualizar</Button>
+            <Button v-if="podeGestao && curso.url_gestao" size="sm" variant="outline" :href="curso.url_gestao">Gestão</Button>
             <AcoesCicloCurso :curso="curso" />
             <Button v-if="curso.certificado_instrutor_url" size="sm" variant="secondary" @click="abrirCertificado(curso.certificado_instrutor_url)">
               Certificado de instrutor

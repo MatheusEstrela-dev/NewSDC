@@ -298,6 +298,17 @@ class Treinamento extends Model implements Rastreavel
     }
 
     /**
+     * O curso abre a area do curso (Conteudo e a Gestao da area). No EAD a grade e a trilha da
+     * sala; nas modalidades com chamada as pastas sao as aulas que a chamada lista e a
+     * frequencia conta (sem pasta nao ha presenca, frequencia nem certificado). Provas,
+     * correcoes, previa, capa e o publicar do conteudo seguem so do EAD (isEad).
+     */
+    public function temAreaDoCurso(): bool
+    {
+        return $this->isEad() || $this->usaControleDePresenca();
+    }
+
+    /**
      * Capacitacao livre e "direto": a inscricao e aprovada na hora, qualquer que
      * seja a opcao gravada. Em tutoria, presencial e eventos vale a opcao do curso.
      * Na lista VIP estar na lista ja e o aval do gestor: aprova na hora. Reinscricao,

@@ -63,7 +63,7 @@ class CartoesDaGestao
             'modo_acesso' => $t->modo_acesso->value,
             'versao_rotulo' => $versaoRotulo,
             'alunos' => (int) $t->inscricoes_aprovadas_count,
-            // Presencial, semipresencial, online e evento nao tem Area do Gestor propria: o card abre o detalhe e os inscritos.
+            // Sem sala (presencial, semipresencial, online): o card tem Inscritos e nao tem capa nem ciclo.
             'eh_ead' => $t->isEad(),
             'modalidade_label' => $t->modalidade->getLabel(),
             'data_inicio' => $t->data_inicio?->toDateString(),
@@ -72,9 +72,9 @@ class CartoesDaGestao
             'url_visualizar' => route('treinamentos.show', $t->id),
             'url_abrir' => route('treinamentos.show', $t->id),
             'url_inscritos' => route('treinamentos.inscricoes.index', $t->id),
-            'url_gestao' => route('treinamentos.gestor.show', $t->id),
+            'url_gestao' => $this->urlDaGestao($t, $gerencia),
             'designado' => $designado,
-            // Conteudo e capa ficam na area do professor: so para quem abre a deste curso (quem so ve cursos nao).
+            // Conteudo (e a capa, no EAD) ficam na area do curso: so para quem abre a deste curso.
             'gerencia' => $gerencia,
             'url_conteudo' => $gerencia ? route('treinamentos.professor.conteudo', $t->id) : null,
             // Certificado de instrutor: so de quem ministrou, depois que o curso termina.
@@ -82,6 +82,20 @@ class CartoesDaGestao
                 ? route('treinamentos.certificados-instrutor.meu', $t->id)
                 : null,
         ];
+    }
+
+    /**
+     * Gestao da area para quem a abre (EAD e presencial, como no menu do curso); sem ela, a avulsa
+     * fora do EAD. EAD sem a area fica sem botao, como no atalho dos detalhes do curso. A tela ainda
+     * esconde o botao de quem nao tem treinamento.gestor.acessar.
+     */
+    private function urlDaGestao(Treinamento $t, bool $gerencia): ?string
+    {
+        return match (true) {
+            $gerencia => route('treinamentos.professor.gestao', $t->id),
+            $t->isEad() => null,
+            default => route('treinamentos.gestor.show', $t->id),
+        };
     }
 
     /** A lista ja traz o count; quem chama com modelos crus ganha uma consulta so. */

@@ -105,9 +105,9 @@ class TreinamentoShowController extends Controller
 
     /**
      * Atalhos do cartao lateral para montar o curso a partir dos detalhes: a estrutura do
-     * conteudo (pastas e itens, so no EAD, para quem abre a area do professor deste curso) e o
-     * cronograma das turmas na Gestao. Cada url so vem para quem passa nas regras da rota de
-     * destino; null esconde o botao.
+     * conteudo (pastas e itens; no presencial, as aulas da chamada) para quem abre a area do
+     * curso, e o cronograma das turmas na Gestao (a da area, para quem a abre). Cada url so vem
+     * para quem passa nas regras da rota de destino; null esconde o botao.
      *
      * @return array{conteudo_url: ?string, cronograma_url: ?string}
      */
@@ -117,8 +117,8 @@ class TreinamentoShowController extends Controller
 
         // A ancora leva direto ao calendario. Sem cronograma:
         // - EAD livre: nao tem calendario (Turma::temCalendario), as datas nao chegariam ao aluno;
-        // - EAD para quem nao abre a area do professor: a Gestao de EAD so existe la (a pagina
-        //   avulsa e das outras modalidades e, num EAD, o menu dela leva a telas que dao 403).
+        // - EAD para quem nao abre a area do curso: a Gestao de EAD e a da area; fora do EAD,
+        //   sem a area, vale a pagina avulsa.
         $gestao = match (true) {
             ! $user->can('treinamento.gestor.acessar') => null,
             ClassificacaoDeOferta::ehLivre($treinamento->tipo, $treinamento->modalidade, (bool) $treinamento->com_tutoria) => null,

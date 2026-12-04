@@ -10,13 +10,24 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Area do curso: admin (treinamento.cursos.edit) ou professor designado (so no EAD).
+ *
+ * `leciona.curso` (parte "sala") cobre o que so existe no EAD: alunos, provas, correcoes,
+ * previa, capa e o publicar do conteudo. `leciona.curso:grade` cobre a grade (Conteudo,
+ * pastas, itens) e a Gestao da area, que abrem tambem nas modalidades com chamada.
+ */
 class LecionaCurso
 {
+    public const SALA = 'sala';
+
+    public const GRADE = 'grade';
+
     public function __construct(private readonly ProfessorService $professorService)
     {
     }
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $parte = self::SALA): Response
     {
         $treinamento = $request->route('treinamento');
 
@@ -28,15 +39,19 @@ class LecionaCurso
 
         $usuario = $request->user();
 
-        // A area do professor e so do EAD: um curso de outro tipo nem existe aqui.
-        abort_unless($treinamento instanceof Treinamento && $treinamento->isEad(), 404);
+        // Fora da modalidade a tela nem existe: 404, nao 403.
+        abort_unless($treinamento instanceof Treinamento && $this->existeNoCurso($treinamento, $parte), 404);
 
-        // Designado no curso ou admin (treinamento.cursos.edit).
         abort_unless(
             $usuario !== null && $this->professorService->gerencia($usuario, $treinamento),
             403
         );
 
         return $next($request);
+    }
+
+    private function existeNoCurso(Treinamento $treinamento, string $parte): bool
+    {
+        return $parte === self::GRADE ? $treinamento->temAreaDoCurso() : $treinamento->isEad();
     }
 }

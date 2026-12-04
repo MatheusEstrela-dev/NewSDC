@@ -19,6 +19,10 @@ import { pendenciasDe } from '@/Composables/treinamento/useProvaApi';
  * a gestao da turma (inscritos e desenho operacional: vagas, periodo,
  * cronograma), com a Gestao so para quem abre a gestao.
  *
+ * Presencial, semipresencial e online tambem montam a grade (as pastas sao as
+ * aulas da chamada), mas nao tem sala: provas, correcoes e previa ficam so no
+ * EAD, e os inscritos sao as inscricoes com a chamada.
+ *
  * Mesmo visual da pasta do protocolo PAE (PaeProtocoloPasta): cartao com
  * titulo por grupo, icone em cada tela e a tela aberta em azul cheio; no
  * celular, faixa rolavel. Ver detalhes, publicar e cancelar nao sao telas: ficam
@@ -46,40 +50,53 @@ const props = defineProps({
 const { can } = usePermissions();
 const { isMobile } = useMobile();
 
-// Presencial, semipresencial, online e evento usam o mesmo menu (padrao das telas do curso), sem a
-// estrutura da turma nem o publicar, que sao do EAD: as rotas deles respondem 404 fora dele.
+// Sala de aula (provas, correcoes, previa, andamento dos alunos e o publicar do conteudo): so o EAD;
+// as rotas dela respondem 404 fora dele.
 const ehEad = computed(() => props.curso.ead !== false);
+// Area do curso (Conteudo e a Gestao da area): o servidor diz se quem ve a abre (CursoDoMenu).
+const abreArea = computed(() => props.curso.area_do_curso !== false);
 
-// Inscritos: no EAD, o andamento dos alunos; fora dele, as inscricoes do curso (o Voltar delas
-// devolve a Gestao).
-const entradaInscritos = computed(() => (ehEad.value
-  ? { chave: 'alunos', rotulo: 'Inscritos', icone: UserGroupIcon, dica: 'Andamento dos alunos aprovados no curso', href: route('treinamentos.professor.alunos', props.curso.id) }
-  : (can('treinamento.inscricoes.view')
-    ? {
-      chave: 'inscritos',
-      rotulo: 'Inscritos',
-      icone: UserGroupIcon,
-      dica: 'Inscrições do curso, por turma',
-      href: route('treinamentos.inscricoes.index', { treinamento: props.curso.id, origem: 'treinamentos.gestor.show' }),
-      contador: props.curso.total_inscricoes ?? 0,
-      varianteContador: 'default',
-    }
-    : null)));
+// Inscritos: no EAD com a area, o andamento dos alunos; nos demais, as inscricoes do curso com a
+// chamada (o Voltar delas devolve a Gestao de onde vieram).
+const entradaInscritos = computed(() => {
+  if (ehEad.value && abreArea.value) {
+    return { chave: 'alunos', rotulo: 'Inscritos', icone: UserGroupIcon, dica: 'Andamento dos alunos aprovados no curso', href: route('treinamentos.professor.alunos', props.curso.id) };
+  }
+
+  if (!can('treinamento.inscricoes.view')) return null;
+
+  return {
+    chave: 'inscritos',
+    rotulo: 'Inscritos',
+    icone: UserGroupIcon,
+    dica: ehEad.value ? 'Inscrições do curso, por turma' : 'Inscrições e chamada do curso, por aula',
+    href: route('treinamentos.inscricoes.index', {
+      treinamento: props.curso.id,
+      origem: abreArea.value ? 'treinamentos.professor.gestao' : 'treinamentos.gestor.show',
+    }),
+    contador: props.curso.total_inscricoes ?? 0,
+    varianteContador: 'default',
+  };
+});
 
 const urlDaGestao = computed(() => props.gestaoUrl
-  ?? route(ehEad.value ? 'treinamentos.professor.gestao' : 'treinamentos.gestor.show', props.curso.id));
+  ?? route(abreArea.value ? 'treinamentos.professor.gestao' : 'treinamentos.gestor.show', props.curso.id));
 
 // `dica` vira o title de cada tela: diz o que ha nela antes do clique.
 const grupos = computed(() => [
   {
     titulo: ROTULO_GRUPO_ESTRUTURA,
-    visivel: ehEad.value,
-    entradas: [
-      { chave: 'conteudo', rotulo: 'Conteúdo', icone: FolderIcon, dica: 'Pastas e itens do curso, na ordem que o aluno vê', href: route('treinamentos.professor.conteudo', props.curso.id) },
-      { chave: 'provas', rotulo: 'Provas', icone: ClipboardDocumentListIcon, dica: 'Questões e configuração das provas de cada pasta', href: route('treinamentos.professor.provas', props.curso.id) },
-      { chave: 'correcoes', rotulo: 'Correções', icone: DocumentCheckIcon, dica: 'Entregas de projeto aguardando correção', href: route('treinamentos.professor.correcoes', props.curso.id), contador: props.pendentes },
-      { chave: 'previa', rotulo: 'Prévia', icone: EyeIcon, dica: 'Ver o curso como o aluno vê', href: route('treinamentos.professor.previa', props.curso.id) },
-    ],
+    visivel: abreArea.value,
+    entradas: ehEad.value
+      ? [
+        { chave: 'conteudo', rotulo: 'Conteúdo', icone: FolderIcon, dica: 'Pastas e itens do curso, na ordem que o aluno vê', href: route('treinamentos.professor.conteudo', props.curso.id) },
+        { chave: 'provas', rotulo: 'Provas', icone: ClipboardDocumentListIcon, dica: 'Questões e configuração das provas de cada pasta', href: route('treinamentos.professor.provas', props.curso.id) },
+        { chave: 'correcoes', rotulo: 'Correções', icone: DocumentCheckIcon, dica: 'Entregas de projeto aguardando correção', href: route('treinamentos.professor.correcoes', props.curso.id), contador: props.pendentes },
+        { chave: 'previa', rotulo: 'Prévia', icone: EyeIcon, dica: 'Ver o curso como o aluno vê', href: route('treinamentos.professor.previa', props.curso.id) },
+      ]
+      : [
+        { chave: 'conteudo', rotulo: 'Conteúdo', icone: FolderIcon, dica: 'Aulas (pastas) da chamada e materiais de apoio', href: route('treinamentos.professor.conteudo', props.curso.id) },
+      ],
   },
   {
     titulo: ROTULO_GRUPO_GESTAO,
@@ -143,8 +160,9 @@ function classeEntrada(chave) {
 }
 
 // Publicar e cancelar moram so aqui, em todas as abas: nenhuma tela repete o botao.
-// O publicar daqui e o do EAD (rota do professor); fora dele o curso se publica pelos detalhes.
-const mostrarPublicar = computed(() => ehEad.value && !props.curso.publicado);
+// No EAD o publicar e o do conteudo (rota do professor, que confere itens e provas); fora dele e a
+// rota de sempre do curso (TreinamentoPublicarController), que pede quem edita cursos.
+const mostrarPublicar = computed(() => !props.curso.publicado && (ehEad.value ? abreArea.value : can('treinamento.cursos.edit')));
 const podeCancelar = computed(() => can('treinamento.cursos.cancelar') && props.curso.cancelavel === true);
 const modalCancelar = ref(false);
 
@@ -159,10 +177,24 @@ function pedirNotasNoConteudo() {
   router.visit(urlConteudo(), { data: { publicar: 1 } });
 }
 
+// Fora do EAD nao ha pendencia de conteudo: a rota do curso so recusa curso concluido ou cancelado.
+function publicarForaDoEad() {
+  router.post(route('treinamentos.publicar', props.curso.id), {}, {
+    preserveScroll: true,
+    onError: (erros) => toast(erros?.status ?? 'Não foi possível publicar o curso.', 'error'),
+  });
+}
+
 // As pendencias so chegam na resposta do publicar e somem ao navegar: fora do
 // Conteudo, e so quando o erro traz pendencias, leva o professor para la e repete a
 // tentativa uma unica vez (bloqueada de novo) para a lista aparecer onde e exibida.
 function publicar() {
+  if (!ehEad.value) {
+    publicarForaDoEad();
+
+    return;
+  }
+
   if (props.publicarNaTela) {
     props.publicarNaTela();
 
