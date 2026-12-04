@@ -309,8 +309,9 @@ onBeforeUnmount(enviarPendente);
       {{ faixaDaTurma }}
     </div>
 
-    <!-- Tela estreita: a linha do botao da trilha fica com a altura dele e o conteudo ocupa o resto (sem faixa vazia). -->
-    <div v-if="!aguardandoInicio" class="grid min-h-[520px] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[300px_1fr] lg:grid-rows-none">
+    <!-- Tela estreita: a linha do botao da trilha fica com a altura dele e o conteudo ocupa o resto (sem faixa vazia);
+         a altura minima so vale com a trilha ao lado: no celular quem define a altura e o proprio conteudo. -->
+    <div v-if="!aguardandoInicio" class="grid grid-cols-1 lg:min-h-[520px] grid-rows-[auto_1fr] lg:grid-cols-[300px_1fr] lg:grid-rows-none">
       <div class="min-w-0">
         <button
           type="button"
