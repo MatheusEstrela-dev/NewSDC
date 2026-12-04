@@ -114,6 +114,7 @@ class AreaDoCursoPresencialTest extends TreinamentoGestorTestCase
             $this->post(route('treinamentos.professor.itens.store', [$curso->id, $aula->id]), [
                 'tipo' => $tipo->value,
                 'titulo' => 'Item '.$tipo->value,
+                'carga_horaria_minutos' => 30,
                 'obrigatorio' => true,
             ])->assertSessionHasErrors('tipo');
         }
@@ -131,6 +132,7 @@ class AreaDoCursoPresencialTest extends TreinamentoGestorTestCase
         $this->post(route('treinamentos.professor.itens.store', [$curso->id, $aula->id]), [
             'tipo' => TipoItem::PDF->value,
             'titulo' => 'Apostila da aula',
+            'carga_horaria_minutos' => 30,
             'obrigatorio' => false,
             'total_paginas' => 3,
             'arquivo' => UploadedFile::fake()->create('apostila.pdf', 20, 'application/pdf'),
@@ -139,6 +141,7 @@ class AreaDoCursoPresencialTest extends TreinamentoGestorTestCase
         $this->post(route('treinamentos.professor.itens.store', [$curso->id, $aula->id]), [
             'tipo' => TipoItem::VIDEO->value,
             'titulo' => 'Video de apoio',
+            'carga_horaria_minutos' => 15,
             'obrigatorio' => false,
         ])->assertSessionHasNoErrors();
 
@@ -160,6 +163,7 @@ class AreaDoCursoPresencialTest extends TreinamentoGestorTestCase
         $this->post(route('treinamentos.professor.itens.store', [$curso->id, $pasta->id]), [
             'tipo' => TipoItem::PROJETO->value,
             'titulo' => 'Projeto final',
+            'carga_horaria_minutos' => 60,
             'obrigatorio' => true,
         ])->assertSessionHasNoErrors();
 
