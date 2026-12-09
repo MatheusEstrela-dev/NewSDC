@@ -18,8 +18,8 @@ use Illuminate\Support\Collection;
  * DTO. A regra de liberacao em si continua no TrilhaService; aqui so ficam os
  * fatos de data, carregados em consultas fixas (nunca por inscricao).
  *
- * Curso livre (Turma::temCalendario() false) nunca espera data: o calendario
- * nasce aberto e nem consulta o cronograma. Turma nao encontrada tambem.
+ * Turma nao encontrada nunca espera data: o calendario nasce aberto e nem consulta o
+ * cronograma. Prova sem data lancada abre na hora (so data futura segura a prova).
  */
 final readonly class CalendarioDaTurma
 {
@@ -55,14 +55,14 @@ final readonly class CalendarioDaTurma
         $turmas = self::turmasDe($inscricoes);
         $porInscricao = $inscricoes->mapWithKeys(fn (Inscricao $i) => [$i->id => self::turmaDa($i, $turmas)]);
 
-        $comCalendario = $porInscricao->filter(fn (?Turma $t) => $t?->temCalendario() === true);
+        $comCalendario = $porInscricao->filter(fn (?Turma $t) => $t !== null);
         $datas = self::datasFuturasDeProva($comCalendario->pluck('id')->unique()->all(), $agora);
         $tentativas = self::provasComTentativa($comCalendario->keys()->all(), $datas);
         $rotulos = self::rotulosDosItens($comCalendario->pluck('id')->unique()->all());
 
         $calendarios = [];
         foreach ($porInscricao as $inscricaoId => $turma) {
-            if ($turma === null || ! $turma->temCalendario()) {
+            if ($turma === null) {
                 $calendarios[$inscricaoId] = new self(true, null, [], []);
 
                 continue;

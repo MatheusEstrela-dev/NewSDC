@@ -22,6 +22,6 @@ class TurmaUpdateRequest extends FormRequest
 
     public function rules(): array
     {
-        return $this->regrasDaTurma(aulasObrigatorias: false);
+        return $this->regrasDaTurma();
     }
 }

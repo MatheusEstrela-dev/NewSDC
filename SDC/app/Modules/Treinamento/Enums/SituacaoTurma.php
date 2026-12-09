@@ -14,19 +14,22 @@ use Carbon\CarbonInterface;
  * PRECEDENCIA (primeira que casar vence):
  *   1. cancelada_em preenchido                     -> Cancelada
  *   2. pausada_em preenchido                       -> Pausada
- *   3. aulas_fim antes de hoje                     -> Encerrada
- *   4. tem calendario e aulas_inicio ate hoje      -> Em andamento
- *   5. inscricoes abertas (periodo, sem cancelamento nem pausa) -> Inscricoes abertas
- *   6. inscricoes_inicio depois de hoje            -> Agendada
- *   7. caso restante                               -> Inscricoes encerradas
+ *   3. turma extra ainda sem as datas das aulas    -> Sem datas
+ *   4. aulas_fim antes de hoje                     -> Encerrada
+ *   5. aulas_inicio ate hoje                       -> Em andamento
+ *   6. inscricoes abertas (periodo, sem cancelamento nem pausa) -> Inscricoes abertas
+ *   7. inscricoes_inicio depois de hoje            -> Agendada
+ *   8. caso restante                               -> Inscricoes encerradas
  *
- * Turma sem nenhuma data cai na 5: inscricao aberta desde a publicacao, como o
- * curso sempre foi. A turma de oferta livre nunca entra na 4 (sem calendario).
+ * Turma padrao sem nenhuma data cai na 6: inscricao aberta desde a publicacao, como o
+ * curso sempre foi. Turma extra criada sem datas (Turma::aguardaDatas) fica em "Sem
+ * datas": nao recebe inscricao e a sala nao abre ate o gestor informar as aulas.
  * A pausa vem logo abaixo do cancelamento: turma pausada nao abre a sala nem na
  * data de inicio, entao "Em andamento" mentiria.
  */
 enum SituacaoTurma: string
 {
+    case SEM_DATAS = 'SEM_DATAS';
     case AGENDADA = 'AGENDADA';
     case INSCRICOES_ABERTAS = 'INSCRICOES_ABERTAS';
     case INSCRICOES_ENCERRADAS = 'INSCRICOES_ENCERRADAS';
@@ -38,6 +41,7 @@ enum SituacaoTurma: string
     public function getLabel(): string
     {
         return match ($this) {
+            self::SEM_DATAS => 'Sem datas',
             self::AGENDADA => 'Agendada',
             self::INSCRICOES_ABERTAS => 'Inscrições abertas',
             self::INSCRICOES_ENCERRADAS => 'Inscrições encerradas',
@@ -52,6 +56,7 @@ enum SituacaoTurma: string
     public function getVariant(): string
     {
         return match ($this) {
+            self::SEM_DATAS => 'neutral',
             self::AGENDADA => 'neutral',
             self::INSCRICOES_ABERTAS => 'success',
             self::INSCRICOES_ENCERRADAS => 'warning',
@@ -65,6 +70,7 @@ enum SituacaoTurma: string
     public function getBadgeColor(): string
     {
         return match ($this) {
+            self::SEM_DATAS => 'gray',
             self::AGENDADA => 'gray',
             self::INSCRICOES_ABERTAS => 'green',
             self::INSCRICOES_ENCERRADAS => 'yellow',
@@ -97,8 +103,9 @@ enum SituacaoTurma: string
         return match (true) {
             $turma->estaCancelada() => self::CANCELADA,
             $turma->estaPausada() => self::PAUSADA,
+            $turma->aguardaDatas() => self::SEM_DATAS,
             $turma->aulas_fim !== null && $turma->aulas_fim->copy()->startOfDay()->lessThan($dia) => self::ENCERRADA,
-            $turma->temCalendario() && $turma->aulas_inicio !== null && $turma->aulas_inicio->copy()->startOfDay()->lessThanOrEqualTo($dia) => self::EM_ANDAMENTO,
+            $turma->aulas_inicio !== null && $turma->aulas_inicio->copy()->startOfDay()->lessThanOrEqualTo($dia) => self::EM_ANDAMENTO,
             $turma->inscricoesAbertas($hoje) => self::INSCRICOES_ABERTAS,
             $turma->inscricoesNaoAbriram($hoje) => self::AGENDADA,
             default => self::INSCRICOES_ENCERRADAS,

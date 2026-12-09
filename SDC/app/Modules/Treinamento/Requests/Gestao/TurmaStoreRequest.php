@@ -8,7 +8,8 @@ use App\Modules\Treinamento\Requests\Concerns\ValidaDatasDaTurma;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Nova turma da versao. Autorizacao fica na rota (treinamento.cursos.configurar).
+ * Nova turma da versao, com ou sem as datas (sem elas, a turma espera fechada).
+ * Autorizacao fica na rota (treinamento.cursos.configurar).
  */
 class TurmaStoreRequest extends FormRequest
 {
@@ -21,6 +22,6 @@ class TurmaStoreRequest extends FormRequest
 
     public function rules(): array
     {
-        return $this->regrasDaTurma(aulasObrigatorias: true);
+        return $this->regrasDaTurma();
     }
 }

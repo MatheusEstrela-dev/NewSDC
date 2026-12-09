@@ -23,8 +23,7 @@ final class GradeDoCurso
     /** @return array<string, mixed> */
     public static function de(Treinamento $curso): array
     {
-        $livre = ClassificacaoDeOferta::ehLivre($curso->tipo, $curso->modalidade, (bool) $curso->com_tutoria);
-        $turmas = $livre ? collect() : $curso->turmasParaInscricao();
+        $turmas = $curso->turmasParaInscricao();
         $datas = $turmas->isEmpty() ? [] : self::datasPorTurma($curso, $turmas->all());
 
         return [
@@ -35,7 +34,6 @@ final class GradeDoCurso
                 'modalidade_label' => $curso->modalidade->getLabel(),
                 'descricao' => $curso->descricao,
             ],
-            'tem_calendario' => ! $livre,
             'modulos' => self::modulos($curso),
             'turmas' => collect(TurmaResource::opcoes($turmas))
                 ->map(fn (array $turma) => $turma + ['datas' => $datas[$turma['id']] ?? []])
