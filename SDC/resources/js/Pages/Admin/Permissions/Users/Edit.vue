@@ -110,10 +110,47 @@
                     {{ orgao.nome }}<span v-if="orgao.municipio"> — {{ orgao.municipio.nome }}</span>
                   </option>
                 </select>
-                <p v-if="selectedOrgao?.municipio" class="text-xs text-slate-500 dark:text-slate-400">
-                  Município: <span class="font-medium text-slate-700 dark:text-slate-300">{{ selectedOrgao.municipio.nome }}</span>
-                </p>
                 <span v-if="errors.orgao_principal_id" class="text-xs text-red-500 font-medium">{{ errors.orgao_principal_id }}</span>
+              </div>
+
+              <!-- Municipio vinculado: onde a pessoa atua (e grava o que e municipal, como o PMDA).
+                   Em COMPDEC e o do orgao, sem escolha; em REDEC/CEDEC e escolhido aqui. -->
+              <div class="space-y-2">
+                <label for="municipio-vinculado" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Município vinculado
+                </label>
+                <template v-if="orgaoEhCompdec">
+                  <div class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300">
+                    {{ selectedOrgao?.municipio?.nome ?? '— Órgão sem município cadastrado —' }}
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Em COMPDEC é sempre o município do órgão.</p>
+                </template>
+                <template v-else>
+                  <input
+                    v-model="buscaMunicipio"
+                    type="search"
+                    :disabled="!canManageSensitive"
+                    placeholder="Buscar município..."
+                    aria-label="Buscar município"
+                    class="w-full px-4 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent text-slate-900 dark:text-slate-100 disabled:opacity-50"
+                  />
+                  <select
+                    id="municipio-vinculado"
+                    v-model.number="form.municipio_id"
+                    :disabled="!canManageSensitive"
+                    class="w-full px-4 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow text-slate-900 dark:text-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                    :class="{ 'border-red-500 focus:ring-red-500': errors.municipio_id }"
+                  >
+                    <option :value="null">— Nenhum —</option>
+                    <option v-for="municipio in municipiosFiltrados" :key="municipio.id" :value="municipio.id">
+                      {{ municipio.nome }}
+                    </option>
+                  </select>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">
+                    {{ selectedOrgao ? 'Órgão regional ou estadual' : 'Sem órgão' }}: escolha o município em que a pessoa atua. É nele que ela abre PMDA.
+                  </p>
+                </template>
+                <span v-if="errors.municipio_id" class="text-xs text-red-500 font-medium">{{ errors.municipio_id }}</span>
               </div>
 
               <!-- Redefinir senha -->
@@ -546,11 +583,15 @@
                   <span class="text-blue-600 dark:text-blue-400">{{ totalPermissionsCount }}</span>
                 </div>
 
-                <div v-if="canManageSensitive && (orgaoChanged || activeChanged || passwordWillChange)" class="pt-3 mt-3 border-t border-slate-100 dark:border-slate-700 space-y-2">
+                <div v-if="canManageSensitive && (orgaoChanged || municipioChanged || activeChanged || passwordWillChange)" class="pt-3 mt-3 border-t border-slate-100 dark:border-slate-700 space-y-2">
                   <p class="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">Ações pendentes</p>
                   <div v-if="orgaoChanged" class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                     <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
                     Órgão alterado
+                  </div>
+                  <div v-if="municipioChanged" class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
+                    Município vinculado alterado
                   </div>
                   <div v-if="passwordWillChange" class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                     <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
@@ -595,7 +636,7 @@
 import { useHierarchy } from '@/Composables/useHierarchy';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { route } from 'ziggy-js';
 import PageHeader from '@/Components/Organisms/PageHeader.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
@@ -618,6 +659,11 @@ const props = defineProps({
     default: () => []
   },
   availableOrgaos: {
+    type: Array,
+    default: () => []
+  },
+  // Municipios de MG para o municipio vinculado (id, nome, uf).
+  availableMunicipios: {
     type: Array,
     default: () => []
   },
@@ -708,6 +754,7 @@ const form = useForm({
   password_confirmation: '',
   active: props.user.active ?? true,
   orgao_principal_id: props.user.orgao_principal_id ?? null,
+  municipio_id: props.user.municipio_id ?? null,
   plantonista: props.plantonista?.marcado ?? false,
   plantonista_posto: props.plantonista?.posto ?? ''
 });
@@ -721,6 +768,22 @@ const selectedOrgao = computed(() =>
 );
 
 const orgaoChanged = computed(() => form.orgao_principal_id !== initialOrgaoId);
+
+// Municipio vinculado: em COMPDEC acompanha o orgao (o servidor tambem impoe); nos demais e escolhido.
+const initialMunicipioId = props.user.municipio_id ?? null;
+const orgaoEhCompdec = computed(() => selectedOrgao.value?.tipo === 'compdec');
+watch(selectedOrgao, (orgao) => {
+  if (orgao?.tipo === 'compdec' && orgao.municipio_id) form.municipio_id = orgao.municipio_id;
+});
+const buscaMunicipio = ref('');
+const semAcento = (texto) => (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const municipiosFiltrados = computed(() => {
+  const termo = semAcento(buscaMunicipio.value.trim());
+  if (!termo) return props.availableMunicipios;
+  // O escolhido fica na lista mesmo fora da busca, senao o select some com ele.
+  return props.availableMunicipios.filter((m) => m.id === form.municipio_id || semAcento(m.nome).includes(termo));
+});
+const municipioChanged = computed(() => (form.municipio_id ?? null) !== initialMunicipioId);
 const activeChanged = computed(() => form.active !== initialActive);
 const plantonistaChanged = computed(() => form.plantonista !== initialPlantonista);
 const passwordWillChange = computed(() => form.password && form.password.length > 0);

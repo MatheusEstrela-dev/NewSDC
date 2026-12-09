@@ -273,7 +273,7 @@ class PmdaPlanoController extends Controller
         $perfil = PerfilPmda::deUsuario($request->user());
         // Recorte de LEITURA (alimenta os contadores e o seletor de municipios),
         // nao o municipio de gravacao: super-admin le o estado inteiro mesmo
-        // lotado num COMPDEC. Quem grava continua usando municipioId().
+        // lotado num COMPDEC. Quem grava usa municipioParaGravar().
         $municipioId = $perfil->municipioDoEscopo();
         $filtros = $perfil->aplicarEscopo($request->only(['buscar', 'status', 'municipio_id', 'ano', 'data_inicio', 'data_fim']));
         $page = max(1, (int) $request->query('page', '1'));
@@ -325,15 +325,15 @@ class PmdaPlanoController extends Controller
     public function create(Request $request): Response|RedirectResponse
     {
         // O municipio vem do login, nunca da URL: e a regra do legado
-        // (PmdaController::create gravava em Auth::user()->municipio_id).
-        // Null aqui so acontece com super-admin, que a policy deixa passar sem
-        // ter orgao municipal -- nao ha onde gravar o PMDA.
-        $municipioId = PerfilPmda::deUsuario($request->user())->municipioId();
+        // (PmdaController::create gravava em Auth::user()->municipio_id). Hoje e o
+        // municipio vinculado do usuario (o da COMPDEC, ou o escolhido para quem e de
+        // REDEC/CEDEC). Null aqui so acontece com super-admin, que a policy deixa passar.
+        $municipioId = PerfilPmda::deUsuario($request->user())->municipioParaGravar();
 
         if ($municipioId === null) {
             return to_route('pmda.planos.index')->with(
                 'error',
-                'Seu usuário não está vinculado a um município. Só a COMPDEC do município abre PMDA.',
+                'Seu usuário não tem município vinculado. Peça para vincular um município no cadastro do usuário (Permissionamento).',
             );
         }
 

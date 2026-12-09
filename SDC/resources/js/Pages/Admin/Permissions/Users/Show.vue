@@ -68,6 +68,14 @@
                 <div class="text-sm font-medium tabular-nums text-slate-900 dark:text-slate-100">{{ cpfFormatado }}</div>
               </div>
               <div class="space-y-1">
+                <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Órgão Principal</div>
+                <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ user.orgao_principal?.nome ?? '—' }}</div>
+              </div>
+              <div class="space-y-1">
+                <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Município vinculado</div>
+                <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ user.municipio?.nome ?? '—' }}</div>
+              </div>
+              <div class="space-y-1">
                 <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Criado em</div>
                 <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ formatDate(user.created_at) }}</div>
               </div>
@@ -406,7 +414,8 @@ const historyIcon = (kind) => {
     case 'permission_granted':
     case 'permission_revoked':  return HistoryIconUserCog;
     case 'orgao_changed':
-    case 'municipio_changed':   return HistoryIconBuilding;
+    case 'municipio_changed':
+    case 'municipio_vinculado_changed': return HistoryIconBuilding;
     case 'password_reset':      return HistoryIconKey;
     case 'created':             return HistoryIconCheck;
     case 'deleted':             return HistoryIconBan;
@@ -430,6 +439,7 @@ const historyIconClass = (kind) => {
       return 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800';
     case 'orgao_changed':
       return 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800';
+    case 'municipio_vinculado_changed':
     case 'municipio_changed':
       return 'bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 border-orange-300 dark:border-orange-700 ring-2 ring-orange-200 dark:ring-orange-800';
     case 'password_reset':

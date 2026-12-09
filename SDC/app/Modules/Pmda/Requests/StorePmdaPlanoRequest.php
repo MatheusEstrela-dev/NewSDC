@@ -24,7 +24,7 @@ class StorePmdaPlanoRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $municipioId = PerfilPmda::deUsuario($this->user())->municipioId();
+        $municipioId = PerfilPmda::deUsuario($this->user())->municipioParaGravar();
 
         if ($municipioId !== null) {
             $this->merge(['municipio_id' => $municipioId]);
