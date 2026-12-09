@@ -273,7 +273,7 @@ function cancelar() {
         </p>
         <div class="flex items-center justify-end gap-2">
           <Button variant="outline" type="button" @click="cancelar">Cancelar</Button>
-          <Button variant="primary" size="lg" type="button" :icon="CheckIcon" :loading="form.processing" :disabled="!form.titulo.trim() || !form.pasta_id || form.processing" @click="salvar">
+          <Button variant="success" size="lg" type="button" :icon="CheckIcon" :loading="form.processing" :disabled="!form.titulo.trim() || !form.pasta_id || form.processing" @click="salvar">
             Salvar
           </Button>
         </div>

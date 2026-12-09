@@ -191,7 +191,7 @@ const campo = 'w-24 rounded-md border border-slate-300 px-3 py-2 text-sm dark:bo
             <label for="prova-tentativas" class="mb-1 block text-sm font-medium">Maximo de tentativas</label>
             <input id="prova-tentativas" v-model="configuracao.max_tentativas" type="number" min="1" max="20" :class="campo" :disabled="somenteLeitura">
           </div>
-          <Button v-if="!somenteLeitura" type="submit" :loading="salvandoConfig">Salvar</Button>
+          <Button v-if="!somenteLeitura" type="submit" variant="success" :loading="salvandoConfig">Salvar</Button>
           <span v-if="!somenteLeitura && configuracaoAlterada" class="self-center text-xs font-medium text-amber-700 dark:text-amber-400" role="status">Alterações não salvas</span>
         </form>
         <ul v-if="errosConfig.length" role="alert" class="mt-2 list-disc space-y-1 pl-5 text-sm text-red-600">
