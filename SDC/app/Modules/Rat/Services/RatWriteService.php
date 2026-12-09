@@ -54,25 +54,9 @@ class RatWriteService
         return DB::transaction(function () use ($origemId) {
             $origem = RatOcorrencia::findOrFail($origemId);
 
-            // Extrair sequência do RAT origem: YYYY-SEQUENCE-SUFFIX
-            $parts = explode('-', $origem->numero_bos);
-            $year = $parts[0];
-            $sequence = $parts[1]; // ex: 000000063
-
-            // Encontrar maior sufixo relacionado: YYYY-SEQUENCE-%
-            $latestRelated = RatOcorrencia::where('numero_bos', 'like', "{$year}-{$sequence}-%")
-                ->lockForUpdate()
-                ->orderByDesc('numero_bos')
-                ->value('numero_bos');
-
-            // Extrair sufixo e incrementar (sequência sempre começa em 001)
-            $nextSuffix = 1;
-            if ($latestRelated) {
-                $relatedParts = explode('-', $latestRelated);
-                $nextSuffix = (int) $relatedParts[2] + 1;
-            }
-
-            $numeroBos = sprintf('%s-%s-%03d', $year, $sequence, $nextSuffix);
+            // YYYY-SEQUENCE-SUFFIX seguinte, na mesma fila (advisory lock) da numeracao
+            // e contando os relacionados excluidos, que seguem donos do numero.
+            $numeroBos = $this->protocoloService->generateRelacionado((string) $origem->numero_bos);
             $userId = Auth::id();
 
             return RatOcorrencia::create([

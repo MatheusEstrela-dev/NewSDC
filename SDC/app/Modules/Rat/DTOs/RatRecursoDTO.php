@@ -46,8 +46,10 @@ readonly class RatRecursoDTO
     public static function fromArray(array $data): self
     {
         return new self(
-            id:                  $data['id']                   ?? null,
-            seq:                 $data['seq']                  ?? null,
+            // A tela da um id provisorio (Date.now()) ao recurso novo: so UUID e id de
+            // verdade; o resto e recurso novo (o rascunho regrava a lista inteira).
+            id:                  self::asUuidOrNull($data['id'] ?? null),
+            seq:                 self::asIntOrNull($data['seq'] ?? null),
             recursoTipo:         $data['recurso_tipo']         ?? $data['tipo_recurso'] ?? null,
             recursoProblemas:    self::asBoolOrNull($data['recurso_problemas'] ?? null),
             recursoDescricao:    $data['recurso_descricao']    ?? $data['descricao'] ?? null,

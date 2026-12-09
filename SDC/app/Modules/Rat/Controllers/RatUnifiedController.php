@@ -489,6 +489,8 @@ class RatUnifiedController extends BaseController
 
     public function storeBo(Request $request): JsonResponse
     {
+        // numero_bos segue aceito por compatibilidade, mas e ignorado: o protocolo
+        // e gerado no servidor (RatOcorrenciaService::manageOcorrencia).
         $validated = $request->validate([
             'numero_bos'   => 'nullable|string|max:50',
             'prazo_edicao' => 'nullable|date',
@@ -835,6 +837,8 @@ class RatUnifiedController extends BaseController
 
     public function v1Store(Request $request): JsonResponse
     {
+        // numero_bos segue aceito por compatibilidade, mas e ignorado: o protocolo
+        // e gerado no servidor (RatOcorrenciaService::manageOcorrencia).
         $validated = $request->validate([
             'numero_bos'   => 'nullable|string|max:50',
             'prazo_edicao' => 'nullable|date',
