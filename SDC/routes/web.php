@@ -220,6 +220,9 @@ Route::middleware('auth')->group(function () {
     // Módulo: Plantão Diário
     require __DIR__ . '/modules/plantao.php';
 
+    // Modulo: Alertas a populacao (SMS e DCA)
+    require __DIR__ . '/modules/alertas.php';
+
     // Modulos operacionais
     require __DIR__ . '/modules/rat.php';
     require __DIR__ . '/modules/plancon.php';

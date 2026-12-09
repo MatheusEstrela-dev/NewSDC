@@ -194,6 +194,11 @@ return [
         // deve ser publica por URL adivinhavel.
         'geo_municipal' => $azureOrLocal(env('AZURE_STORAGE_CONTAINER_GEO_MUNICIPAL', 'sdc-geo-municipal'), 'GEO_MUNICIPAL', 'app/geo-municipal'),
 
+        // KML/KMZ original de cada alerta a populacao, como o operador subiu.
+        // Privado e sem URL: e a prova do poligono disparado (o hash fica no
+        // alerta), lida so por quem audita.
+        'alertas' => $azureOrLocal(env('AZURE_STORAGE_CONTAINER_ALERTAS', 'sdc-alertas'), 'ALERTAS', 'app/alertas'),
+
     ],
 
     /*

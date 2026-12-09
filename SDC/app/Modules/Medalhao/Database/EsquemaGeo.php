@@ -137,6 +137,12 @@ final class EsquemaGeo
             SQL,
             "CREATE INDEX IF NOT EXISTS idx_referencia_municipios_geom ON {$r}.municipios USING GIST (geom)",
             "CREATE INDEX IF NOT EXISTS idx_referencia_municipios_uf_nome ON {$r}.municipios (uf, nome)",
+            // Territorio (malha do IBGE), carregado por municipios:importar-malha.
+            // Repete a migration 2026_11_17_000001 porque, num banco geo criado
+            // no mesmo deploy, o migrate do sdc roda antes desta tabela existir
+            // e a migration pula.
+            "ALTER TABLE {$r}.municipios ADD COLUMN IF NOT EXISTS territorio geometry(MultiPolygon, 4326) NULL",
+            "CREATE INDEX IF NOT EXISTS idx_referencia_municipios_territorio ON {$r}.municipios USING GIST (territorio)",
             <<<SQL
                 CREATE TABLE IF NOT EXISTS {$r}.sincronizacao (
                     tabela          varchar(64) PRIMARY KEY,
