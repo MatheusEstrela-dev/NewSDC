@@ -27,24 +27,29 @@ class SituacaoTurmaTest extends TreinamentoGestorTestCase
     private const HOJE = '2026-12-10';
 
     /**
-     * @return array<string, array{0: array<string, string|null>, 1: SituacaoTurma, 2?: array{livre?: bool, cancelada?: bool, pausada?: bool}}>
+     * @return array<string, array{0: array<string, string|null>, 1: SituacaoTurma, 2?: array{livre?: bool, cancelada?: bool, pausada?: bool, padrao?: bool}}>
      */
     public static function cenarios(): array
     {
         return [
             'agendada: inscricoes abrem no futuro' => [['inscricoes_inicio' => '2026-12-15', 'aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::AGENDADA],
-            'agendada mesmo sem datas de aula' => [['inscricoes_inicio' => '2026-12-11'], SituacaoTurma::AGENDADA],
+            'padrao agendada mesmo sem datas de aula' => [['inscricoes_inicio' => '2026-12-11'], SituacaoTurma::AGENDADA, ['padrao' => true]],
+            'extra sem datas de aula espera fechada' => [['inscricoes_inicio' => '2026-12-11'], SituacaoTurma::SEM_DATAS],
+            'extra so com o inicio das aulas ainda e sem datas' => [['aulas_inicio' => '2026-12-20'], SituacaoTurma::SEM_DATAS],
             'aulas no futuro e inscricao aberta nao e agendada' => [['aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::INSCRICOES_ABERTAS],
             'inscricoes abrem hoje' => [['inscricoes_inicio' => self::HOJE, 'aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::INSCRICOES_ABERTAS],
-            'sem nenhuma data: aberta desde a publicacao' => [[], SituacaoTurma::INSCRICOES_ABERTAS],
+            'padrao sem nenhuma data: aberta desde a publicacao' => [[], SituacaoTurma::INSCRICOES_ABERTAS, ['padrao' => true]],
+            'extra sem nenhuma data: sem datas' => [[], SituacaoTurma::SEM_DATAS],
+            'sem tutoria, extra sem datas tambem espera' => [[], SituacaoTurma::SEM_DATAS, ['livre' => true]],
+            'pausada vence sem datas' => [[], SituacaoTurma::PAUSADA, ['pausada' => true]],
             'inscricoes fecharam e aulas nao comecaram' => [['inscricoes_fim' => '2026-12-09', 'aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::INSCRICOES_ENCERRADAS],
             'ultimo dia de inscricao ainda e aberta' => [['inscricoes_fim' => self::HOJE, 'aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::INSCRICOES_ABERTAS],
             'aulas comecam hoje' => [['aulas_inicio' => self::HOJE, 'aulas_fim' => '2026-12-30'], SituacaoTurma::EM_ANDAMENTO],
             'em andamento vence inscricao aberta' => [['inscricoes_fim' => '2026-12-31', 'aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-30'], SituacaoTurma::EM_ANDAMENTO],
             'ultimo dia de aula ainda e em andamento' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => self::HOJE], SituacaoTurma::EM_ANDAMENTO],
             'aulas terminaram ontem' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-09'], SituacaoTurma::ENCERRADA],
-            'oferta livre nunca fica em andamento' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-30'], SituacaoTurma::INSCRICOES_ABERTAS, ['livre' => true]],
-            'oferta livre tambem encerra pela data' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-09'], SituacaoTurma::ENCERRADA, ['livre' => true]],
+            'sem tutoria tambem fica em andamento' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-30'], SituacaoTurma::EM_ANDAMENTO, ['livre' => true]],
+            'sem tutoria encerra pela data' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-09'], SituacaoTurma::ENCERRADA, ['livre' => true]],
             'cancelada vence as datas' => [['aulas_inicio' => '2026-12-01', 'aulas_fim' => '2026-12-09'], SituacaoTurma::CANCELADA, ['cancelada' => true]],
             'cancelada vence a pausa' => [['aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::CANCELADA, ['cancelada' => true, 'pausada' => true]],
             'pausada antes do inicio' => [['aulas_inicio' => '2026-12-20', 'aulas_fim' => '2026-12-30'], SituacaoTurma::PAUSADA, ['pausada' => true]],
@@ -56,7 +61,7 @@ class SituacaoTurmaTest extends TreinamentoGestorTestCase
 
     /**
      * @param  array<string, string|null>  $datas
-     * @param  array{livre?: bool, cancelada?: bool, pausada?: bool}  $opcoes
+     * @param  array{livre?: bool, cancelada?: bool, pausada?: bool, padrao?: bool}  $opcoes
      */
     #[DataProvider('cenarios')]
     public function test_situacao_da_turma(array $datas, SituacaoTurma $esperada, array $opcoes = []): void
@@ -69,6 +74,7 @@ class SituacaoTurmaTest extends TreinamentoGestorTestCase
     public function test_rotulos_e_variantes_do_badge(): void
     {
         $esperado = [
+            'SEM_DATAS' => ['Sem datas', 'neutral'],
             'AGENDADA' => ['Agendada', 'neutral'],
             'INSCRICOES_ABERTAS' => ['Inscrições abertas', 'success'],
             'INSCRICOES_ENCERRADAS' => ['Inscrições encerradas', 'warning'],
@@ -106,7 +112,7 @@ class SituacaoTurmaTest extends TreinamentoGestorTestCase
 
     /**
      * @param  array<string, string|null>  $datas
-     * @param  array{livre?: bool, cancelada?: bool, pausada?: bool}  $opcoes
+     * @param  array{livre?: bool, cancelada?: bool, pausada?: bool, padrao?: bool}  $opcoes
      */
     private function turma(array $datas, array $opcoes = []): Turma
     {
@@ -116,7 +122,7 @@ class SituacaoTurmaTest extends TreinamentoGestorTestCase
             'com_tutoria' => ! ($opcoes['livre'] ?? false),
         ]);
 
-        $turma = new Turma(array_merge(['nome' => 'Turma de teste', 'padrao' => false], $datas));
+        $turma = new Turma(array_merge(['nome' => 'Turma de teste', 'padrao' => $opcoes['padrao'] ?? false], $datas));
         $turma->forceFill([
             'cancelada_em' => ($opcoes['cancelada'] ?? false) ? '2026-12-05 10:00:00' : null,
             'pausada_em' => ($opcoes['pausada'] ?? false) ? '2026-12-05 09:00:00' : null,
