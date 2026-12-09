@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\AuditLog;
 use App\Models\PermissionAuditLog;
 use App\Services\Auth\SessionVersionService;
+use App\Support\Perfil\MunicipioVinculado;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
@@ -16,6 +17,8 @@ class UserObserver
         if (Auth::check() && !$user->created_by) {
             $user->created_by = Auth::id();
         }
+
+        MunicipioVinculado::sincronizar($user);
     }
 
     public function updating(User $user): void
@@ -23,6 +26,9 @@ class UserObserver
         if (Auth::check()) {
             $user->updated_by = Auth::id();
         }
+
+        // Lotado em COMPDEC: o municipio vinculado e o do orgao, venha a troca de onde vier.
+        MunicipioVinculado::sincronizar($user);
     }
 
     public function created(User $user): void
@@ -47,7 +53,7 @@ class UserObserver
         $changedFields = array_keys($user->getChanges());
         $this->invalidarAcessos($user, $changedFields);
 
-        $relevantFields = ['name', 'email', 'cpf', 'status', 'active', 'orgao_principal_id', 'password'];
+        $relevantFields = ['name', 'email', 'cpf', 'status', 'active', 'orgao_principal_id', 'municipio_id', 'password'];
         $hasRelevantChanges = !empty(array_intersect($changedFields, $relevantFields));
 
         // Invalida o cache de login por CPF (LoginRequest) quando muda algo que

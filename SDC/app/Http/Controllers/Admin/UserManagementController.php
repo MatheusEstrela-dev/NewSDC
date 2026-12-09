@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Contracts\HierarchyServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Municipio;
 use App\Models\PermissionAuditLog;
 use App\Models\Permission;
 use App\Models\Role;
@@ -133,7 +134,7 @@ class UserManagementController extends Controller
 
     public function show(User $user): Response
     {
-        $user->load(['roles.permissions', 'permissions', 'orgaoPrincipal.municipio']);
+        $user->load(['roles.permissions', 'permissions', 'orgaoPrincipal.municipio', 'municipio:id,nome']);
 
         $user->direct_permissions = $user->permissions;
         $user->roles->each(function ($role) {
@@ -294,6 +295,13 @@ class UserManagementController extends Controller
             ];
         }
 
+        // Municipio vinculado (users.municipio_id): em COMPDEC acompanha o orgao; em REDEC/CEDEC
+        // e escolhido na edicao. Vira linha propria quando muda sozinho.
+        $vinculo = isset($changed['municipio_id'])
+            ? 'Município vinculado: ' . $this->municipioNome($changed['municipio_id']['from'])
+                . ' -> ' . $this->municipioNome($changed['municipio_id']['to'])
+            : null;
+
         if (isset($changed['orgao_principal_id'])) {
             $from = $this->orgaoInfo($changed['orgao_principal_id']['from']);
             $to = $this->orgaoInfo($changed['orgao_principal_id']['to']);
@@ -315,10 +323,25 @@ class UserManagementController extends Controller
                 $kind = 'orgao_changed';
             }
 
+            // O vinculado que nao e o do novo orgao (REDEC/CEDEC) entra junto na mesma linha.
+            if ($vinculo !== null && (int) ($changed['municipio_id']['to'] ?? 0) !== (int) ($to['municipio_id'] ?? 0)) {
+                $summary .= '; ' . $vinculo;
+            }
+
             return [
                 'id'          => 'audit-' . $log->id,
                 'kind'        => $kind,
                 'summary'     => $summary,
+                'actor_name'  => $actor,
+                'occurred_at' => $log->created_at,
+            ];
+        }
+
+        if ($vinculo !== null) {
+            return [
+                'id'          => 'audit-' . $log->id,
+                'kind'        => 'municipio_vinculado_changed',
+                'summary'     => $vinculo,
                 'actor_name'  => $actor,
                 'occurred_at' => $log->created_at,
             ];
@@ -409,6 +432,15 @@ class UserManagementController extends Controller
         return null;
     }
 
+    private function municipioNome($id): string
+    {
+        if (empty($id)) {
+            return 'nenhum';
+        }
+
+        return Municipio::query()->whereKey($id)->value('nome') ?? 'Município #' . $id;
+    }
+
     private function orgaoInfo($id): array
     {
         if (empty($id)) {
@@ -435,7 +467,7 @@ class UserManagementController extends Controller
      */
     public function edit(User $user): Response
     {
-        $user->load(['roles.permissions', 'permissions', 'orgaoPrincipal.municipio']);
+        $user->load(['roles.permissions', 'permissions', 'orgaoPrincipal.municipio', 'municipio:id,nome']);
 
         $directPermissions = $user->permissions->pluck('name')->toArray();
         $rolePermissions = $user->getPermissionsViaRoles()->pluck('name')->toArray();
@@ -470,6 +502,8 @@ class UserManagementController extends Controller
             'availableRoles' => $availableRoles,
             'availablePermissions' => $availablePermissions,
             'availableOrgaos' => $availableOrgaos,
+            // Municipio vinculado: os de MG (catalogo em cache de 24h), para quem e de REDEC/CEDEC.
+            'availableMunicipios' => Municipio::catalogo()->where('uf', 'MG')->values(),
             'canEditSuperAdmin' => auth()->user()->hasRole('super-admin'),
             'canManageSensitive' => auth()->user()->hasAnyRole('super-admin', 'admin'),
             'plantonista' => [
@@ -496,6 +530,8 @@ class UserManagementController extends Controller
             'password' => 'nullable|string|min:8|confirmed',
             'active' => 'sometimes|boolean',
             'orgao_principal_id' => 'nullable|integer|exists:compdec_orgaos,id',
+            // Em COMPDEC o UserObserver impoe o municipio do orgao (MunicipioVinculado).
+            'municipio_id' => 'nullable|integer|exists:municipios,id',
         ]);
 
         $this->exigirGestaoDe($user, permitirProprio: true);
@@ -530,6 +566,9 @@ class UserManagementController extends Controller
             }
             if (array_key_exists('orgao_principal_id', $validated)) {
                 $payload['orgao_principal_id'] = $validated['orgao_principal_id'];
+            }
+            if (array_key_exists('municipio_id', $validated)) {
+                $payload['municipio_id'] = $validated['municipio_id'];
             }
         }
 

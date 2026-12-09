@@ -113,6 +113,8 @@ class User extends Authenticatable
         'status',
         'password',
         'orgao_principal_id',
+        // Municipio vinculado (onde a pessoa atua); em COMPDEC e o do orgao (MunicipioVinculado).
+        'municipio_id',
         'last_login_at',
         'last_login_ip',
         'user_agent',
@@ -197,6 +199,12 @@ class User extends Authenticatable
     public function orgaoPrincipal(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(\App\Modules\Compdec\Models\Orgao::class, 'orgao_principal_id');
+    }
+
+    /** Municipio vinculado (\App\Support\Perfil\MunicipioVinculado): onde a pessoa atua. */
+    public function municipio(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Municipio::class);
     }
 
     /**
