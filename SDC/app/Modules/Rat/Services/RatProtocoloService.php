@@ -7,27 +7,67 @@ namespace App\Modules\Rat\Services;
 use App\Modules\Rat\Models\RatOcorrencia;
 use Illuminate\Support\Facades\DB;
 
-
+/**
+ * Unico lugar que numera RAT (numero_bos, UNIQUE no banco). O numero nunca vem
+ * do cliente: quem chama grava o RAT na MESMA transacao (o pg_advisory_xact_lock
+ * so serializa se vivo ate o commit do INSERT).
+ */
 class RatProtocoloService
 {
     public function generate(): string
     {
         return DB::transaction(function () {
-            if (DB::getDriverName() === 'pgsql') {
-                // lock_timeout padrao do banco (3s) estoura em rajada de cadastros: quem espera
-                // a vez na fila nao pode falhar. SET LOCAL morre com a transacao (seguro no pool).
-                DB::statement("SET LOCAL lock_timeout = '20s'");
-                DB::statement("SELECT pg_advisory_xact_lock(hashtext('rat_protocolo_seq'))");
-            }
+            $this->travarNumeracao();
 
             $year = now()->year;
             $seq  = $this->getLatestSequence($year) + 1;
 
             // Formato: YYYY-SEQUENCE-SUFFIX
             // SEQUENCE: número sequencial único (incrementa a cada novo RAT raiz)
-            // SUFFIX: 000 para novo RAT, 001/002... para RATs relacionados
+            // SUFFIX: 001 para o RAT raiz (000 nos primeiros de 2026), seguinte para os relacionados
             return sprintf('%d-%09d-001', $year, $seq);
         });
+    }
+
+    /**
+     * Proximo numero relacionado ao RAT de origem: mesmo ano e sequencial, sufixo
+     * seguinte ao maior ja usado. Conta os excluidos: o RAT apagado continua dono
+     * do numero (o UNIQUE vale para a linha com deleted_at), e repetir o sufixo
+     * dele estourava o UNIQUE.
+     */
+    public function generateRelacionado(string $numeroOrigem): string
+    {
+        abort_unless(
+            (bool) preg_match('/^(\d{4})-(\d+)-\d{3}$/', $numeroOrigem, $m),
+            422,
+            'O RAT de origem não tem protocolo válido para gerar um relacionado.'
+        );
+
+        [, $year, $sequence] = $m;
+
+        return DB::transaction(function () use ($year, $sequence) {
+            $this->travarNumeracao();
+
+            $sufixo = (int) RatOcorrencia::withTrashed()
+                ->where('numero_bos', 'like', "{$year}-{$sequence}-%")
+                ->selectRaw("MAX(CAST(SPLIT_PART(numero_bos, '-', 3) AS INTEGER)) AS sufixo")
+                ->value('sufixo');
+
+            return sprintf('%s-%s-%03d', $year, $sequence, $sufixo + 1);
+        });
+    }
+
+    /** Uma fila so para toda numeracao de RAT (raiz e relacionado). */
+    private function travarNumeracao(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        // lock_timeout padrao do banco (3s) estoura em rajada de cadastros: quem espera
+        // a vez na fila nao pode falhar. SET LOCAL morre com a transacao (seguro no pool).
+        DB::statement("SET LOCAL lock_timeout = '20s'");
+        DB::statement("SELECT pg_advisory_xact_lock(hashtext('rat_protocolo_seq'))");
     }
 
     private function getLatestSequence(int $year): int
@@ -35,7 +75,7 @@ class RatProtocoloService
         $seq = 0;
 
         // Ordena pela parte numérica do sequencial (segundo segmento) para não
-        // ser afetado pelo sufixo (terceiro segmento: 000 para raiz, 001+ para relacionados).
+        // ser afetado pelo sufixo (terceiro segmento).
         $latestOld = RatOcorrencia::withTrashed()
             ->where('numero_bos', 'like', "{$year}-%-%")
             ->where('numero_bos', 'not like', 'RAT-%')
@@ -50,5 +90,3 @@ class RatProtocoloService
         return $seq;
     }
 }
-
-

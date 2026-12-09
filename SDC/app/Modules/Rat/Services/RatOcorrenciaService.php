@@ -8,27 +8,33 @@ use App\Modules\Rat\DTOs\RatBoDTO;
 use App\Modules\Rat\Models\RatOcorrencia;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class RatOcorrenciaService
 {
+    public function __construct(private readonly RatProtocoloService $protocoloService) {}
+
+    /**
+     * Cria o RAT de POST /rat/bo e POST /rat/v1/ocorrencias.
+     *
+     * O protocolo e SEMPRE do servidor (RatProtocoloService), na mesma transacao do
+     * INSERT. O numero_bos mandado pelo cliente e ignorado: antes ele era a chave de
+     * um updateOrCreate, e N usuarios com o mesmo numero caiam no MESMO RAT (o
+     * ultimo virava o autor e podia finalizar o RAT do outro); sem numero, o RAT
+     * nascia sem protocolo. O autor e sempre quem esta logado.
+     */
     public function manageOcorrencia(RatBoDTO $dto): RatOcorrencia
     {
-        $data = array_filter([
-            'numero_bos'   => $dto->numeroBos,
-            'prazo_edicao' => $dto->prazoEdicao,
-            'status'       => $dto->status ?? 0,
-            'created_by'   => $dto->criadoPor ?? Auth::id(),
-            'updated_by'   => Auth::id(),
-        ], fn($v) => $v !== null);
+        $userId = Auth::id();
 
-        if ($dto->numeroBos) {
-            return RatOcorrencia::updateOrCreate(
-                ['numero_bos' => $dto->numeroBos],
-                $data
-            );
-        }
-
-        return RatOcorrencia::create($data);
+        return DB::transaction(fn () => RatOcorrencia::create(array_filter([
+            'numero_bos'     => $this->protocoloService->generate(),
+            'sequencial_ano' => now()->year,
+            'prazo_edicao'   => $dto->prazoEdicao,
+            'status'         => $dto->status ?? 0,
+            'created_by'     => $userId,
+            'updated_by'     => $userId,
+        ], fn ($v) => $v !== null)));
     }
 
     public function findOrFail(int $id): RatOcorrencia
