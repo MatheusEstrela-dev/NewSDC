@@ -6,6 +6,7 @@ namespace App\Modules\Pmda\Support;
 
 use App\Models\User;
 use App\Modules\Compdec\Enums\TipoOrgao;
+use App\Support\Perfil\MunicipioVinculado;
 use App\Support\Perfil\OrgaoDeLotacao;
 
 /**
@@ -25,6 +26,7 @@ final readonly class PerfilPmda
         private ?TipoOrgao $tipoOrgao,
         private ?int $municipioId,
         private bool $irrestrito,
+        private ?int $municipioVinculado = null,
     ) {}
 
     public static function deUsuario(User $user): self
@@ -46,6 +48,9 @@ final readonly class PerfilPmda
             // filtro de QUERY, e nao autorizacao: o super-admin lotado num
             // COMPDEC via so o proprio municipio.
             irrestrito: $user->hasRole('super-admin'),
+            // Onde a pessoa grava (users.municipio_id; em COMPDEC, o do orgao): e o que deixa o
+            // servidor de REDEC ou CEDEC com municipio vinculado abrir PMDA dele.
+            municipioVinculado: MunicipioVinculado::id($user),
         );
     }
 
@@ -101,13 +106,23 @@ final readonly class PerfilPmda
     }
 
     /**
+     * Municipio em que o PMDA novo e gravado: o vinculado ao usuario (no legado,
+     * Auth::user()->municipio_id). Em COMPDEC e o do orgao; em REDEC e CEDEC, o escolhido na
+     * edicao do usuario. Nao restringe a leitura (isso e municipioDoEscopo()).
+     */
+    public function municipioParaGravar(): ?int
+    {
+        return $this->eCompdec() && $this->municipioId !== null ? $this->municipioId : $this->municipioVinculado;
+    }
+
+    /**
      * Quem cria PMDA e o municipio. No legado nao havia seletor: create()
-     * gravava direto em Auth::user()->municipio_id, e a issue #56 pede que o
-     * CEDEC nem veja a acao. Sem municipio vinculado nao ha onde gravar.
+     * gravava direto em Auth::user()->municipio_id. Sem municipio vinculado
+     * (CEDEC ou REDEC que nao escolheu um) nao ha onde gravar.
      */
     public function podeCriarPmda(): bool
     {
-        return $this->municipioId() !== null;
+        return $this->municipioParaGravar() !== null;
     }
 
     public function eCedec(): bool
