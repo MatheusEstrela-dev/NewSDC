@@ -31,6 +31,8 @@ class CronogramaItemUpdateRequest extends FormRequest
             'turma_id' => ['nullable', 'integer'],
             // Data de prova: liga o item a uma prova da versao (so com tipo PROVA).
             'modulo_item_id' => ['nullable', 'integer'],
+            // Entrada ajustada nesta turma volta a seguir o dia do item no Conteudo.
+            'seguir_conteudo' => ['sometimes', 'boolean'],
         ];
     }
 }

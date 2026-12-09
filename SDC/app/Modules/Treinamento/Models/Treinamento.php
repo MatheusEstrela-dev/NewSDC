@@ -243,10 +243,10 @@ class Treinamento extends Model implements Rastreavel
         return $this->status->podeReceberInscricoes() && $this->turmasParaInscricao()->isNotEmpty();
     }
 
-    /** Em tutoria a versao tem varias turmas (ClassificacaoDeOferta); nas demais a turma e unica. */
+    /** No EAD (com ou sem tutoria) a versao tem varias turmas (ClassificacaoDeOferta); nas demais a turma e unica. */
     public function admiteVariasTurmas(): bool
     {
-        return ClassificacaoDeOferta::admiteVariasTurmas($this->tipo, $this->modalidade, (bool) $this->com_tutoria);
+        return ClassificacaoDeOferta::admiteVariasTurmas($this->tipo, $this->modalidade);
     }
 
     /**

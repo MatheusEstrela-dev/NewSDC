@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Jobs\EmitirCertificadosTreinamentoJob;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Rules\CursoSemOutroEad;
+use App\Modules\Treinamento\Services\Gestao\CronogramaRelativoService;
 use App\Modules\Treinamento\Services\Video\AutorizacaoVideoService;
 use App\Modules\Shared\BaseService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -145,6 +146,11 @@ class TreinamentoService extends BaseService
                 'Curso atualizado: '.implode(', ', $mudancas).'.',
                 ['campos' => $mudancas],
             );
+        }
+
+        // O inicio do curso e o da Turma 1 (gatilho): as datas do conteudo dela andam junto.
+        if ($alterado && in_array('data_inicio', $mudancas, true)) {
+            app(CronogramaRelativoService::class)->sincronizarTurma(app(TurmaService::class)->padraoDe($treinamento));
         }
 
         return $alterado;

@@ -73,6 +73,29 @@ class TurmaResource extends JsonResource
     }
 
     /**
+     * Turma na aba Turmas dos detalhes do curso: situacao, datas e vagas, sem os
+     * controles do gestor (pausar, cancelar, motivo).
+     *
+     * @return array{id: int, nome: string, situacao: string, situacao_label: string, situacao_variant: string, rotulo_aulas: string, rotulo_inscricoes: ?string, rotulo_vagas: string, cancelada: bool}
+     */
+    public static function resumo(Turma $turma): array
+    {
+        $situacao = $turma->situacao();
+
+        return [
+            'id' => $turma->id,
+            'nome' => $turma->nome,
+            'situacao' => $situacao->value,
+            'situacao_label' => $situacao->getLabel(),
+            'situacao_variant' => $situacao->getVariant(),
+            'rotulo_aulas' => self::rotuloDasAulas($turma),
+            'rotulo_inscricoes' => self::rotuloDasInscricoes($turma),
+            'rotulo_vagas' => self::rotuloDasVagas($turma),
+            'cancelada' => $turma->estaCancelada(),
+        ];
+    }
+
+    /**
      * A turma do aluno: minha inscricao e sala.
      *
      * @return array{id: int, nome: string, varias: bool, aulas_inicio: ?string, aulas_fim: ?string, rotulo_aulas: string}

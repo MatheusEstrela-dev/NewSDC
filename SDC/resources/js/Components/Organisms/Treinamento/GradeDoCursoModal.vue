@@ -113,10 +113,7 @@ const info = computed(() => [
 
         <!-- Cronograma: turma, calendario e datas -->
         <section v-else aria-label="Cronograma do curso" class="min-w-0">
-          <p v-if="!grade.tem_calendario" class="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
-            Curso no seu ritmo: não tem turma com datas. Você estuda quando quiser depois de se inscrever.
-          </p>
-          <p v-else-if="!grade.turmas.length" class="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
+          <p v-if="!grade.turmas.length" class="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
             Nenhuma turma com inscrições abertas agora.
           </p>
 

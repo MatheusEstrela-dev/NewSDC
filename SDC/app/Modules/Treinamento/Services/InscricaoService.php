@@ -56,7 +56,7 @@ class InscricaoService extends BaseService
      * $inscrito e polimorfico: App\Models\User (servidor, area interna) ou
      * App\Modules\Treinamento\Models\Cidadao (portal do cidadao).
      *
-     * $turmaId so conta em tutoria (varias turmas): fora dela a inscricao entra na
+     * $turmaId so conta no EAD (varias turmas): fora dele a inscricao entra na
      * turma unica, e um id diferente dela e recusado (TurmaService::turmaParaInscricao).
      */
     public function inscrever(Treinamento $treinamento, Model $inscrito, ?Sexo $sexo = null, ?string $dataNascimento = null, ?int $turmaId = null): Inscricao

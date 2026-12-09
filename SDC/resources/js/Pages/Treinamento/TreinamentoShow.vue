@@ -24,6 +24,7 @@ import CursoSelos from '@/Components/Molecules/Treinamento/CursoSelos.vue';
 import InscritosAba from '@/Components/Organisms/Treinamento/Curso/InscritosAba.vue';
 import CertificadosAba from '@/Components/Organisms/Treinamento/Curso/CertificadosAba.vue';
 import EscolhaDeTurma from '@/Components/Molecules/Treinamento/EscolhaDeTurma.vue';
+import SituacaoTurmaBadge from '@/Components/Molecules/Treinamento/SituacaoTurmaBadge.vue';
 import InscricaoSexoModal from '@/Components/Organisms/Treinamento/InscricaoSexoModal.vue';
 import ListaDeVersoes from '@/Components/Organisms/Treinamento/Versoes/ListaDeVersoes.vue';
 import TextInput from '@/Components/Atoms/Input/TextInput.vue';
@@ -55,6 +56,11 @@ const props = defineProps({
     default: null,
   },
   professores: {
+    type: Array,
+    default: () => [],
+  },
+  // Aba Turmas (EAD com varias turmas): situacao, datas e vagas de cada turma da versao.
+  turmas: {
     type: Array,
     default: () => [],
   },
@@ -113,7 +119,7 @@ const props = defineProps({
   },
 });
 
-useCursosAoVivo(['treinamento', 'minhaInscricao', 'turmas_inscricao', 'pode_se_inscrever', 'motivo_sem_inscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
+useCursosAoVivo(['treinamento', 'minhaInscricao', 'turmas', 'turmas_inscricao', 'pode_se_inscrever', 'motivo_sem_inscricao', 'professores', 'versoes', 'pode_criar_versao', 'rascunho_id', 'certificados_instrutor']);
 
 const { can } = usePermissions();
 const { show: toast } = useToast();
@@ -123,6 +129,7 @@ const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
 const tabConfig = computed(() => [
   { id: 'detalhes', label: 'Detalhes', icon: DocumentTextIcon },
   { id: 'modulos', label: 'Módulos', icon: BookOpenIcon, badge: props.treinamento.modulos?.length || null, hidden: !props.treinamento.modulos?.length },
+  { id: 'turmas', label: 'Turmas', icon: CalendarDaysIcon, badge: props.turmas.filter((t) => !t.cancelada).length || null, hidden: !props.turmas.length },
   { id: 'inscricao', label: 'Minha inscrição', icon: UsersIcon },
   { id: 'inscritos', label: 'Inscritos', icon: UserGroupIcon, badge: props.treinamento.total_inscricoes || null, hidden: !can('treinamento.inscricoes.view') },
   { id: 'certificados', label: 'Certificados', icon: AcademicCapIcon, hidden: !can('treinamento.certificados.view') },
@@ -402,6 +409,42 @@ function copiarLinkPublico() {
                 <Text size="xs" color="muted" class="shrink-0">{{ formatDate(modulo.data_prevista) || '—' }}</Text>
               </li>
             </ol>
+          </SectionCard>
+
+          <!-- Aba: Turmas (issue #88): o aluno ve as turmas antes de se inscrever; o gestor vai para a Gestao. -->
+          <SectionCard v-else-if="tabs.activeTab.value === 'turmas'">
+            <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Oferta</p>
+                <Heading :level="3" class="mt-1 text-lg font-semibold">Turmas do curso</Heading>
+                <Text size="xs" color="muted">O conteúdo é o mesmo em todas; as datas são de cada turma.</Text>
+              </div>
+              <Button v-if="planejamento.turmas_url" variant="outline" size="sm" :href="planejamento.turmas_url" :icon="CalendarDaysIcon">
+                Gerenciar turmas
+              </Button>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div
+                v-for="turma in turmas"
+                :key="turma.id"
+                class="rounded-lg border px-4 py-3"
+                :class="[
+                  minhaInscricao?.turma?.id === turma.id ? 'border-emerald-400 dark:border-emerald-500/60' : 'border-slate-200 dark:border-slate-700/50',
+                  turma.cancelada ? 'opacity-70' : '',
+                ]"
+              >
+                <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <Text size="sm" class="min-w-0 break-words font-semibold">{{ turma.nome }}</Text>
+                  <SituacaoTurmaBadge :situacao="turma.situacao" :label="turma.situacao_label" :variant="turma.situacao_variant" />
+                </div>
+                <div class="mt-2 space-y-0.5">
+                  <Text v-if="turma.rotulo_inscricoes" size="xs" color="muted">{{ turma.rotulo_inscricoes }}</Text>
+                  <Text size="xs" color="muted">{{ turma.rotulo_aulas }}</Text>
+                  <Text size="xs" color="muted">{{ turma.rotulo_vagas }}</Text>
+                  <Text v-if="minhaInscricao?.turma?.id === turma.id" size="xs" class="font-medium text-emerald-600 dark:text-emerald-400">Sua turma</Text>
+                </div>
+              </div>
+            </div>
           </SectionCard>
 
           <!-- Aba: Inscrição -->

@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Turma de uma versao do curso (Curso > Versao > Turma): periodo de inscricao,
  * periodo das aulas, vagas e cronograma proprios. Toda versao tem uma turma
  * PADRAO que espelha data_inicio, data_fim e numero_vagas do treinamento
- * (gatilho do banco); em tutoria a versao pode ter turmas extras.
+ * (gatilho do banco); no EAD a versao pode ter turmas extras.
  *
  * Aqui ficam as regras de data e da pausa. Os comandos (criar, prorrogar, pausar,
  * retomar, cancelar, mover) sao do TurmaService.
@@ -114,26 +114,24 @@ class Turma extends Model
 
     /**
      * So pausa antes de as aulas comecarem pela data: depois disso o aluno ja esta na sala.
-     * Oferta livre e turma sem inicio abrem na hora, entao nunca pausam.
+     * Turma padrao sem inicio abre na hora, entao nunca pausa. Turma extra ainda sem datas ja
+     * esta fechada (aguardaDatas): nao ha o que pausar.
      */
     public function podeSerPausada(?CarbonInterface $agora = null): bool
     {
-        return ! $this->estaCancelada() && ! $this->estaPausada() && ! $this->chegouOInicioDasAulas($agora);
+        return ! $this->estaCancelada() && ! $this->estaPausada() && ! $this->aguardaDatas()
+            && ! $this->chegouOInicioDasAulas($agora);
     }
 
     /**
-     * Oferta livre nao espera data: a sala e a prova abrem na hora. As demais
-     * ofertas seguem o calendario da turma.
+     * Turma extra criada sem as datas das aulas (o gestor ainda nao as tem): nao recebe
+     * inscricao e a sala nao abre ate as datas chegarem, senao abriria na hora, em paralelo
+     * com a turma em andamento. A padrao nao entra aqui: sem datas ela segue o curso, aberta
+     * desde a publicacao (o curso "no proprio ritmo").
      */
-    public function temCalendario(): bool
+    public function aguardaDatas(): bool
     {
-        $versao = $this->treinamento;
-
-        if ($versao === null) {
-            return true;
-        }
-
-        return ! ClassificacaoDeOferta::ehLivre($versao->tipo, $versao->modalidade, (bool) $versao->com_tutoria);
+        return ! $this->padrao && ($this->aulas_inicio === null || $this->aulas_fim === null);
     }
 
     /** inscricoes_fim, ou o fim das aulas quando a turma nao definiu o prazo (decisao igual a de hoje). */
@@ -146,7 +144,7 @@ class Turma extends Model
 
     public function inscricoesAbertas(?CarbonInterface $agora = null): bool
     {
-        if ($this->estaCancelada() || $this->estaPausada()) {
+        if ($this->estaCancelada() || $this->estaPausada() || $this->aguardaDatas()) {
             return false;
         }
 
@@ -192,10 +190,17 @@ class Turma extends Model
         return ! $this->estaPausada() && $this->chegouOInicioDasAulas($agora);
     }
 
-    /** So a data: oferta livre e turma sem inicio contam como ja comecadas. */
+    /**
+     * So a data: turma padrao sem inicio conta como ja comecada; turma extra ainda sem
+     * datas (aguardaDatas) nao comeca.
+     */
     public function chegouOInicioDasAulas(?CarbonInterface $agora = null): bool
     {
-        if (! $this->temCalendario() || $this->aulas_inicio === null) {
+        if ($this->aguardaDatas()) {
+            return false;
+        }
+
+        if ($this->aulas_inicio === null) {
             return true;
         }
 

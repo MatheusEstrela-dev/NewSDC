@@ -30,12 +30,17 @@ class AtalhosDePlanejamentoTest extends TreinamentoGestorTestCase
         $this->get(route('treinamentos.professor.gestao', $curso->id))->assertOk();
     }
 
-    public function test_ead_livre_nao_tem_cronograma_porque_as_datas_nao_chegam_ao_aluno(): void
+    /** Sem tutoria o EAD tambem tem turmas com datas: o cronograma vale igual. */
+    public function test_ead_sem_tutoria_tambem_tem_cronograma(): void
     {
         $curso = $this->criarCursoEad(['com_tutoria' => false]);
         $this->logarComo($this->usuarioComCargo('manager'));
 
-        $this->assertAtalhos($curso, route('treinamentos.professor.conteudo', $curso->id), null);
+        $this->assertAtalhos(
+            $curso,
+            route('treinamentos.professor.conteudo', $curso->id),
+            route('treinamentos.professor.gestao', $curso->id).'#cronograma',
+        );
     }
 
     public function test_presencial_para_quem_abre_a_area_recebe_conteudo_e_a_gestao_da_area(): void

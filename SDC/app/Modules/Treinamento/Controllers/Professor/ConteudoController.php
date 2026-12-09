@@ -47,8 +47,14 @@ class ConteudoController extends Controller
             ])
             ->get();
 
-        // Data de cada item no cronograma da Gestao, por turma (o modal do item lanca e edita).
-        $agendas = $this->agenda->dosItens($modulos->flatMap(fn (Modulo $m) => $m->itens->pluck('id'))->map(fn ($id) => (int) $id)->all());
+        $turmasAtivas = $this->turmas->daVersao($treinamento)->reject(fn (Turma $turma) => $turma->estaCancelada());
+        $idsAtivas = $turmasAtivas->map(fn (Turma $turma) => (int) $turma->id)->all();
+
+        // Data de cada item no cronograma, por turma ativa (a cancelada nao conta mais).
+        $agendas = array_map(
+            fn (array $datas) => array_values(array_filter($datas, fn (array $data) => in_array($data['turma_id'], $idsAtivas, true))),
+            $this->agenda->dosItens($modulos->flatMap(fn (Modulo $m) => $m->itens->pluck('id'))->map(fn ($id) => (int) $id)->all()),
+        );
 
         $pastas = $modulos
             ->map(fn (Modulo $m) => [
@@ -75,14 +81,21 @@ class ConteudoController extends Controller
                     'prova_id' => $i->prova?->id,
                     'nota_minima' => $i->prova?->nota_minima,
                     'max_tentativas' => $i->prova?->max_tentativas,
+                    // Data por turma no cronograma e o dia relativo que a gera (Dia N, HH:MM).
                     'agenda' => $agendas[(int) $i->id] ?? [],
+                    'agenda_relativa' => AgendaDoItemService::relativaDo($i),
                 ])->values(),
             ])
             ->values();
 
-        $turmas = $this->turmas->daVersao($treinamento)
-            ->reject(fn (Turma $turma) => $turma->estaCancelada())
-            ->map(fn (Turma $turma) => ['id' => (int) $turma->id, 'nome' => $turma->nome, 'padrao' => (bool) $turma->padrao])
+        $turmas = $turmasAtivas
+            ->map(fn (Turma $turma) => [
+                'id' => (int) $turma->id,
+                'nome' => $turma->nome,
+                'padrao' => (bool) $turma->padrao,
+                // Sem inicio a turma ainda nao tem as datas do conteudo (o dia relativo nao tem de onde contar).
+                'aulas_inicio' => $turma->aulas_inicio?->toDateString(),
+            ])
             ->values();
 
         return Inertia::render('Treinamento/Professor/Conteudo', [
@@ -94,7 +107,6 @@ class ConteudoController extends Controller
             ],
             'pastas' => $pastas,
             'turmas' => $turmas,
-            'turma_padrao_id' => (int) $this->turmas->padraoDe($treinamento)->id,
             'pendentes' => $this->acompanhamento->contarPendentes($treinamento),
             'lista_vip' => $this->listaVip->resumo($treinamento),
             // Versao publicada ou substituida: tela so leitura, menos as datas do cronograma.

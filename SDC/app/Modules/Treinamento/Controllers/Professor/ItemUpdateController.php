@@ -28,7 +28,7 @@ class ItemUpdateController extends Controller
         try {
             $this->conteudo->atualizarItem($item, $request->dadosDoItem(), $request->file('arquivo'));
             $this->agenda->renomear($item, $tituloAnterior);
-            $this->agenda->aplicar($item, $treinamento, $request->agenda(), $request->user());
+            $this->agenda->definir($item, $treinamento, $request->agenda(), $request->user());
         } catch (\DomainException $e) {
             return back()->withErrors(['item' => $e->getMessage()]);
         }

@@ -100,11 +100,10 @@ class UpdateTreinamentoRequest extends FormRequest
             $continuaAdmitindo = ClassificacaoDeOferta::admiteVariasTurmas(
                 $this->has('tipo') ? TipoTreinamento::tryFrom((string) $this->input('tipo')) : $versao->tipo,
                 $this->has('modalidade') ? ModalidadeTreinamento::tryFrom((string) $this->input('modalidade')) : $versao->modalidade,
-                $this->has('com_tutoria') ? $this->boolean('com_tutoria') : (bool) $versao->com_tutoria,
             );
 
             if (! $continuaAdmitindo && app(TurmaService::class)->temTurmasExtrasAtivas($versao)) {
-                $validator->errors()->add('com_tutoria', 'Esta versão tem turmas extras ativas: cancele-as antes de tirar a tutoria.');
+                $validator->errors()->add('modalidade', 'Esta versão tem turmas extras ativas: cancele-as antes de sair do EAD.');
             }
         }];
     }

@@ -40,16 +40,20 @@ final class ClassificacaoDeOferta
     }
 
     /**
-     * Varias turmas por versao: so EAD fora de evento COM tutoria. E o mesmo criterio que
-     * manda a oferta para a pasta TUTORIA, mas nao olha a pasta gravada (e escolha livre do
-     * formulario). Online e semipresencial ficam com turma unica: a presenca e por oferta.
+     * Varias turmas por versao: todo EAD fora de evento, com ou sem tutoria (issue #88: quem
+     * define o fluxo e a modalidade; a tutoria so acrescenta o tutor). Presencial, online e
+     * semipresencial ficam com turma unica: a presenca e por oferta.
      */
-    public static function admiteVariasTurmas(?TipoTreinamento $tipo, ?ModalidadeTreinamento $modalidade, bool $comTutoria): bool
+    public static function admiteVariasTurmas(?TipoTreinamento $tipo, ?ModalidadeTreinamento $modalidade): bool
     {
-        return self::admiteTutoria($tipo, $modalidade) && $comTutoria;
+        return self::admiteTutoria($tipo, $modalidade);
     }
 
-    /** Capacitacao livre: EAD fora de evento e sem tutoria, que o aluno faz direto. */
+    /**
+     * Capacitacao livre: EAD fora de evento e sem tutoria. Decide a pasta padrao e a inscricao
+     * aprovada na hora; turmas e calendario sao os mesmos do EAD com tutoria (a Turma 1 sem
+     * datas e que deixa o curso "no proprio ritmo").
+     */
     public static function ehLivre(?TipoTreinamento $tipo, ?ModalidadeTreinamento $modalidade, bool $comTutoria): bool
     {
         return self::admiteTutoria($tipo, $modalidade) && ! $comTutoria;

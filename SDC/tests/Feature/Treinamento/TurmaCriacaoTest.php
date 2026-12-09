@@ -80,12 +80,29 @@ class TurmaCriacaoTest extends TreinamentoGestorTestCase
             ->criar($curso, $this->dadosDaTurma(5, 15), $this->gestor()));
     }
 
-    public function test_oferta_sem_tutoria_continua_com_turma_unica(): void
+    /** Issue #88: quem define o fluxo e a modalidade; a tutoria so acrescenta o tutor. */
+    public function test_ead_sem_tutoria_tambem_cria_turma(): void
     {
         $curso = $this->criarCursoEad(['com_tutoria' => false]);
         $curso->publicarNoPortal();
+        $this->logarComo($this->gestor());
 
-        $this->assertRecusa('Só capacitações com tutoria têm várias turmas.', fn () => app(TurmaService::class)
+        $this->get(route('treinamentos.professor.gestao', $curso->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('turmas_config.admite_varias', true)
+                ->where('turmas_config.pode_criar', true));
+
+        $turma = app(TurmaService::class)->criar($curso->refresh(), $this->dadosDaTurma(5, 15), $this->gestor());
+        $this->assertSame('Turma 2', $turma->nome);
+    }
+
+    public function test_presencial_continua_com_turma_unica(): void
+    {
+        $curso = $this->criarCurso(['modalidade' => \App\Modules\Treinamento\Enums\ModalidadeTreinamento::PRESENCIAL->value]);
+        $curso->publicarNoPortal();
+
+        $this->assertRecusa('Só cursos EAD têm várias turmas.', fn () => app(TurmaService::class)
             ->criar($curso->refresh(), $this->dadosDaTurma(5, 15), $this->gestor()));
     }
 

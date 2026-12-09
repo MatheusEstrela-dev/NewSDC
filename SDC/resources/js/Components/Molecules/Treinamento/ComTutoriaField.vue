@@ -30,9 +30,10 @@ const visivel = computed(() => admiteTutoria(props));
         @change="emit('update:modelValue', $event.target.checked)"
       />
       <span>
-        Com tutoria (turmas com período e tutor)
+        Com tutoria
         <span class="block text-xs text-slate-500 dark:text-slate-400">
-          Turma com período e tutor definidos. Sem isso, o aluno faz no próprio ritmo e a inscrição é aprovada na hora.
+          Um tutor acompanha a turma. Com ou sem tutoria, o curso pode ter várias turmas, cada uma com as suas datas;
+          sem tutoria, a inscrição é aprovada na hora.
         </span>
       </span>
     </label>

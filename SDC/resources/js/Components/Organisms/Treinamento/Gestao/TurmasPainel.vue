@@ -120,6 +120,9 @@ function retomar(turma) {
           <Text v-if="turma.rotulo_inscricoes" size="xs" color="muted">{{ turma.rotulo_inscricoes }}</Text>
           <Text size="xs" color="muted">{{ turma.rotulo_aulas }}</Text>
           <Text size="xs" color="muted">{{ textoDeVagas(turma) }}</Text>
+          <Text v-if="turma.situacao === 'SEM_DATAS'" size="xs" class="text-amber-600 dark:text-amber-400">
+            Informe as datas das aulas em Editar para abrir as inscrições.
+          </Text>
           <Text v-if="turma.cancelada && turma.cancelamento_motivo" size="xs" color="muted">
             Motivo: {{ turma.cancelamento_motivo }}
           </Text>

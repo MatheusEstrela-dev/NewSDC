@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Enums\TipoEventoCurso;
 use App\Modules\Treinamento\Models\Inscricao;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\Turma;
+use App\Modules\Treinamento\Services\Gestao\CronogramaRelativoService;
 use App\Modules\Treinamento\Support\AvisoDeCursos;
 use App\Modules\Treinamento\Support\ConexaoTreinamento;
 use App\Modules\Treinamento\Support\ControleDeVagas;
@@ -24,8 +25,8 @@ use Illuminate\Support\Collection;
  *
  * Toda versao tem uma turma PADRAO (criada pelo banco) que espelha as datas e
  * as vagas do treinamento: escrever na padrao e escrever no treinamento, e o
- * gatilho leva para a turma. Em tutoria a versao pode ter turmas extras, que
- * guardam tudo em si. Datas sao Y-m-d; vagas null = ilimitadas. Turmas ativas da
+ * gatilho leva para a turma. No EAD a versao pode ter turmas extras, que
+ * guardam tudo em si; a extra pode nascer sem datas e fica fechada ate recebe-las. Datas sao Y-m-d; vagas null = ilimitadas. Turmas ativas da
  * versao nao acontecem ao mesmo tempo (exigirSemTurmaEmParalelo), e turma nova so
  * entra com o curso publicado e ativo (motivoParaNaoCriar).
  *
@@ -41,7 +42,10 @@ class TurmaService
     /** Turma padrao: o que vai para o treinamento em vez de ficar na turma. */
     private const ESPELHO_NO_TREINAMENTO = ['aulas_inicio' => 'data_inicio', 'aulas_fim' => 'data_fim', 'vagas' => 'numero_vagas'];
 
-    public function __construct(private readonly HistoricoDoCursoService $historico) {}
+    public function __construct(
+        private readonly HistoricoDoCursoService $historico,
+        private readonly CronogramaRelativoService $cronogramaRelativo,
+    ) {}
 
     // ─── Leitura ────────────────────────────────────────────────────────────
 
@@ -136,7 +140,7 @@ class TurmaService
         return $abertas->first() ?? throw new DomainException($this->motivoSemTurmaAberta($versao));
     }
 
-    /** Atualizacao de versao nao tem tela de escolha: fora de tutoria a padrao; em tutoria, a primeira aberta. */
+    /** Atualizacao de versao nao tem tela de escolha: com turma unica a padrao; com varias, a primeira aberta. */
     public function turmaParaAtualizacao(Treinamento $vigente): Turma
     {
         if (! $vigente->admiteVariasTurmas()) {
@@ -222,7 +226,7 @@ class TurmaService
     public function motivoParaNaoCriar(Treinamento $versao): ?string
     {
         return match (true) {
-            ! $versao->admiteVariasTurmas() => 'Só capacitações com tutoria têm várias turmas.',
+            ! $versao->admiteVariasTurmas() => 'Só cursos EAD têm várias turmas.',
             $versao->status === StatusTreinamento::CANCELADO => 'Curso cancelado não recebe novas turmas.',
             $versao->status === StatusTreinamento::CONCLUIDO => 'Curso concluído não recebe novas turmas.',
             ! $versao->estaPublicado() => 'Publique o curso para criar novas turmas.',
@@ -250,7 +254,7 @@ class TurmaService
             // Versao travada: duas turmas criadas juntas nao passam ao mesmo tempo pela
             // checagem de paralelo (a edicao trava a mesma linha pelo ControleDeVagas).
             ConexaoTreinamento::conexao()->selectOne('SELECT id FROM treinamento.treinamentos WHERE id = ? FOR UPDATE', [$versao->getKey()], false);
-            $this->exigirSemTurmaEmParalelo((int) $versao->getKey(), null, $dados['aulas_inicio'], $dados['aulas_fim']);
+            $this->exigirSemTurmaEmParalelo((int) $versao->getKey(), null, $dados['aulas_inicio'] ?? null, $dados['aulas_fim'] ?? null);
 
             $total = Turma::query()->where('treinamento_id', $versao->getKey())->count();
             $nome = trim((string) ($dados['nome'] ?? ''));
@@ -261,8 +265,8 @@ class TurmaService
                 'padrao' => false,
                 'inscricoes_inicio' => $dados['inscricoes_inicio'] ?? null,
                 'inscricoes_fim' => $dados['inscricoes_fim'] ?? null,
-                'aulas_inicio' => $dados['aulas_inicio'],
-                'aulas_fim' => $dados['aulas_fim'],
+                'aulas_inicio' => $dados['aulas_inicio'] ?? null,
+                'aulas_fim' => $dados['aulas_fim'] ?? null,
                 'vagas' => $dados['vagas'] ?? null,
                 'created_by' => (int) $autor->getKey(),
             ]);
@@ -282,6 +286,9 @@ class TurmaService
 
         // A lista de turmas carregada antes nao tem a nova (prazoVencido e as vagas leem dela).
         $versao->unsetRelation('turmas');
+
+        // Com inicio, a turma ja nasce com as datas do conteudo (dia relativo de cada item).
+        $this->cronogramaRelativo->sincronizarTurma($turma, $autor);
 
         if ($reaberto) {
             $versao->forceFill(['encerrado_em' => null])->syncOriginalAttribute('encerrado_em');
@@ -303,6 +310,7 @@ class TurmaService
         }
 
         $dados = $this->normalizar($dados);
+        $inicioAntes = $turma->aulas_inicio?->toDateString();
 
         ConexaoTreinamento::transacao(function () use ($turma, $dados, $autor): void {
             // Travada primeiro, relida depois: duas edicoes ou uma aprovacao nao se cruzam.
@@ -352,6 +360,11 @@ class TurmaService
                 (int) $autor->getKey(),
             );
         });
+
+        // Inicio das aulas mudou (ou chegou, ou saiu): as datas do conteudo andam junto.
+        if ($turma->aulas_inicio?->toDateString() !== $inicioAntes) {
+            $this->cronogramaRelativo->sincronizarTurma($turma, $autor);
+        }
 
         return $turma;
     }
@@ -495,6 +508,11 @@ class TurmaService
             || (int) $destino->getKey() === (int) $origem->getKey()
             || (int) $destino->treinamento_id !== (int) $origem->treinamento_id) {
             throw new DomainException('A turma de destino precisa ser outra turma ativa da mesma versão.');
+        }
+
+        // Turma sem datas tem a sala fechada: quem fosse movido ficaria sem aula e sem data.
+        if ($destino->aguardaDatas()) {
+            throw new DomainException('Informe as datas das aulas da turma de destino antes de mover alunos para ela.');
         }
 
         $movidas = ConexaoTreinamento::transacao(function () use ($origem, $destino, $inscricaoIds, $autor): array {
@@ -652,8 +670,11 @@ class TurmaService
     }
 
     /**
-     * Turma extra sem aulas viraria "sempre aberta": exige inicio e fim. A padrao
-     * segue as datas do treinamento e nao entra aqui.
+     * Turma extra: as aulas vem com inicio e fim, ou sem nenhum dos dois (o gestor ainda
+     * nao tem as datas; a turma fica "Sem datas", fechada, ate recebe-las). Uma data so
+     * deixaria a turma sem periodo para conferir o paralelo. Tirar as datas de turma com
+     * inscrito ativo fecharia a sala de quem ja esta nela. A padrao segue as datas do
+     * treinamento e nao entra aqui.
      *
      * @param  array<string, mixed>  $valores
      */
@@ -663,8 +684,15 @@ class TurmaService
             return;
         }
 
-        if (($valores['aulas_inicio'] ?? null) === null || ($valores['aulas_fim'] ?? null) === null) {
-            throw new DomainException('Informe o início e o fim das aulas da turma.');
+        $semInicio = ($valores['aulas_inicio'] ?? null) === null;
+        $semFim = ($valores['aulas_fim'] ?? null) === null;
+
+        if ($semInicio !== $semFim) {
+            throw new DomainException('Informe o início e o fim das aulas, ou deixe os dois em branco para definir depois.');
+        }
+
+        if ($semInicio && $turma !== null && $turma->aulas_inicio !== null && $turma->temInscritosAtivos()) {
+            throw new DomainException('A turma já tem inscritos: as datas das aulas não podem ficar em branco.');
         }
     }
 

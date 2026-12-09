@@ -104,9 +104,20 @@ class TurmaPausaTest extends TreinamentoGestorTestCase
         $this->assertTrue($agendada->fresh()->estaPausada());
     }
 
-    public function test_oferta_livre_nao_pausa_porque_a_sala_abre_na_hora(): void
+    /** Sem tutoria a turma segue o calendario como as demais: antes do inicio, pausa. */
+    public function test_ead_sem_tutoria_pausa_antes_do_inicio(): void
     {
         $curso = $this->criarCursoEad(['com_tutoria' => false, 'data_inicio' => $this->dia(5), 'data_fim' => $this->dia(10)]);
+
+        $padrao = $this->turmaPadrao($curso);
+        $this->assertTrue($padrao->podeSerPausada());
+        app(TurmaService::class)->pausar($padrao, $this->gestor());
+        $this->assertTrue($padrao->fresh()->estaPausada());
+    }
+
+    public function test_turma_padrao_sem_inicio_nao_pausa_porque_a_sala_abre_na_hora(): void
+    {
+        $curso = $this->criarCursoEad(['com_tutoria' => false]);
 
         $padrao = $this->turmaPadrao($curso);
         $this->assertFalse($padrao->podeSerPausada());

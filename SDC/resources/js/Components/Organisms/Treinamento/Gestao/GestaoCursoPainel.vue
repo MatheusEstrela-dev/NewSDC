@@ -80,14 +80,17 @@ const modalCancelar = ref(false);
       </CardBase>
     </div>
 
-    <TurmasPainel
-      :curso-id="curso.id"
-      :turmas="turmas"
-      :config="turmasConfig"
-      :pode-configurar="podeConfigurar"
-      :pode-cancelar="podeCancelarTurma"
-      :pode-mover="podeMoverAlunos"
-    />
+    <!-- #turmas: o "Gerenciar turmas" da aba Turmas dos detalhes do curso abre a Gestao aqui. -->
+    <div id="turmas" class="scroll-mt-24">
+      <TurmasPainel
+        :curso-id="curso.id"
+        :turmas="turmas"
+        :config="turmasConfig"
+        :pode-configurar="podeConfigurar"
+        :pode-cancelar="podeCancelarTurma"
+        :pode-mover="podeMoverAlunos"
+      />
+    </div>
 
     <!-- #cronograma: o atalho "Cronograma das turmas" dos detalhes do curso abre a Gestao aqui. -->
     <div id="cronograma" class="scroll-mt-24">

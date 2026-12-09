@@ -8,13 +8,15 @@ use App\Models\User;
 use App\Modules\Treinamento\Models\CursoCronograma;
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
-use App\Modules\Treinamento\Services\TurmaService;
+use App\Modules\Treinamento\Support\AgendaRelativa;
 
 /**
- * Data do item do Conteudo no cronograma da Gestao. O modal do item lanca a data ali mesmo e a
- * entrada fica ligada ao item (modulo_item_id), uma por turma, com o tipo que o item tem no
- * calendario (TipoItem::tipoNoCronograma). Grava pelos comandos da Gestao, que validam e
- * registram no historico; no item de prova a entrada e a propria data de prova.
+ * Data do item do Conteudo no cronograma (issue #88, regra 8): o modal do item lanca o dia
+ * relativo ("Dia N as HH:MM", contado do inicio das aulas) e cada turma recebe a data calculada
+ * do proprio inicio (CronogramaRelativoService). A entrada fica ligada ao item
+ * (modulo_item_id), uma por turma, com o tipo que o item tem no calendario
+ * (TipoItem::tipoNoCronograma); no item de prova e a propria data de prova. Ajuste de uma
+ * turma so e feito na Gestao.
  *
  * Sem estado: resolvido pelo container e seguro como singleton sob Octane.
  */
@@ -22,50 +24,37 @@ class AgendaDoItemService
 {
     public function __construct(
         private readonly GestaoCursoComandos $comandos,
-        private readonly TurmaService $turmas,
+        private readonly CronogramaRelativoService $relativo,
     ) {}
 
     /**
-     * Cria ou atualiza a entrada do item na turma (sem turma, a padrao); inicio vazio tira o
-     * item do cronograma dessa turma. Agenda null (o pedido nao falou dela) nao mexe em nada.
+     * Grava o dia relativo do item e recalcula as turmas. Dia vazio tira o item do cronograma
+     * (menos das turmas em que ele foi ajustado). Agenda null (o pedido nao falou dela) nao
+     * mexe em nada. Data e agenda, nao conteudo: vale tambem na versao travada.
      *
-     * @param  array{inicio: ?string, fim: ?string, turma_id: ?int}|null  $agenda
+     * @param  array{dia: ?int, hora: ?string, dia_fim: ?int, hora_fim: ?string}|null  $agenda
      */
-    public function aplicar(ModuloItem $item, Treinamento $curso, ?array $agenda, User $autor): void
+    public function definir(ModuloItem $item, Treinamento $curso, ?array $agenda, User $autor): void
     {
         if ($agenda === null) {
             return;
         }
 
-        $turmaId = $agenda['turma_id'] ?? (int) $this->turmas->padraoDe($curso)->id;
-        $existente = CursoCronograma::query()
-            ->where('modulo_item_id', $item->id)
-            ->where('turma_id', $turmaId)
-            ->first();
+        $semDia = $agenda['dia'] === null;
+        $semFim = $semDia || $agenda['dia_fim'] === null;
 
-        if (empty($agenda['inicio'])) {
-            if ($existente !== null) {
-                $this->comandos->removerItemDeCronograma($existente, $autor);
-            }
+        $item->forceFill([
+            'agenda_dia' => $semDia ? null : $agenda['dia'],
+            'agenda_hora' => $semDia ? null : $agenda['hora'],
+            'agenda_dia_fim' => $semFim ? null : $agenda['dia_fim'],
+            'agenda_hora_fim' => $semFim ? null : $agenda['hora_fim'],
+        ]);
 
-            return;
+        if ($item->isDirty()) {
+            $item->save();
         }
 
-        $datas = ['inicio' => $agenda['inicio'], 'fim' => $agenda['fim'] ?? null];
-
-        if ($existente !== null) {
-            // So a data muda: titulo e tipo podem ter sido ajustados na Gestao.
-            $this->comandos->atualizarItemDeCronograma($existente, $datas + ['modulo_item_id' => $item->id], $autor);
-
-            return;
-        }
-
-        $this->comandos->adicionarItemDeCronograma($curso, $datas + [
-            'titulo' => $item->titulo,
-            'tipo' => $item->tipo->tipoNoCronograma()->value,
-            'turma_id' => $turmaId,
-            'modulo_item_id' => $item->id,
-        ], $autor);
+        $this->relativo->sincronizarItem($item, (int) $curso->id, $autor);
     }
 
     /** Renomear o item renomeia as entradas que levavam o nome antigo (as retituladas na Gestao ficam). */
@@ -103,7 +92,7 @@ class AgendaDoItemService
      * Datas dos itens por turma, para o modal do Conteudo mostrar e editar.
      *
      * @param  list<int>  $itemIds
-     * @return array<int, list<array{turma_id: int, inicio: string, fim: ?string}>>
+     * @return array<int, list<array{turma_id: int, inicio: string, fim: ?string, ajustada: bool}>>
      */
     public function dosItens(array $itemIds): array
     {
@@ -114,13 +103,30 @@ class AgendaDoItemService
         return CursoCronograma::query()
             ->whereIn('modulo_item_id', $itemIds)
             ->orderBy('inicio')
-            ->get(['modulo_item_id', 'turma_id', 'inicio', 'fim'])
+            ->get(['modulo_item_id', 'turma_id', 'inicio', 'fim', 'ajustada'])
             ->groupBy('modulo_item_id')
             ->map(fn ($entradas) => $entradas->map(fn (CursoCronograma $entrada) => [
                 'turma_id' => (int) $entrada->turma_id,
                 'inicio' => $entrada->inicio->format('Y-m-d\TH:i'),
                 'fim' => $entrada->fim?->format('Y-m-d\TH:i'),
+                'ajustada' => (bool) $entrada->ajustada,
             ])->values()->all())
             ->all();
+    }
+
+    /**
+     * Dia relativo do item, para o modal e o selo do Conteudo.
+     *
+     * @return array{dia: ?int, hora: ?string, dia_fim: ?int, hora_fim: ?string, rotulo: ?string}
+     */
+    public static function relativaDo(ModuloItem $item): array
+    {
+        return [
+            'dia' => $item->agenda_dia,
+            'hora' => AgendaRelativa::hora($item->agenda_hora),
+            'dia_fim' => $item->agenda_dia_fim,
+            'hora_fim' => AgendaRelativa::hora($item->agenda_hora_fim),
+            'rotulo' => AgendaRelativa::rotulo($item),
+        ];
     }
 }

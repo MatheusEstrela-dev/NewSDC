@@ -91,9 +91,10 @@ class TravaDoConteudoTest extends TreinamentoGestorTestCase
 
     public function test_excluir_item_recusado_nao_tira_a_data_do_cronograma(): void
     {
-        $cenario = $this->cenario($this->criarCursoEad());
+        $cenario = $this->cenario($this->criarCursoEad(['data_inicio' => now()->addDays(3)->toDateString(), 'data_fim' => now()->addDays(30)->toDateString()]));
         $this->put(route('treinamentos.professor.itens.agenda', [$cenario['curso']->id, $cenario['projeto']->id]), [
-            'agenda_inicio' => now()->addDays(3)->format('Y-m-d\TH:i'),
+            'agenda_dia' => 1,
+            'agenda_hora' => '08:00',
         ])->assertSessionHasNoErrors();
         $this->publicar($cenario['curso']);
 
@@ -105,19 +106,22 @@ class TravaDoConteudoTest extends TreinamentoGestorTestCase
 
     public function test_data_do_item_no_cronograma_segue_livre_na_versao_publicada(): void
     {
-        $cenario = $this->cenario($this->publicar($this->criarCursoEad()));
+        $inicioDasAulas = now()->addDays(5)->startOfDay();
+        $cenario = $this->cenario($this->publicar($this->criarCursoEad([
+            'data_inicio' => $inicioDasAulas->toDateString(),
+            'data_fim' => $inicioDasAulas->copy()->addDays(20)->toDateString(),
+        ])));
         $rota = route('treinamentos.professor.itens.agenda', [$cenario['curso']->id, $cenario['projeto']->id]);
-        $inicio = now()->addDays(5)->setTime(9, 0);
 
-        $this->put($rota, ['agenda_inicio' => $inicio->format('Y-m-d\TH:i'), 'agenda_fim' => null])
-            ->assertSessionHasNoErrors();
+        // Dia 3 as 09:00 = dois dias depois do inicio das aulas da Turma 1.
+        $this->put($rota, ['agenda_dia' => 3, 'agenda_hora' => '09:00'])->assertSessionHasNoErrors();
 
         $entrada = CursoCronograma::query()->where('modulo_item_id', $cenario['projeto']->id)->first();
         $this->assertNotNull($entrada);
-        $this->assertSame($inicio->format('Y-m-d H:i'), $entrada->inicio->format('Y-m-d H:i'));
+        $this->assertSame($inicioDasAulas->copy()->addDays(2)->setTime(9, 0)->format('Y-m-d H:i'), $entrada->inicio->format('Y-m-d H:i'));
 
-        // Inicio vazio tira o item do cronograma da turma.
-        $this->put($rota, ['agenda_inicio' => ''])->assertSessionHasNoErrors();
+        // Dia vazio tira o item do cronograma.
+        $this->put($rota, ['agenda_dia' => ''])->assertSessionHasNoErrors();
         $this->assertFalse(CursoCronograma::query()->where('modulo_item_id', $cenario['projeto']->id)->exists());
     }
 
@@ -126,7 +130,7 @@ class TravaDoConteudoTest extends TreinamentoGestorTestCase
         $outro = $this->cenario($this->criarCursoEad());
         $curso = $this->publicar($this->criarCursoEad());
 
-        $this->put(route('treinamentos.professor.itens.agenda', [$curso->id, $outro['projeto']->id]), ['agenda_inicio' => ''])
+        $this->put(route('treinamentos.professor.itens.agenda', [$curso->id, $outro['projeto']->id]), ['agenda_dia' => ''])
             ->assertNotFound();
     }
 

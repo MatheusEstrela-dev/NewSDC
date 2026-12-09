@@ -35,7 +35,6 @@ const props = defineProps({
   pastas: { type: Array, default: () => [] },
   // Turmas ativas da versao e a padrao: a data lancada no item vai para o cronograma de uma delas.
   turmas: { type: Array, default: () => [] },
-  turma_padrao_id: { type: Number, default: null },
   pendentes: { type: Number, default: 0 },
   lista_vip: { type: Object, default: null },
   // Versao EAD publicada ou substituida (TravaDoConteudo): so leitura, menos as datas.
@@ -141,14 +140,24 @@ const itemAberto = ref(false);
 const pastaDoItem = ref(null);
 const itemEmEdicao = ref(null);
 
-// Data do item na turma padrao (ou a primeira que tiver), para a linha da lista.
+// Dia do item no cronograma (Dia N, HH:MM), o mesmo para todas as turmas; sem dia, a data
+// ajustada a mao numa turma ainda aparece, para nao sumir da lista.
 function dataNaAgenda(item) {
-  const agenda = item.agenda ?? [];
-  const entrada = agenda.find((a) => a.turma_id === props.turma_padrao_id) ?? agenda[0];
+  if (item.agenda_relativa?.rotulo) return item.agenda_relativa.rotulo;
+  const entrada = (item.agenda ?? [])[0];
   if (!entrada) return '';
   const [dia, hora] = entrada.inicio.split('T');
-  const rotulo = `${dia.split('-').reverse().join('/')} ${hora}`;
-  return agenda.length > 1 ? `${rotulo} (+${agenda.length - 1} turma${agenda.length > 2 ? 's' : ''})` : rotulo;
+  return `${dia.split('-').reverse().join('/')} ${hora} (só numa turma)`;
+}
+
+// Dica do selo: a data que o dia virou em cada turma.
+function datasDasTurmas(item) {
+  const nomes = Object.fromEntries(props.turmas.map((t) => [t.id, t.nome]));
+  const linhas = (item.agenda ?? []).map((a) => {
+    const [dia, hora] = a.inicio.split('T');
+    return `${nomes[a.turma_id] ?? 'Turma'}: ${dia.split('-').reverse().join('/')} ${hora}${a.ajustada ? ' (ajustada)' : ''}`;
+  });
+  return linhas.length ? linhas.join('\n') : 'Nenhuma turma com início das aulas ainda.';
 }
 
 // O arquivo e servido fora do Inertia: abre em aba propria, com o mesmo botao
@@ -396,7 +405,7 @@ function enviarPublicacao(dados) {
                         <span
                           v-if="dataNaAgenda(item)"
                           class="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300"
-                          title="Data no cronograma da Gestão"
+                          :title="datasDasTurmas(item)"
                         >
                           <CalendarDaysIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span class="truncate">{{ dataNaAgenda(item) }}</span>
@@ -498,7 +507,6 @@ function enviarPublicacao(dados) {
       :pasta="pastaDoItem"
       :item="itemEmEdicao"
       :turmas="turmas"
-      :turma-padrao-id="turma_padrao_id"
       :tipos="curso.tipos_de_item ?? null"
       :somente-leitura="travada"
       @fechar="itemAberto = false"

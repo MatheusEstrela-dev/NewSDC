@@ -24,10 +24,10 @@ class ItemStoreController extends Controller
         $this->conteudo->garantirDoCurso($treinamento, $modulo);
 
         try {
-            // Item e data no cronograma juntos: se a data nao entra (turma errada), o item tambem nao.
+            // Item e dia no cronograma juntos: se o dia nao entra, o item tambem nao.
             ConexaoTreinamento::transacao(function () use ($request, $treinamento, $modulo) {
                 $item = $this->conteudo->criarItem($modulo, $request->dadosDoItem(), $request->file('arquivo'));
-                $this->agenda->aplicar($item, $treinamento, $request->agenda(), $request->user());
+                $this->agenda->definir($item, $treinamento, $request->agenda(), $request->user());
             });
         } catch (\DomainException $e) {
             return back()->withErrors(['item' => $e->getMessage()]);

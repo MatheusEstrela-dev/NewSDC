@@ -1,6 +1,7 @@
 <script setup>
 /**
- * Criar/editar/prorrogar turma (Area do Gestor). `turma` null = nova turma.
+ * Criar/editar/prorrogar turma (Area do Gestor). `turma` null = nova turma, que pode
+ * nascer sem as datas das aulas (fica "Sem datas" ate recebe-las).
  * Na turma padrao, datas e vagas sao as do proprio curso: mudar aqui muda o
  * curso. Erro de regra volta como flash e a janela fica aberta; erro de
  * validacao aparece abaixo do campo.
@@ -81,12 +82,12 @@ function salvar() {
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label class="field-label">Início das aulas <span v-if="!editando" class="text-red-500">*</span></label>
+          <label class="field-label">Início das aulas</label>
           <TextInput v-model="form.aulas_inicio" type="date" />
           <p v-if="form.errors.aulas_inicio" class="field-error">{{ form.errors.aulas_inicio }}</p>
         </div>
         <div>
-          <label class="field-label">Fim das aulas <span v-if="!editando" class="text-red-500">*</span></label>
+          <label class="field-label">Fim das aulas</label>
           <TextInput v-model="form.aulas_fim" type="date" />
           <p v-if="form.errors.aulas_fim" class="field-error">{{ form.errors.aulas_fim }}</p>
         </div>
@@ -103,6 +104,10 @@ function salvar() {
       </div>
       <Text size="xs" color="muted">
         Sem início, as inscrições abrem logo na publicação; sem fim, ficam abertas até o fim das aulas.
+      </Text>
+      <Text v-if="!turma?.padrao" size="xs" color="muted">
+        Ainda não tem as datas das aulas? Deixe início e fim em branco: a turma fica "Sem datas",
+        sem inscrições e com a sala fechada, até você informá-las em Editar.
       </Text>
 
       <div>

@@ -69,6 +69,21 @@ watch(() => props.show, (aberto) => {
 const opcoesDeProva = computed(() => props.provasDaVersao.map((prova) => ({ value: prova.id, label: `${prova.titulo} (${prova.pasta})` })));
 const mostraProva = computed(() => form.tipo === 'PROVA' && props.provasDaVersao.length > 0);
 
+// Entrada que nasce do dia do item no Conteudo: aqui so se ajusta esta turma.
+const doConteudo = computed(() => Boolean(props.item?.modulo_item_id && props.item?.dia_no_conteudo));
+
+// Volta a data ajustada a seguir o dia do conteudo (o servidor recalcula pelo inicio da turma).
+const voltando = useForm({ seguir_conteudo: true });
+function seguirConteudo() {
+  voltando.put(route('treinamentos.gestor.cronograma.update', [props.treinamentoId, props.item.id]), {
+    preserveScroll: true,
+    onSuccess: () => {
+      emit('salvo');
+      emit('fechar');
+    },
+  });
+}
+
 function salvar() {
   const rota = editando.value
     ? route('treinamentos.gestor.cronograma.update', [props.treinamentoId, props.item.id])
@@ -94,6 +109,18 @@ function salvar() {
   <Modal :show="show" max-width="lg" @close="emit('fechar')">
     <form class="space-y-4 p-6" @submit.prevent="salvar">
       <Heading :level="3" class="text-lg font-semibold">{{ editando ? 'Editar item do cronograma' : 'Novo item do cronograma' }}</Heading>
+
+      <div v-if="doConteudo" class="rounded-lg px-3 py-2 text-sm" :class="item.ajustada ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-slate-50 text-slate-600 dark:bg-slate-900/40 dark:text-slate-300'">
+        <template v-if="item.ajustada">
+          Data ajustada só nesta turma. No conteúdo o item está no {{ item.dia_no_conteudo }}.
+          <button type="button" class="ml-1 font-medium underline" :disabled="voltando.processing" @click="seguirConteudo">
+            Voltar a seguir o conteúdo
+          </button>
+        </template>
+        <template v-else>
+          Data calculada pelo conteúdo ({{ item.dia_no_conteudo }}, contado do início desta turma). Mudar aqui vale só para esta turma.
+        </template>
+      </div>
 
       <div>
         <label class="field-label">Título <span class="text-red-500">*</span></label>

@@ -60,7 +60,7 @@ final class SalaDeAulaProps
         $turma = app(TurmaService::class)->daInscricao($inscricao);
         $aguardando = ! $turma->aulasComecaram();
         $pausada = $turma->estaPausada();
-        $comPrazo = $turma->temCalendario() && $turma->aulas_fim !== null;
+        $comPrazo = $turma->aulas_fim !== null;
 
         return [
             ...Arr::only(TurmaResource::doAluno($turma), ['nome', 'varias', 'aulas_inicio', 'aulas_fim']),
