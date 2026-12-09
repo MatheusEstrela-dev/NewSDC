@@ -442,6 +442,18 @@ return [
                 'logs' => 'webhooks.logs.view',
             ],
         ],
+        'ALERTAS' => [
+            'Disparos' => [
+                'view' => 'alertas.disparos.view',
+                // Montar o alerta: subir a area, escrever a mensagem, salvar.
+                'create' => 'alertas.disparos.create',
+                // Disparar para a populacao. Separada de 'create' de proposito:
+                // quem monta nao precisa ser quem aperta o botao.
+                'enviar' => 'alertas.disparos.enviar',
+                // Cancelar alerta ainda vigente (DCA aceita cancelamento).
+                'cancelar' => 'alertas.disparos.cancelar',
+            ],
+        ],
         'Geoespacial' => [
             'Camadas' => [
                 'view' => 'geoespacial.camadas.view',
@@ -748,6 +760,7 @@ return [
             'pmda.*',
             'plancon.*',
             'geoespacial.*',
+            'alertas.*',
             'ranking.*',
             'resgate.*',
         ],

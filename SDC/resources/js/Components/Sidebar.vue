@@ -173,6 +173,15 @@
         >
           Plantão Diário
         </NavItem>
+        <NavItem
+          v-if="canSeeAlertas && _routes.hasAlertas"
+          :href="route('alertas.index')"
+          :active="isRouteActive('alertas.*')"
+          icon="megaphone"
+          :collapsed="isCollapsed"
+        >
+          Alertas
+        </NavItem>
       </div>
 
       <!-- MÓDULOS DE GESTÃO -->
@@ -1073,6 +1082,7 @@ const _routes = {
   hasPae: route().has('pae.protocolos.index') || route().has('pae.index'),
   hasPmda: route().has('pmda.planos.index'),
   hasPlantao: route().has('plantao.index'),
+  hasAlertas: route().has('alertas.index'),
   hasDecretacoes: route().has('decretacoes.index'),
   hasHumanitaria: route().has('ajuda-humanitaria.pedidos.index'),
   hasHumanitariaDashboard: route().has('ajuda-humanitaria.dashboard'),
@@ -1142,6 +1152,7 @@ const _activeRoutes = computed(() => {
     'admin.demandas.index': route().current('admin.demandas.index'),
     'pae.*': route().current('pae.*'),
     'plantao.*': route().current('plantao.*'),
+    'alertas.*': route().current('alertas.*'),
     'decretacoes.*': route().current('decretacoes.*'),
     'ajuda-humanitaria.*': route().current('ajuda-humanitaria.*'),
     // isRouteActive so acende o item quando o padrao e chave deste mapa. Sem as
@@ -1418,6 +1429,10 @@ const canSeePlanCon = computed(() => {
 
 const canSeePlantao = computed(() => {
   return hasPermission(['plantao.turnos.view']);
+});
+
+const canSeeAlertas = computed(() => {
+  return hasPermission(['alertas.disparos.view']);
 });
 
 const canEnviarCamadas = computed(() => {

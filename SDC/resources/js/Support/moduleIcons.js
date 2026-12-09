@@ -10,6 +10,7 @@ import house from '../../images/modulos/house.svg?url';
 import hydrant from '../../images/modulos/hydrant.svg?url';
 import officeBuilding from '../../images/modulos/office-building.svg?url';
 import shield from '../../images/modulos/shield.svg?url';
+import warning from '../../images/modulos/warning.svg?url';
 import tankTruck from '../../images/modulos/tank-truck.svg?url';
 import heartAttack from '../../images/modulos/heart-attack.svg?url';
 import helpDesk from '../../images/modulos/help-desk.svg?url';
@@ -45,6 +46,8 @@ export const MODULE_ICONS = {
   ranking: trofeu,
   tdap: tankTruck,
   'plano-contingencia': shield,
+  // Placas de advertencia: o sino ja e das Notificacoes internas.
+  alertas: warning,
   'ajuda-humanitaria': heartAttack,
   demandas: helpDesk,
   treinamento: certificate,
