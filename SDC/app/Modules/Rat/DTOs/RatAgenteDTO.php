@@ -28,7 +28,7 @@ readonly class RatAgenteDTO
     public static function fromArray(array $data): self
     {
         return new self(
-            id:           $data['id']            ?? null,
+            id:           self::asUuidOrNull($data['id'] ?? null),
             nomeCompleto: $data['nome_completo'] ?? $data['nome']  ?? null,
             matricula:    $data['matricula']     ?? null,
             masp:         $data['masp']          ?? null,
