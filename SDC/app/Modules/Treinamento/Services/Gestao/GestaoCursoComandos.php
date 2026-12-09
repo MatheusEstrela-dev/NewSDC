@@ -37,6 +37,7 @@ class GestaoCursoComandos
         private readonly HistoricoDoCursoService $historico,
         private readonly TreinamentoService $treinamentos,
         private readonly TurmaService $turmas,
+        private readonly CronogramaRelativoService $relativo,
     ) {}
 
     /**
@@ -102,6 +103,11 @@ class GestaoCursoComandos
             ]],
             (int) $autor->getKey(),
         );
+
+        // As datas do curso sao as da Turma 1: o conteudo dela anda junto com o inicio.
+        if ($antes['data_inicio'] !== $novoInicio?->toDateString()) {
+            $this->relativo->sincronizarTurma($this->turmas->padraoDe($curso), $autor);
+        }
     }
 
     /**
@@ -110,6 +116,8 @@ class GestaoCursoComandos
     public function adicionarItemDeCronograma(Treinamento $curso, array $dados, User $autor): CursoCronograma
     {
         $payload = $this->dadosDoCronograma($curso, $dados);
+        // Data de item do conteudo lancada a mao na Gestao vale so nesta turma (ajustada).
+        $payload['ajustada'] = $payload['modulo_item_id'] !== null;
         $item = $this->gravarItem(fn () => CursoCronograma::create($payload));
         // Sem turma informada o gatilho do banco coloca o item na turma padrao.
         $item->refresh();
@@ -164,6 +172,17 @@ class GestaoCursoComandos
         }
 
         $payload = $this->dadosDoCronograma($curso, $novos);
+
+        // Mudar a data de uma entrada ligada ao conteudo a ajusta so nesta turma: o calculo pelo
+        // dia do item deixa de toca-la (CronogramaRelativoService::seguirConteudo desfaz).
+        $mudouAData = ! CarbonImmutable::parse($payload['inicio'])->equalTo($item->inicio)
+            || ($payload['fim'] === null) !== ($item->fim === null)
+            || ($payload['fim'] !== null && ! CarbonImmutable::parse($payload['fim'])->equalTo($item->fim));
+
+        if ($payload['modulo_item_id'] !== null && $mudouAData) {
+            $payload['ajustada'] = true;
+        }
+
         $this->gravarItem(fn () => $item->update($payload));
         $item->refresh();
 
@@ -188,6 +207,12 @@ class GestaoCursoComandos
     {
         $treinamentoId = (int) $item->treinamento_id;
         $titulo = (string) $item->titulo;
+
+        // Data do conteudo apagada na Gestao: fica a marca (ajustada) para o recalculo nao a
+        // devolver a esta turma.
+        if ($item->modulo_item_id !== null && ! $item->ajustada) {
+            $item->forceFill(['ajustada' => true])->save();
+        }
 
         $item->delete();
 

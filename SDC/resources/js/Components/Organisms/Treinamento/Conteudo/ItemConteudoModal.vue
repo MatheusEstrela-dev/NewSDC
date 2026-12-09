@@ -1,11 +1,11 @@
 <script setup>
 /**
  * Adicionar/editar item de uma pasta do Conteudo. Alem do item (tipo, titulo, arquivo, regras),
- * lanca a data dele no cronograma da Gestao: a entrada fica ligada ao item, uma por turma
- * (AgendaDoItemService). Na prova essa data e a data de prova: so abre para a turma a partir dela.
+ * lanca o dia dele no cronograma, relativo ao inicio das aulas: "Dia N, HH:MM" vira uma data em
+ * cada turma, contada do inicio dela (AgendaDoItemService). Na prova e a data de prova: so abre
+ * para a turma a partir dela. Ajuste de uma turma so fica na Gestao.
  *
- * Na versao EAD travada (TravaDoConteudo) o item abre so leitura e so a data muda: as turmas
- * criadas depois da publicacao ainda precisam do cronograma (rota itens.agenda).
+ * Na versao EAD travada (TravaDoConteudo) o item abre so leitura e so o dia muda (rota itens.agenda).
  */
 import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
@@ -17,8 +17,6 @@ import Modal from '@/Components/Modal.vue';
 import ModalHeader from '@/Components/Molecules/Modal/ModalHeader.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import TextInput from '@/Components/Atoms/Input/TextInput.vue';
-import SelectInput from '@/Components/Atoms/Input/SelectInput.vue';
-import DatePicker from '@/Components/Form/DatePicker.vue';
 import EditorDeTexto from '@/Components/Molecules/Form/EditorDeTexto.vue';
 import ToggleField from '@/Components/Molecules/Form/ToggleField.vue';
 import ArquivoArrastaSolta from '@/Components/Molecules/Upload/ArquivoArrastaSolta.vue';
@@ -37,7 +35,6 @@ const props = defineProps({
   // null = item novo.
   item: { type: Object, default: null },
   turmas: { type: Array, default: () => [] },
-  turmaPadraoId: { type: Number, default: null },
   // Tipos que o curso aceita (servidor, TipoItem::disponiveisPara); null = todos. Fora do EAD nao ha prova nem projeto.
   tipos: { type: Array, default: null },
   // Versao travada: o item so e exibido; a data no cronograma continua editavel.
@@ -78,9 +75,10 @@ const ITEM_VAZIO = {
   arquivo: null,
   nota_minima: 70,
   max_tentativas: 3,
-  agenda_inicio: '',
-  agenda_fim: '',
-  agenda_turma_id: null,
+  agenda_dia: '',
+  agenda_hora: '08:00',
+  agenda_dia_fim: '',
+  agenda_hora_fim: '',
 };
 
 const form = useForm({ ...ITEM_VAZIO });
@@ -124,8 +122,25 @@ const dicaDoTempo = computed(() => {
   return 'Somado ao dos outros itens, vira a carga horária da pasta.';
 });
 
-const variasTurmas = computed(() => props.turmas.length > 1);
-const opcoesDeTurma = computed(() => props.turmas.map((turma) => ({ value: turma.id, label: turma.nome })));
+// Data que o dia vira em cada turma (o cronograma ja gravado), para conferir antes de salvar.
+function formatarDataHora(valor) {
+  if (!valor) return '';
+  const [data, hora = ''] = valor.split('T');
+  const [ano, mes, dia] = data.split('-');
+  return `${dia}/${mes}/${ano}${hora ? ` ${hora.slice(0, 5)}` : ''}`;
+}
+const datasPorTurma = computed(() => props.turmas.map((turma) => {
+  const entrada = props.item?.agenda?.find((agenda) => agenda.turma_id === turma.id) ?? null;
+  let texto;
+  if (entrada) {
+    texto = formatarDataHora(entrada.inicio) + (entrada.fim ? ` a ${formatarDataHora(entrada.fim)}` : '');
+  } else if (!turma.aulas_inicio) {
+    texto = 'sem data: a turma ainda não tem início das aulas';
+  } else {
+    texto = 'sem data';
+  }
+  return { id: turma.id, nome: turma.nome, texto, ajustada: Boolean(entrada?.ajustada) };
+}));
 
 const dicaDaAgenda = computed(() => ({
   PROVA: 'É a data da prova: ela só abre para os alunos da turma a partir daqui.',
@@ -139,17 +154,21 @@ const detalheDoArquivo = computed(() => {
   return `${form.total_paginas} ${emSlides ? 'slide(s)' : 'página(s)'}`;
 });
 
-// Data que o item ja tem na turma (pode ter em mais de uma).
-function preencherAgenda(turmaId) {
-  const atual = props.item?.agenda?.find((agenda) => agenda.turma_id === Number(turmaId)) ?? null;
-  form.agenda_inicio = atual?.inicio ?? '';
-  form.agenda_fim = atual?.fim ?? '';
+// Dia relativo que o item ja tem (o mesmo para todas as turmas).
+function preencherAgenda() {
+  const relativa = props.item?.agenda_relativa ?? null;
+  form.agenda_dia = relativa?.dia ?? '';
+  form.agenda_hora = relativa?.hora ?? '08:00';
+  form.agenda_dia_fim = relativa?.dia_fim ?? '';
+  form.agenda_hora_fim = relativa?.hora_fim ?? '';
 }
 
 function limparAgenda() {
-  form.agenda_inicio = '';
-  form.agenda_fim = '';
-  form.clearErrors('agenda_inicio', 'agenda_fim');
+  form.agenda_dia = '';
+  form.agenda_hora = '08:00';
+  form.agenda_dia_fim = '';
+  form.agenda_hora_fim = '';
+  form.clearErrors('agenda_dia', 'agenda_hora', 'agenda_dia_fim', 'agenda_hora_fim');
 }
 
 watch(() => props.show, (aberto) => {
@@ -159,7 +178,6 @@ watch(() => props.show, (aberto) => {
   // fixa os vazios antes de resetar.
   form.defaults({ ...ITEM_VAZIO }).reset();
   form.clearErrors();
-  form.agenda_turma_id = props.turmaPadraoId;
 
   if (props.item) {
     form.tipo = props.item.tipo;
@@ -174,15 +192,10 @@ watch(() => props.show, (aberto) => {
       form.nota_minima = props.item.nota_minima ?? ITEM_VAZIO.nota_minima;
       form.max_tentativas = props.item.max_tentativas ?? ITEM_VAZIO.max_tentativas;
     }
-    preencherAgenda(form.agenda_turma_id);
+    preencherAgenda();
   }
   // O item como abriu vira a base do isDirty: so o que o usuario mudar pede confirmacao ao fechar.
   form.defaults();
-});
-
-// Na edicao, trocar a turma mostra a data do item nela; na criacao a data digitada fica.
-watch(() => form.agenda_turma_id, (turmaId, anterior) => {
-  if (props.show && editando.value && anterior !== null && turmaId !== anterior) preencherAgenda(turmaId);
 });
 
 // Trocar o tipo (so na criacao) descarta o arquivo escolhido: cada tipo aceita arquivos diferentes.
@@ -217,15 +230,22 @@ async function escolherArquivo(arquivo) {
 }
 
 // Prova e sempre obrigatoria e envia nota minima e tentativas; nos demais tipos elas nao seguem.
-// A agenda vai sempre: data vazia na edicao tira o item do cronograma da turma escolhida.
+// O dia vai sempre: dia vazio na edicao tira o item do cronograma (menos das turmas ajustadas na Gestao).
+// Sem dia, o horario nao segue (senao viraria um horario solto).
 // O cartao PPTX e material de leitura no servidor (tipo PDF).
 form.transform((dados) => {
   // Versao travada: so a agenda segue (rota itens.agenda).
-  if (props.somenteLeitura) {
-    return { agenda_inicio: dados.agenda_inicio, agenda_fim: dados.agenda_fim, agenda_turma_id: dados.agenda_turma_id ?? '' };
-  }
+  const semDia = dados.agenda_dia === '' || dados.agenda_dia === null;
+  const semFim = semDia || dados.agenda_dia_fim === '' || dados.agenda_dia_fim === null;
+  const agenda = {
+    agenda_dia: semDia ? '' : dados.agenda_dia,
+    agenda_hora: semDia ? '' : dados.agenda_hora,
+    agenda_dia_fim: semFim ? '' : dados.agenda_dia_fim,
+    agenda_hora_fim: semFim ? '' : dados.agenda_hora_fim,
+  };
+  if (props.somenteLeitura) return agenda;
   const { nota_minima: notaMinima, max_tentativas: maxTentativas, ...resto } = dados;
-  const base = { ...resto, tipo: resto.tipo === 'PPTX' ? 'PDF' : resto.tipo, agenda_turma_id: resto.agenda_turma_id ?? '' };
+  const base = { ...resto, ...agenda, tipo: resto.tipo === 'PPTX' ? 'PDF' : resto.tipo };
   if (!ehProva.value) return base;
   return { ...base, obrigatorio: true, nota_minima: notaMinima, max_tentativas: maxTentativas };
 });
@@ -257,7 +277,7 @@ function salvar() {
       <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700 sm:px-6">
         <ModalHeader
           :title="somenteLeitura ? 'Ver item' : editando ? 'Editar item' : 'Adicionar item'"
-          :subtitle="pasta ? `Pasta: ${pasta.titulo}${somenteLeitura ? ' · nesta versão, só a data no cronograma pode mudar' : ''}` : ''"
+          :subtitle="pasta ? `Pasta: ${pasta.titulo}${somenteLeitura ? ' · nesta versão, só o dia no cronograma pode mudar' : ''}` : ''"
           :icon="iconeDoTipo"
           @close="emit('fechar')"
         />
@@ -417,43 +437,61 @@ function salvar() {
           <p v-if="form.errors.exige_tempo_leitura" class="text-sm text-red-600 dark:text-red-400">{{ form.errors.exige_tempo_leitura }}</p>
         </section>
 
-        <!-- Agenda: a data do item no cronograma da Gestao, lancada aqui mesmo. -->
+        <!-- Agenda: o dia do item, contado do inicio das aulas de cada turma. -->
         <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
           <div class="mb-3 flex items-start gap-3">
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400">
               <CalendarDaysIcon class="h-5 w-5" aria-hidden="true" />
             </span>
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-semibold text-slate-900 dark:text-white">Data no cronograma <span class="font-normal text-slate-500 dark:text-slate-400">(opcional)</span></p>
-              <p class="text-xs text-slate-500 dark:text-slate-400">{{ dicaDaAgenda }}</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">Dia no cronograma <span class="font-normal text-slate-500 dark:text-slate-400">(opcional)</span></p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                {{ dicaDaAgenda }} O Dia 1 é o primeiro dia de aula de cada turma: cada uma ganha a data a partir do próprio início.
+              </p>
             </div>
             <button
-              v-if="form.agenda_inicio || form.agenda_fim"
+              v-if="form.agenda_dia !== '' || form.agenda_dia_fim !== ''"
               type="button"
               class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-red-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-red-400"
               @click="limparAgenda"
             >
-              Limpar data
+              Limpar dia
             </button>
           </div>
 
-          <div v-if="variasTurmas" class="mb-3">
-            <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Turma</label>
-            <SelectInput v-model="form.agenda_turma_id" :options="opcoesDeTurma" placeholder="" />
-            <p v-if="form.errors.agenda_turma_id" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.agenda_turma_id }}</p>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Dia</label>
+              <TextInput v-model="form.agenda_dia" type="number" min="1" max="3650" placeholder="Ex.: 1" />
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Horário</label>
+              <TextInput v-model="form.agenda_hora" type="time" />
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Até o dia <span class="font-normal text-slate-500 dark:text-slate-400">(opcional)</span></label>
+              <TextInput v-model="form.agenda_dia_fim" type="number" min="1" max="3650" />
+            </div>
+            <div>
+              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Horário</label>
+              <TextInput v-model="form.agenda_hora_fim" type="time" />
+            </div>
           </div>
+          <p v-for="campo in ['agenda_dia', 'agenda_hora', 'agenda_dia_fim', 'agenda_hora_fim']" v-show="form.errors[campo]" :key="campo" class="mt-1 text-sm text-red-600 dark:text-red-400">
+            {{ form.errors[campo] }}
+          </p>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Início</label>
-              <DatePicker v-model="form.agenda_inicio" type="datetime" :error="Boolean(form.errors.agenda_inicio)" />
-              <p v-if="form.errors.agenda_inicio" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.agenda_inicio }}</p>
-            </div>
-            <div>
-              <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Término <span class="font-normal text-slate-500 dark:text-slate-400">(opcional)</span></label>
-              <DatePicker v-model="form.agenda_fim" type="datetime" :error="Boolean(form.errors.agenda_fim)" />
-              <p v-if="form.errors.agenda_fim" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ form.errors.agenda_fim }}</p>
-            </div>
+          <!-- Conferencia: a data que o dia virou em cada turma (gravada no cronograma). -->
+          <div v-if="item && turmas.length" class="mt-4 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-900/40">
+            <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Nas turmas</p>
+            <ul class="space-y-0.5 text-sm text-slate-700 dark:text-slate-300">
+              <li v-for="turma in datasPorTurma" :key="turma.id" class="flex flex-wrap items-baseline gap-x-2">
+                <span class="font-medium">{{ turma.nome }}:</span>
+                <span>{{ turma.texto }}</span>
+                <span v-if="turma.ajustada" class="text-xs text-amber-600 dark:text-amber-400">ajustada só nesta turma, na Gestão</span>
+              </li>
+            </ul>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Ao salvar, as turmas que seguem o conteúdo recebem a data nova.</p>
           </div>
         </section>
       </div>

@@ -28,11 +28,11 @@ class ItemAgendaController extends Controller
         $this->conteudo->garantirDoCurso($treinamento, $item);
 
         try {
-            $this->agenda->aplicar($item, $treinamento, $request->agenda(), $request->user());
+            $this->agenda->definir($item, $treinamento, $request->agenda(), $request->user());
         } catch (\DomainException $e) {
             return back()->withErrors(['item' => $e->getMessage()]);
         }
 
-        return back()->with('success', 'Data do item atualizada.');
+        return back()->with('success', 'Dia do item atualizado.');
     }
 }

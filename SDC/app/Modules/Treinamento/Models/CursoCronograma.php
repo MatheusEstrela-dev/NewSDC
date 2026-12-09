@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Item datado do curso (aula, prova, entrega, encontro). E o que alimenta o
- * calendario do gestor.
+ * calendario do gestor. A entrada ligada a um item do Conteudo nasce do dia relativo
+ * do item (CronogramaRelativoService); "ajustada" = data mudada so nesta turma.
  */
 class CursoCronograma extends Model
 {
@@ -31,6 +32,7 @@ class CursoCronograma extends Model
         'inicio',
         'fim',
         'local',
+        'ajustada',
     ];
 
     protected $casts = [
@@ -40,6 +42,7 @@ class CursoCronograma extends Model
         'tipo' => TipoEventoCronograma::class,
         'inicio' => 'datetime',
         'fim' => 'datetime',
+        'ajustada' => 'boolean',
     ];
 
     public function treinamento(): BelongsTo

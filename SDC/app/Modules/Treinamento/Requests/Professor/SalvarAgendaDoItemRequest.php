@@ -8,7 +8,7 @@ use App\Modules\Treinamento\Requests\Concerns\ValidaAgendaDoItem;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * So a data do item no cronograma: e o que o modal do item grava na versao
+ * So o dia do item no cronograma: e o que o modal do item grava na versao
  * publicada, onde o conteudo trava (TravaDoConteudo) mas as datas seguem livres.
  */
 class SalvarAgendaDoItemRequest extends FormRequest
@@ -22,7 +22,7 @@ class SalvarAgendaDoItemRequest extends FormRequest
 
     public function rules(): array
     {
-        // Sempre presente: inicio vazio tira o item do cronograma da turma.
+        // Sempre presente: dia vazio tira o item do cronograma (menos das turmas ajustadas na Gestao).
         return $this->regrasDaAgenda('present');
     }
 

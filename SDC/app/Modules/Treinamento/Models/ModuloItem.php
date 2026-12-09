@@ -34,6 +34,11 @@ class ModuloItem extends Model
         'video_id',
         'origem_item_id',
         'alterado_desde_copia',
+        // Data no cronograma relativa ao inicio de cada turma (AgendaRelativa).
+        'agenda_dia',
+        'agenda_hora',
+        'agenda_dia_fim',
+        'agenda_hora_fim',
     ];
 
     protected $casts = [
@@ -47,6 +52,8 @@ class ModuloItem extends Model
         'video_id' => 'integer',
         'origem_item_id' => 'integer',
         'alterado_desde_copia' => 'boolean',
+        'agenda_dia' => 'integer',
+        'agenda_dia_fim' => 'integer',
     ];
 
     public function modulo(): BelongsTo

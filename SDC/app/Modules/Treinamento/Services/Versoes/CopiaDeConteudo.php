@@ -24,7 +24,7 @@ class CopiaDeConteudo
     private const CAMPOS_ITEM = [
         'tipo', 'titulo', 'descricao', 'ordem', 'obrigatorio', 'arquivo_path', 'arquivo_nome',
         'arquivo_mime', 'arquivo_tamanho', 'total_paginas', 'video_id', 'exige_tempo_leitura',
-        'carga_horaria_minutos',
+        'carga_horaria_minutos', 'agenda_dia', 'agenda_hora', 'agenda_dia_fim', 'agenda_hora_fim',
     ];
 
     public function copiar(Treinamento $origem, Treinamento $destino): void

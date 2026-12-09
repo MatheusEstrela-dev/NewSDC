@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Treinamento\Services\Gestao;
 
+use App\Modules\Treinamento\Support\AgendaRelativa;
 use App\Models\User;
 use App\Modules\Treinamento\Enums\StatusInscricao;
 use App\Modules\Treinamento\Enums\TipoEventoCronograma;
@@ -181,7 +182,9 @@ class GestaoCursoConsulta
      *     local: string|null,
      *     turma_id: int,
      *     modulo_item_id: int|null,
-     *     prova_titulo: string|null
+     *     prova_titulo: string|null,
+     *     ajustada: bool,
+     *     dia_no_conteudo: string|null
      * }>
      */
     public function cronograma(Treinamento $curso, string|\DateTimeInterface $de, string|\DateTimeInterface $ate, ?Turma $turma = null): array
@@ -194,7 +197,7 @@ class GestaoCursoConsulta
             ->porTreinamento((int) $curso->id)
             ->daTurma($turma)
             ->noIntervalo($inicio, $fim)
-            ->with('moduloItem:id,titulo')
+            ->with('moduloItem:id,titulo,agenda_dia,agenda_hora,agenda_dia_fim,agenda_hora_fim')
             ->orderBy('inicio')
             ->get()
             ->map(fn (CursoCronograma $item) => [
@@ -209,6 +212,9 @@ class GestaoCursoConsulta
                 'turma_id' => (int) ($item->turma_id ?? $turma->id),
                 'modulo_item_id' => $item->modulo_item_id,
                 'prova_titulo' => $item->moduloItem?->titulo,
+                // Data que nasce do dia do item no Conteudo; ajustada = mudada so nesta turma.
+                'ajustada' => (bool) $item->ajustada,
+                'dia_no_conteudo' => $item->moduloItem !== null ? AgendaRelativa::rotulo($item->moduloItem) : null,
             ])
             ->values()
             ->all();
