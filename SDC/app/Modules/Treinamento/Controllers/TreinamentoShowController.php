@@ -11,6 +11,7 @@ use App\Modules\Treinamento\Models\Modulo;
 use App\Modules\Treinamento\Models\ModuloItem;
 use App\Modules\Treinamento\Models\Treinamento;
 use App\Modules\Treinamento\Models\CertificadoInstrutor;
+use App\Modules\Treinamento\Models\Turma;
 use App\Modules\Treinamento\Resources\TreinamentoResource;
 use App\Modules\Treinamento\Resources\TurmaResource;
 use App\Modules\Treinamento\Services\CertificadoInstrutorService;
@@ -18,8 +19,8 @@ use App\Modules\Treinamento\Services\Curso\ListasDoCurso;
 use App\Modules\Treinamento\Services\InscricaoService;
 use App\Modules\Treinamento\Services\ProfessorService;
 use App\Modules\Treinamento\Services\TreinamentoService;
+use App\Modules\Treinamento\Services\TurmaService;
 use App\Modules\Treinamento\Support\AtalhoDeNovaVersao;
-use App\Modules\Treinamento\Support\ClassificacaoDeOferta;
 use App\Modules\Treinamento\Support\VersoesDoCurso;
 use App\Modules\Treinamento\Support\VisibilidadeDoCurso;
 use Illuminate\Http\Request;
@@ -35,6 +36,7 @@ class TreinamentoShowController extends Controller
         private readonly AtalhoDeNovaVersao $atalhoDeVersao,
         private readonly CertificadoInstrutorService $certificadosInstrutor,
         private readonly ListasDoCurso $listas,
+        private readonly TurmaService $turmas,
     ) {
     }
 
@@ -78,6 +80,7 @@ class TreinamentoShowController extends Controller
             'pode_se_inscrever' => $motivoSemInscricao === null,
             'motivo_sem_inscricao' => $motivoSemInscricao,
             'turmas_inscricao' => $treinamento->admiteVariasTurmas() ? TurmaResource::opcoes($treinamento->turmasParaInscricao()) : [],
+            'turmas' => $treinamento->admiteVariasTurmas() ? $this->turmasDoCurso($treinamento, $user) : [],
             'sexoPadrao' => $this->inscricaoService->sexoDaUltimaInscricao($user)?->value,
             'dataNascimentoPadrao' => $this->inscricaoService->dataNascimentoDaUltimaInscricao($user),
             'professores' => $treinamento->isEad() ? $this->professorService->listar($treinamento) : [],
@@ -111,19 +114,16 @@ class TreinamentoShowController extends Controller
      * curso, e o cronograma das turmas na Gestao (a da area, para quem a abre). Cada url so vem
      * para quem passa nas regras da rota de destino; null esconde o botao.
      *
-     * @return array{conteudo_url: ?string, cronograma_url: ?string, conteudo_vazio: bool}
+     * @return array{conteudo_url: ?string, cronograma_url: ?string, turmas_url: ?string, conteudo_vazio: bool}
      */
     private function atalhosDePlanejamento(Treinamento $treinamento, User $user, bool $leciona): array
     {
         $abreArea = $this->professorService->abreAreaDoCurso($user, $treinamento, $leciona);
 
-        // A ancora leva direto ao calendario. Sem cronograma:
-        // - EAD livre: nao tem calendario (Turma::temCalendario), as datas nao chegariam ao aluno;
-        // - EAD para quem nao abre a area do curso: a Gestao de EAD e a da area; fora do EAD,
-        //   sem a area, vale a pagina avulsa.
+        // A ancora leva direto ao calendario. Sem cronograma no EAD para quem nao abre a area do
+        // curso: a Gestao de EAD e a da area; fora do EAD, sem a area, vale a pagina avulsa.
         $gestao = match (true) {
             ! $user->can('treinamento.gestor.acessar') => null,
-            ClassificacaoDeOferta::ehLivre($treinamento->tipo, $treinamento->modalidade, (bool) $treinamento->com_tutoria) => null,
             $abreArea => route('treinamentos.professor.gestao', $treinamento->id),
             $treinamento->isEad() => null,
             default => route('treinamentos.gestor.show', $treinamento->id),
@@ -132,8 +132,28 @@ class TreinamentoShowController extends Controller
         return [
             'conteudo_url' => $abreArea ? route('treinamentos.professor.conteudo', $treinamento->id) : null,
             'cronograma_url' => $gestao === null ? null : $gestao.'#cronograma',
+            // "Gerenciar turmas" da aba Turmas: a mesma Gestao, aberta na secao das turmas.
+            'turmas_url' => $gestao === null ? null : $gestao.'#turmas',
             'conteudo_vazio' => $abreArea && $this->conteudoVazio($treinamento),
         ];
+    }
+
+    /**
+     * Aba Turmas dos detalhes: todas as turmas da versao com a situacao e as datas, para o
+     * aluno ver antes de se inscrever e o gestor acompanhar (issue #88). Cancelada so
+     * aparece para quem tem a Gestao; o aluno ve as demais, inclusive "Sem datas".
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function turmasDoCurso(Treinamento $treinamento, User $user): array
+    {
+        $veCanceladas = $user->can('treinamento.gestor.acessar');
+
+        return $this->turmas->daVersao($treinamento)
+            ->reject(fn (Turma $turma) => $turma->estaCancelada() && ! $veCanceladas)
+            ->map(fn (Turma $turma) => TurmaResource::resumo($turma))
+            ->values()
+            ->all();
     }
 
     /**
