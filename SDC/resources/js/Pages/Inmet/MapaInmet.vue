@@ -50,6 +50,25 @@
         sobre qual area de alerta.
       -->
       <div class="rede-filtro">
+        <!--
+          Municipios e a leitura principal (#89): 853 areas pintadas pelo maior
+          acumulado, em vez de ~900 pontos que se sobrepoem. Os pontos seguem a
+          um clique, sem mudanca.
+        -->
+        <div class="modo-mapa" role="group" aria-label="Como o mapa mostra a chuva">
+          <button
+            v-for="opcao in opcoesDeModo"
+            :key="opcao.valor"
+            type="button"
+            class="rede-chip"
+            :class="{ 'is-ativo': modoEfetivo === opcao.valor }"
+            :aria-pressed="modoEfetivo === opcao.valor"
+            @click="modoMapa = opcao.valor"
+          >
+            {{ opcao.rotulo }}
+          </button>
+        </div>
+
         <select v-model="camadaGeoSelecionada" class="camada-select" @change="trocarCamadaGeo">
           <option :value="null">Sem camada de risco</option>
           <option v-for="camada in camadasGeo" :key="camada.id" :value="camada.id">
@@ -60,7 +79,33 @@
 
       <!-- Mapa Container -->
       <div class="map-wrapper">
-        <MapaLeaflet ref="mapaRef" :pontos="pontosDoMapa" :poligonos="poligonosGeo" :bbox="bbox" class="mapa-area" />
+        <MapaLeaflet
+          ref="mapaRef"
+          :pontos="pontosVisiveis"
+          :poligonos="poligonosDoMapa"
+          :rotulos="rotulosVisiveis"
+          :fundo="fundoDoMapa"
+          :bbox="bbox"
+          class="mapa-area"
+          @clique-poligono="aoClicarPoligono"
+        />
+
+        <!--
+          Rede parada avisa SOBRE o mapa, e nao so no card: com a coleta parada,
+          o mapa de pontos continuava colorido com a leitura antiga como se
+          fosse atual. No modo municipios a leitura antiga nem pinta.
+        -->
+        <div v-if="redesParadas.length > 0" class="map-overlay aviso-rede-parada" role="status">
+          <strong class="aviso-titulo">Sem leitura recente</strong>
+          <span v-for="parada in redesParadas" :key="parada.rede" class="aviso-linha">
+            {{ parada.rede }}: último dado de {{ formatarDataHora(parada.ultimo) }}
+          </span>
+          <span class="aviso-nota">
+            {{ modoEfetivo === 'municipios'
+              ? 'Leitura antiga não pinta município: eles aparecem como "sem leitura".'
+              : 'Os pontos mostram a última leitura recebida, que não é atual.' }}
+          </span>
+        </div>
 
         <!-- Overlay: Estatísticas -->
         <div class="map-overlay stats-overlay">
@@ -116,18 +161,49 @@
 
         <!-- Overlay: Legenda -->
         <div class="map-overlay legend-overlay">
-          <h4 class="legend-title">Níveis de Precipitação (24h)</h4>
-          <div class="legend-grid">
-            <div v-for="item in legenda" :key="item.classe" class="legend-item">
-              <span class="color-box" :style="{ background: item.cor }"></span> {{ item.rotulo }}
+          <!-- A legenda cobre TODA situacao que o mapa mostra, inclusive falta de dado. -->
+          <template v-if="modoEfetivo === 'municipios'">
+            <h4 class="legend-title">Chuva em 24h por município</h4>
+            <div class="legend-grid is-duas-colunas">
+              <div v-for="faixa in FAIXAS_CINDEC" :key="faixa.rotulo" class="legend-item">
+                <span class="color-box" :style="{ background: faixa.fundo }"></span> {{ faixa.rotulo }}
+              </div>
+              <div class="legend-item">
+                <span class="color-box legend-sem-chuva"></span> Sem chuva (0 mm)
+              </div>
+              <div class="legend-item">
+                <span class="color-box" :style="{ background: corDaClasse('desconhecido') }"></span> Sem leitura
+              </div>
+              <div class="legend-item">
+                <span class="color-box legend-sem-estacao"></span> Sem estação
+              </div>
             </div>
-          </div>
-          <p class="legend-footer">*Adaptado do sistema LHASA_RIO para MG</p>
+            <p class="legend-footer">Maior valor medido entre as estações do município. Escala do painel CINDEC.</p>
+          </template>
+          <template v-else>
+            <h4 class="legend-title">Níveis de Precipitação (24h)</h4>
+            <div class="legend-grid">
+              <div v-for="item in legenda" :key="item.classe" class="legend-item">
+                <span class="color-box" :style="{ background: item.cor }"></span> {{ item.rotulo }}
+              </div>
+              <div class="legend-item">
+                <span class="color-box" :style="{ background: corDaClasse('desconhecido') }"></span> Sem leitura
+              </div>
+            </div>
+            <p class="legend-footer">*Adaptado do sistema LHASA_RIO para MG</p>
+          </template>
         </div>
       </div>
 
       <!-- Tabela de Dados -->
       <div class="table-container">
+        <!-- Clique num municipio do mapa filtra a tabela para as estacoes dele. -->
+        <div v-if="municipioSelecionado" class="filtro-municipio">
+          <span>Estações de <strong>{{ nomeDoMunicipio(municipioSelecionado) }}</strong></span>
+          <button type="button" class="filtro-limpar" aria-label="Mostrar todas as estações" @click="municipioSelecionado = null">
+            Mostrar todas
+          </button>
+        </div>
         <table class="dados-table">
           <thead>
             <tr>
@@ -159,8 +235,10 @@
               </td>
               <td class="time-cell hidden sm:table-cell">{{ formatarDataHora(estacao.medido_em) }}</td>
             </tr>
-            <tr v-if="estacoesFiltradas.length === 0">
-              <td colspan="6" class="empty-cell">Nenhuma estacao com leitura</td>
+            <tr v-if="estacoesDaTabela.length === 0">
+              <td colspan="6" class="empty-cell">
+                {{ municipioSelecionado ? 'Nenhuma estação neste município' : 'Nenhuma estacao com leitura' }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -180,6 +258,9 @@ import Pagination from '@/Components/Molecules/Navigation/Pagination.vue';
 import { useAtualizacaoAoVivo } from '@/Composables/useAtualizacaoAoVivo';
 import { usePrecipitacao } from '@/Composables/usePrecipitacao';
 import { useMonitorFonte } from '@/Composables/useMonitorFonte';
+import { useTheme } from '@/Composables/ui/useTheme';
+import { PREFIXO_MUNICIPIO, useChuvaPorMunicipio } from '@/Composables/meteorologia/useChuvaPorMunicipio';
+import { FAIXAS_CINDEC } from '@/Composables/meteorologia/chuvaPorMunicipio';
 import { router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
@@ -196,6 +277,8 @@ const props = defineProps({
   camadasGeo: { type: Array, default: () => [] },
   // Feicoes da camada escolhida. Chega vazia ate o operador escolher uma.
   feicoesGeo: { type: Array, default: () => [] },
+  // ibge -> { nome, redec } dos 853 municipios de MG: a malha so traz o codigo.
+  municipios: { type: Object, default: () => ({}) },
 });
 
 /*
@@ -275,10 +358,14 @@ function normalizar(texto) {
     .trim();
 }
 
+// So o filtro de rede: e a base do aviso de rede parada, que nao pode
+// depender da busca (buscar uma cidade nao para rede nenhuma).
+const estacoesDaRede = computed(() => (redeSelecionada.value === 'TODAS'
+  ? props.estacoes
+  : props.estacoes.filter((estacao) => estacao.rede === redeSelecionada.value)));
+
 const estacoesFiltradas = computed(() => {
-  const porRede = redeSelecionada.value === 'TODAS'
-    ? props.estacoes
-    : props.estacoes.filter((estacao) => estacao.rede === redeSelecionada.value);
+  const porRede = estacoesDaRede.value;
 
   const termo = normalizar(busca.value);
 
@@ -305,6 +392,15 @@ function focarPrimeiroResultado() {
     return;
   }
 
+  // No modo municipios nao ha marcador: o foco vai para o municipio da estacao.
+  if (modoEfetivo.value === 'municipios') {
+    const ibge = municipioDe(alvo);
+
+    if (ibge && mapaRef.value?.focarPoligono(`${PREFIXO_MUNICIPIO}${ibge}`)) {
+      return;
+    }
+  }
+
   mapaRef.value?.focarPonto(alvo.id);
 }
 
@@ -321,6 +417,75 @@ const opcoesDeRede = computed(() => {
 function selecionarRede(valor) {
   redeSelecionada.value = valor;
 }
+
+/*
+ * Mapa de chuva por municipio (#89). A agregacao recebe as estacoes JA
+ * filtradas por rede e busca: o mapa responde ao mesmo filtro da tabela.
+ */
+const { isDarkMode } = useTheme();
+
+const {
+  statusMalha,
+  poligonosMunicipios,
+  contornos,
+  rotulosMunicipios,
+  municipioDe,
+  nomeDoMunicipio,
+  frescorPorRede,
+} = useChuvaPorMunicipio({
+  estacoes: estacoesFiltradas,
+  escuro: isDarkMode,
+  territorio: () => props.municipios,
+  corDaClasse,
+  rotuloDaClasse,
+  formatarMm,
+  formatarDataHora,
+});
+
+const opcoesDeModo = [
+  { valor: 'municipios', rotulo: 'Municípios' },
+  { valor: 'estacoes', rotulo: 'Estações' },
+];
+
+const modoMapa = ref('municipios');
+
+// Sem a malha (falha no download), o modo municipios nao tem o que desenhar:
+// cai para os pontos em vez de mostrar um mapa vazio.
+const modoEfetivo = computed(() => (statusMalha.value === 'erro' ? 'estacoes' : modoMapa.value));
+
+// Cinza neutro (Esri Canvas, o do painel CINDEC) nos dois modos: o OSM
+// colorido competia com a escala de chuva.
+const fundoDoMapa = computed(() => (isDarkMode.value ? 'escuro' : 'claro'));
+
+/*
+ * Clique num municipio filtra a tabela para as estacoes dele. Os contornos
+ * (REDEC e estado) nao sao interativos, e as feicoes de risco tem id proprio
+ * sem o prefixo: so municipio entra aqui.
+ */
+const municipioSelecionado = ref(null);
+
+function aoClicarPoligono(id) {
+  const texto = String(id);
+
+  if (texto.startsWith(PREFIXO_MUNICIPIO)) {
+    municipioSelecionado.value = texto.slice(PREFIXO_MUNICIPIO.length);
+  }
+}
+
+const estacoesDaTabela = computed(() => (municipioSelecionado.value
+  ? estacoesFiltradas.value.filter((estacao) => municipioDe(estacao) === municipioSelecionado.value)
+  : estacoesFiltradas.value));
+
+/*
+ * Rede com estacoes e NENHUMA leitura recente esta parada. O "ultimo dado" e o
+ * da matview de estatistica da rede, o mesmo que o card mostra.
+ */
+const redesParadas = computed(() => Object.entries(frescorPorRede(estacoesDaRede.value))
+  .filter(([, situacao]) => situacao.total > 0 && situacao.recentes === 0)
+  .map(([rede]) => ({
+    rede,
+    ultimo: props.estatisticas?.[rede.toLowerCase()]?.ultima_atualizacao ?? null,
+  })));
 
 /*
  * Resumo derivado do que esta EM TELA, e nao das matviews de estatistica.
@@ -361,21 +526,21 @@ const pagina = ref(1);
 
 // Trocar de rede ou buscar sem isto deixaria o operador numa pagina que nao
 // existe mais no recorte novo, e a tabela apareceria vazia.
-watch([redeSelecionada, busca], () => {
+watch([redeSelecionada, busca, municipioSelecionado], () => {
   pagina.value = 1;
 });
 
 const paginacao = computed(() => ({
   current_page: pagina.value,
   per_page: POR_PAGINA,
-  total: estacoesFiltradas.value.length,
-  last_page: Math.max(1, Math.ceil(estacoesFiltradas.value.length / POR_PAGINA)),
+  total: estacoesDaTabela.value.length,
+  last_page: Math.max(1, Math.ceil(estacoesDaTabela.value.length / POR_PAGINA)),
 }));
 
 const estacoesDaPagina = computed(() => {
   const inicio = (pagina.value - 1) * POR_PAGINA;
 
-  return estacoesFiltradas.value.slice(inicio, inicio + POR_PAGINA);
+  return estacoesDaTabela.value.slice(inicio, inicio + POR_PAGINA);
 });
 
 function irParaPagina(numero) {
@@ -457,6 +622,22 @@ const poligonosGeo = computed(() => props.feicoesGeo.map((feicao) => ({
   cor: '#b45309',
   rotulo: `${feicao.camada_nome} — ${feicao.area_km2} km2`,
 })));
+
+// Pontos so no modo estacoes; no de municipios, o valor esta no rotulo.
+const pontosVisiveis = computed(() => (modoEfetivo.value === 'estacoes' ? pontosDoMapa.value : []));
+
+const rotulosVisiveis = computed(() => (modoEfetivo.value === 'municipios' ? rotulosMunicipios.value : []));
+
+/*
+ * Ordem = empilhamento: municipios embaixo, contornos (REDEC e estado) por
+ * cima das divisas, e a area de risco por ultimo, para nao sumir sob o
+ * preenchimento. Os contornos ficam nos dois modos: orientam tambem os pontos.
+ */
+const poligonosDoMapa = computed(() => [
+  ...(modoEfetivo.value === 'municipios' ? poligonosMunicipios.value : []),
+  ...contornos.value,
+  ...poligonosGeo.value,
+]);
 </script>
 
 <style scoped>
@@ -1001,6 +1182,96 @@ const poligonosGeo = computed(() => props.feicoesGeo.map((feicao) => ({
   color: var(--texto);
 }
 
+/* Alternancia Municipios | Estacoes: mesmos chips do filtro de rede, colados. */
+.modo-mapa {
+  display: inline-flex;
+  gap: 4px;
+}
+
+/*
+ * Aviso de rede parada, sobre o mapa. Ao lado do controle de zoom (topo
+ * esquerdo), longe do card de estatisticas (topo direito) e da legenda (base).
+ */
+.aviso-rede-parada {
+  top: 12px;
+  left: 56px;
+  max-width: 340px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 3px solid #dc2626;
+  font-size: 12px;
+  color: var(--texto);
+}
+
+.aviso-titulo {
+  color: #dc2626;
+  font-size: 12px;
+}
+
+.aviso-nota {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--texto-fraco);
+}
+
+/* Duas colunas: no modo municipios sao 11 situacoes, e uma coluna cobria o mapa. */
+.legend-grid.is-duas-colunas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+
+/* "Sem chuva" e o veu claro sobre o fundo; precisa de borda para aparecer. */
+.legend-sem-chuva {
+  background: #ffffff;
+  border: 1px solid var(--borda);
+}
+
+/* "Sem estacao" e so o contorno do municipio. */
+.legend-sem-estacao {
+  background: transparent;
+  border: 1px solid var(--texto-fraco);
+}
+
+.filtro-municipio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--borda);
+  font-size: 13px;
+  color: var(--texto);
+}
+
+.filtro-limpar {
+  padding: 4px 10px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--sup-2);
+  color: var(--texto-fraco);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filtro-limpar:hover {
+  color: var(--texto);
+}
+
+@media (max-width: 767px) {
+  /* No telefone o card de estatisticas ocupa o topo: o aviso desce para a base. */
+  .aviso-rede-parada {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+  }
+}
+
 .rede-badge {
   display: inline-block;
   padding: 2px 8px;
@@ -1070,5 +1341,17 @@ const poligonosGeo = computed(() => props.feicoesGeo.map((feicao) => ({
 .dark .inmet-container .rede-badge-cemaden {
   border-color: #a78bfa;
   color: #a78bfa;
+}
+
+.dark .inmet-container .legend-sem-chuva {
+  background: rgba(203, 213, 225, 0.2);
+}
+
+.dark .inmet-container .aviso-titulo {
+  color: #f87171;
+}
+
+.dark .inmet-container .aviso-rede-parada {
+  border-left-color: #f87171;
 }
 </style>

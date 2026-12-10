@@ -36,7 +36,8 @@ const props = defineProps({
    * ja decodificado.
    *
    * Campos opcionais, todos retrocompativeis: `estilo` { color, weight,
-   * fillColor, fillOpacity, frente } sobrepoe o estilo padrao derivado de `cor`;
+   * fillColor, fillOpacity, frente, interactive } sobrepoe o estilo padrao
+   * derivado de `cor` (interactive: false so vale na criacao da camada);
    * `popup` estruturado (mesmo formato dos pontos) tem precedencia sobre
    * `rotulo`. Com `id` estavel e o MESMO objeto geojson entre desenhos, so o
    * estilo e reaplicado (setStyle) em vez de recriar a camada -- o que importa
@@ -57,6 +58,20 @@ const props = defineProps({
   bbox: { type: Object, default: null },
   centro: { type: Array, default: () => [-18.5, -44.5] },
   zoom: { type: Number, default: 6 },
+  /**
+   * Mapa de fundo: 'osm' (padrao, o de sempre), 'claro' ou 'escuro'. Os dois
+   * ultimos sao o cinza neutro da Esri (Canvas), o do painel CINDEC: sem as
+   * cores do OSM competindo com a escala de chuva desenhada por cima.
+   */
+  fundo: { type: String, default: 'osm' },
+  /**
+   * Rotulos em pilula: [{ id, latitude, longitude, texto, prioridade, fundo, cor }].
+   *
+   * Nao interativos: o clique atravessa para o poligono embaixo. Quando dois
+   * colidem na tela, fica o de MAIOR prioridade e o outro some ate o zoom
+   * abrir espaco. `fundo` e `cor` sao cores literais (#rgb/#rrggbb).
+   */
+  rotulos: { type: Array, default: () => [] },
 });
 
 // Id proprio por instancia: as duas paginas usavam id fixo, o que quebraria se
@@ -83,6 +98,37 @@ let observador = null;
 // conseguir achar UM ponto entre centenas sem varrer a camada: a camada e um
 // layerGroup e nao guarda o id de dominio de cada marcador.
 const marcadoresPorId = new Map();
+
+// Fundo atual (tile) e o controle de atribuicao, que so existe quando o fundo
+// exige credito: o OSM aqui sempre rodou sem o controle.
+let camadaFundo = null;
+let controleAtribuicao = null;
+
+// Rotulos: a camada e a lista com a caixa de cada um, para resolver colisao
+// sem medir o DOM.
+let camadaRotulos = null;
+let rotulosDesenhados = [];
+
+const ATRIBUICAO_ESRI = 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ';
+
+/*
+ * A Esri so tem tile ate o zoom 16 no Canvas: maxNativeZoom amplia o 16 dali
+ * em diante, em vez de o mapa ficar cinza liso ao aproximar.
+ */
+const FUNDOS = {
+  osm: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    opcoes: { maxZoom: 19 },
+  },
+  claro: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    opcoes: { maxZoom: 19, maxNativeZoom: 16, attribution: ATRIBUICAO_ESRI },
+  },
+  escuro: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    opcoes: { maxZoom: 19, maxNativeZoom: 16, attribution: ATRIBUICAO_ESRI },
+  },
+};
 
 // O popup monta HTML e recebe dado de fonte externa: escapar evita que conteudo
 // do catalogo seja interpretado como marcacao.
@@ -169,7 +215,12 @@ function recriarPoligonos(itens) {
   poligonosPorId.clear();
 
   itens.forEach((poligono) => {
-    const camadaGeo = L.geoJSON(poligono.geojson, { style: estiloDoPoligono(poligono) });
+    // `interactive` so vale na criacao (nao e estilo: o setStyle o ignora).
+    // Contorno com interactive: false deixa o clique passar ao municipio de baixo.
+    const camadaGeo = L.geoJSON(poligono.geojson, {
+      style: estiloDoPoligono(poligono),
+      interactive: poligono.estilo?.interactive !== false,
+    });
     const conteudo = conteudoDoPoligono(poligono);
 
     aplicarConteudo(camadaGeo, conteudo);
@@ -265,6 +316,154 @@ function desenharPontos() {
   });
 }
 
+function trocarFundo() {
+  if (!mapa) {
+    return;
+  }
+
+  const fundo = FUNDOS[props.fundo] ?? FUNDOS.osm;
+
+  if (camadaFundo) {
+    mapa.removeLayer(camadaFundo);
+  }
+
+  // bringToBack: trocar o tema com poligonos ja desenhados nao pode por o
+  // tile por cima deles.
+  camadaFundo = L.tileLayer(fundo.url, fundo.opcoes).addTo(mapa);
+  camadaFundo.bringToBack();
+
+  // O credito vai num controle proprio, ligado so quando o fundo o exige: o
+  // mapa nasce sem attributionControl, e ligar o padrao poria um quadro vazio
+  // nas telas que usam OSM.
+  if (fundo.opcoes.attribution) {
+    controleAtribuicao ??= L.control.attribution({ prefix: false, position: 'bottomright' }).addTo(mapa);
+    controleAtribuicao.addAttribution(fundo.opcoes.attribution);
+  } else if (controleAtribuicao) {
+    controleAtribuicao.remove();
+    controleAtribuicao = null;
+  }
+}
+
+// Cor vai para dentro de um style inline: so aceita hexadecimal, para nada
+// vindo de dado virar CSS.
+function corSegura(cor, padrao) {
+  return /^#[0-9a-f]{3,8}$/i.test(String(cor ?? '')) ? cor : padrao;
+}
+
+const ALTURA_ROTULO = 18;
+// Folga entre caixas: encostadas, duas pilulas ja parecem uma so.
+const FOLGA_ROTULO = 2;
+
+function desenharRotulos() {
+  if (!mapa) {
+    return;
+  }
+
+  camadaRotulos ??= L.layerGroup().addTo(mapa);
+  camadaRotulos.clearLayers();
+  rotulosDesenhados = [];
+
+  props.rotulos.forEach((rotulo) => {
+    const lat = Number(rotulo.latitude);
+    const lon = Number(rotulo.longitude);
+
+    if (rotulo.latitude === null || rotulo.longitude === null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      return;
+    }
+
+    const texto = String(rotulo.texto ?? '');
+    // Largura estimada pela fonte fixa (11px, digitos tabulares): medir o DOM
+    // de centenas de rotulos a cada zoom custaria um reflow por rotulo.
+    const largura = Math.ceil(texto.length * 6.6 + 18);
+    const html = `<span class="mapa-rotulo-pilula" style="background:${corSegura(rotulo.fundo, '#dbeafe')};color:${corSegura(rotulo.cor, '#0f172a')}">${escapar(texto)}</span>`;
+
+    const marcador = L.marker([lat, lon], {
+      icon: L.divIcon({
+        className: 'mapa-rotulo',
+        html,
+        iconSize: [largura, ALTURA_ROTULO],
+        iconAnchor: [largura / 2, ALTURA_ROTULO / 2],
+      }),
+      interactive: false,
+      keyboard: false,
+    });
+
+    rotulosDesenhados.push({
+      marcador,
+      latlng: L.latLng(lat, lon),
+      largura,
+      prioridade: Number(rotulo.prioridade) || 0,
+    });
+  });
+
+  resolverColisoes();
+}
+
+/*
+ * Rotulo nao empilha: do maior para o menor, cada um so entra se a caixa nao
+ * encostar em nenhuma ja aceita. Roda no zoom, que e quando a distancia em
+ * pixel entre rotulos muda; arrastar o mapa desloca todos igualmente e nao
+ * cria nem desfaz colisao.
+ */
+function resolverColisoes() {
+  if (!mapa || !camadaRotulos) {
+    return;
+  }
+
+  const aceitas = [];
+  const ordenados = [...rotulosDesenhados].sort((a, b) => b.prioridade - a.prioridade);
+
+  ordenados.forEach((rotulo) => {
+    const centro = mapa.latLngToLayerPoint(rotulo.latlng);
+    const caixa = {
+      x0: centro.x - rotulo.largura / 2 - FOLGA_ROTULO,
+      x1: centro.x + rotulo.largura / 2 + FOLGA_ROTULO,
+      y0: centro.y - ALTURA_ROTULO / 2 - FOLGA_ROTULO,
+      y1: centro.y + ALTURA_ROTULO / 2 + FOLGA_ROTULO,
+    };
+
+    const colide = aceitas.some((outra) => caixa.x0 < outra.x1 && caixa.x1 > outra.x0
+      && caixa.y0 < outra.y1 && caixa.y1 > outra.y0);
+
+    if (colide) {
+      camadaRotulos.removeLayer(rotulo.marcador);
+
+      return;
+    }
+
+    aceitas.push(caixa);
+
+    if (!camadaRotulos.hasLayer(rotulo.marcador)) {
+      camadaRotulos.addLayer(rotulo.marcador);
+    }
+  });
+}
+
+/**
+ * Enquadra um poligono (pelo id de `poligonos`) e abre o popup dele.
+ *
+ * Imperativo pelo mesmo motivo do focarPonto: focar e evento, nao estado.
+ * Devolve false quando o poligono nao esta no mapa.
+ */
+function focarPoligono(id, { maxZoom = 10 } = {}) {
+  const entrada = poligonosPorId.get(String(id));
+
+  if (!mapa || !entrada) {
+    return false;
+  }
+
+  const limites = entrada.camada.getBounds();
+
+  if (!limites.isValid()) {
+    return false;
+  }
+
+  mapa.flyToBounds(limites, { padding: [24, 24], maxZoom, duration: 0.8 });
+  mapa.once('moveend', () => entrada.camada.openPopup(limites.getCenter()));
+
+  return true;
+}
+
 /**
  * Centraliza o mapa num ponto e abre o popup dele.
  *
@@ -293,7 +492,7 @@ function focarPonto(id, { zoom = 11 } = {}) {
   return true;
 }
 
-defineExpose({ focarPonto });
+defineExpose({ focarPonto, focarPoligono });
 
 // Une os limites dos poligonos pedidos em enquadrarIds; null se nenhum existe.
 function limitesDosPoligonos() {
@@ -348,12 +547,14 @@ onMounted(async () => {
 
   L.control.zoom({ position: 'topleft' }).addTo(mapa);
 
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-  }).addTo(mapa);
+  trocarFundo();
 
   desenharPoligonos();
   desenharPontos();
+  // Por ultimo: os rotulos ficam no markerPane, acima de poligonos e pontos.
+  desenharRotulos();
+
+  mapa.on('zoomend', resolverColisoes);
 
   /*
    * O container recebe altura por cadeia de `height: 100%` ate o .map-wrapper
@@ -387,6 +588,10 @@ onBeforeUnmount(() => {
     mapa = null;
     camada = null;
     camadaPoligonos = null;
+    camadaFundo = null;
+    controleAtribuicao = null;
+    camadaRotulos = null;
+    rotulosDesenhados = [];
     poligonosPorId.clear();
     marcadoresPorId.clear();
   }
@@ -396,6 +601,8 @@ onBeforeUnmount(() => {
 watch(() => props.pontos, desenharPontos, { deep: true });
 watch(() => props.poligonos, desenharPoligonos, { deep: true });
 watch(() => props.enquadrarIds, enquadrar);
+watch(() => props.rotulos, desenharRotulos, { deep: true });
+watch(() => props.fundo, trocarFundo);
 </script>
 
 <style scoped>
@@ -422,5 +629,32 @@ watch(() => props.enquadrarIds, enquadrar);
   right: 0.75rem;
   bottom: 0.75rem;
   z-index: 10;
+}
+</style>
+
+<!--
+  Nao-scoped de proposito: o HTML do rotulo e do Leaflet (divIcon), criado fora
+  do template, e nao recebe o atributo do scope.
+-->
+<style>
+/* Sobrepoe o .leaflet-div-icon padrao (quadro branco com borda). */
+.mapa-rotulo {
+  background: transparent;
+  border: 0;
+}
+
+.mapa-rotulo-pilula {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.3);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  font: 600 11px/1 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 </style>

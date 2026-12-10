@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\Cemaden\Repositories\CemadenRepository;
 use App\Modules\Geoespacial\Repositories\GeoCamadaRepository;
 use App\Modules\Inmet\Repositories\InmetRepository;
+use App\Modules\Inmet\Support\EstacaoDoMapa;
+use App\Modules\Inmet\Support\TerritorioDoMapa;
 use App\Modules\Medalhao\Models\IngestaoBruta;
 use App\Modules\Medalhao\Registry\IngestorRegistry;
 use App\Modules\Shared\Geo\CaixaEnvolvente;
@@ -60,6 +62,10 @@ class InmetIndexController extends Controller
             // morto para o operador que olha uma.
             'camadasGeo' => $this->geoespacial->camadas()->all(),
             'feicoesGeo' => $camadaGeoId !== null ? $this->geoespacial->mapa($camadaGeoId)->all() : [],
+            // Nome e REDEC por IBGE, para o mapa de chuva por municipio (#89):
+            // a malha do front so traz o codigo. Fica fora do only das
+            // atualizacoes ao vivo -- nao muda com a coleta.
+            'municipios' => TerritorioDoMapa::municipiosMg(),
         ]);
     }
 
@@ -81,48 +87,11 @@ class InmetIndexController extends Controller
      */
     private function estacoesUnificadas(?int $camadaGeoId = null): array
     {
-        // Só os campos que a tela realmente usa. As matviews carregam umidade,
-        // pressao e vento, que nenhuma coluna nem popup le: com 890 estacoes,
-        // manda-los seria payload morto.
-        $estacoes = $this->inmet->mapa($camadaGeoId)->map(static fn (object $e): array => [
-            // Prefixo obrigatorio: os ids vem de bigserial independentes em cada
-            // matview e colidem entre as redes, o que quebraria o :key do v-for
-            // e a identidade dos marcadores no mapa.
-            'id' => "inmet-{$e->id}",
-            'rede' => 'INMET',
-            'codigo_estacao' => $e->codigo_estacao,
-            'nome_estacao' => $e->nome_estacao,
-            'municipio' => $e->municipio,
-            'tipo' => 'Automática',
-            'latitude' => $e->latitude,
-            'longitude' => $e->longitude,
-            'medido_em' => $e->medido_em,
-            'precipitacao' => $e->precipitacao,
-            'classe_precipitacao' => $e->classe_precipitacao,
-            'temperatura' => $e->temperatura,
-            // Cota vinda do inventario do INMET: 61 de 61 preenchidas.
-            'altitude' => $e->altitude,
-        ])->all();
-
-        $estacoes = array_merge($estacoes, $this->cemaden->mapa($camadaGeoId)->map(static fn (object $e): array => [
-            'id' => "cemaden-{$e->id}",
-            'rede' => 'CEMADEN',
-            'codigo_estacao' => $e->codigo_estacao,
-            'nome_estacao' => $e->nome_estacao,
-            'municipio' => $e->municipio,
-            'tipo' => $e->tipo,
-            'latitude' => $e->latitude,
-            'longitude' => $e->longitude,
-            'medido_em' => $e->medido_em,
-            'precipitacao' => $e->acumulado_24h,
-            'classe_precipitacao' => $e->classe_precipitacao,
-            // O feed do CEMADEN nao traz temperatura: e rede pluviometrica.
-            'temperatura' => null,
-            // Nem cota. As 830 ficam sem altimetria ate o MDE entrar por
-            // raster -- ai a cota vem de ST_Value(rast, geom), igual para as
-            // duas redes, e deixa de depender do que a fonte publica.
-            'altitude' => null,
-        ])->all());
+        // O formato de cada rede mora em EstacaoDoMapa, que tem teste proprio.
+        $estacoes = array_merge(
+            $this->inmet->mapa($camadaGeoId)->map(EstacaoDoMapa::deInmet(...))->all(),
+            $this->cemaden->mapa($camadaGeoId)->map(EstacaoDoMapa::deCemaden(...))->all(),
+        );
 
         // Ordena o conjunto ja unificado, e nao cada rede: senao as 60 do INMET
         // ficariam todas antes das 830 do CEMADEN e a primeira pagina da tabela
