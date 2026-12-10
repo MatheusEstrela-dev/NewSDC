@@ -89,7 +89,9 @@ readonly class RatEnvolvidoDTO
         $p = [];
 
         return new self(
-            id:                            self::asStringOrNull($data['id'] ?? null),
+            // A tela da um id provisorio (Date.now()) ao envolvido novo: so UUID e id de
+            // verdade; o resto e envolvido novo (o rascunho regrava a lista inteira).
+            id:                            self::asUuidOrNull($data['id'] ?? null),
             seq:                           self::asIntOrNull(self::ler($data, $p, 'seq')),
             gTipoPessoa:                   self::asStringOrNull(self::ler($data, $p, 'g_tipo_pessoa', 'tipo_envolvimento')),
             gLesaoGrau:                    self::asStringOrNull(self::ler($data, $p, 'g_lesao_grau')),

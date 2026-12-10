@@ -248,7 +248,7 @@ readonly class RatVistoriaDTO
         $p = [];
 
         return new self(
-            id: self::asStringOrNull($data['id'] ?? null),
+            id: self::asUuidOrNull($data['id'] ?? null),
 
             // Solicitante
             vSolicitanteNome:     self::asStringOrNull(self::ler($data, $p, 'v_solicitante_nome', 'solicitante.nome')),
