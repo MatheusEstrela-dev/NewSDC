@@ -164,12 +164,19 @@ class RatWriteService
     public function saveDraft(string $id, RatRelatosDTO $relatos): RatOcorrencia
     {
         return DB::transaction(function () use ($id, $relatos) {
-            $ocorrencia = RatOcorrencia::findOrFail($id);
+            // FOR UPDATE: dois salvamentos simultaneos do mesmo RAT vazio nao
+            // podem publicar o RegistroCompletoV1 duas vezes.
+            $ocorrencia = RatOcorrencia::lockForUpdate()->findOrFail($id);
 
             // Após o prazo de 48h, o RAT fica bloqueado para edição
             if ($ocorrencia->prazo_edicao && $ocorrencia->prazo_edicao->isPast()) {
                 abort(422, 'O prazo de edição de 48h foi encerrado. Este RAT não pode mais ser alterado.');
             }
+
+            // RAT aberto vazio pelo botao "Novo RAT" (create()): o primeiro
+            // salvamento com conteudo e a entrega que o POST rat fazia ao
+            // criar, e publica o RegistroCompletoV1 que a criacao vazia pulou.
+            $primeiroConteudo = $relatos->temConteudo && ! $this->temRelatos($id);
 
             // Via modelo, e nao `where(...)->update()`: observer do Eloquent nao
             // dispara para escrita em massa, e a listagem depende dele.
@@ -180,8 +187,21 @@ class RatWriteService
 
             $this->salvarRelatos($id, $relatos, substituirListas: true);
 
+            if ($primeiroConteudo) {
+                $this->publicarRegistroCompleto($ocorrencia, $this->actorUserId());
+            }
+
             return RatOcorrencia::find($id);
         });
+    }
+
+    /**
+     * O RAT ja recebeu algum relato (dados gerais, recursos, envolvidos ou
+     * vistoria)? Falso so no RAT recem-aberto pelo botao "Novo RAT".
+     */
+    public function temRelatos(string $id): bool
+    {
+        return RatOcorrenciaRelato::where('ocorrencia_id', $id)->exists();
     }
 
     public const MSG_PRAZO_EDICAO_ENCERRADO = 'O prazo de edição de 48h foi encerrado. Este RAT não pode mais ser alterado.';

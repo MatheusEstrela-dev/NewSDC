@@ -293,7 +293,7 @@ const navigationIndex = computed(() => [
     { id: 'adm_roles', title: 'Cargos e Funções', subtitle: 'Definição de Papéis', url: safeRoute('admin.permissions.roles.index'), icon: 'shield', category: 'admin', keywords: ['admin', 'roles', 'cargos'] },
 
     // Actions
-    { id: 'act_rat', title: 'Novo RAT', subtitle: 'Criar Relatório', url: safeRoute('rat.create'), icon: 'document', category: 'actions', keywords: ['criar', 'novo', 'adicionar'] },
+    { id: 'act_rat', title: 'Novo RAT', subtitle: 'Criar Relatório', url: safeRoute('rat.iniciar'), method: 'post', icon: 'document', category: 'actions', keywords: ['criar', 'novo', 'adicionar'] },
     { id: 'act_dem', title: 'Nova Demanda', subtitle: 'Abrir Chamado', url: safeRoute('demandas.create'), icon: 'checkbadge', category: 'actions', keywords: ['criar', 'novo', 'adicionar'] },
     { id: 'act_logout', title: 'Sair do Sistema', subtitle: 'Fazer Logout', url: safeRoute('logout'), icon: 'logout', category: 'actions', method: 'post', keywords: ['sair', 'logoff'] },
 ].filter(Boolean));
@@ -301,7 +301,7 @@ const navigationIndex = computed(() => [
 // Quick Actions — acoes e navegacao rapida
 const quickActions = computed(() => [
   // Acoes rapidas
-  { id: 'qa_rat',  title: 'Novo RAT',      subtitle: 'Criar Relatório de Atendimento', url: safeRoute('rat.create'),      icon: 'document',    type: 'action' },
+  { id: 'qa_rat',  title: 'Novo RAT',      subtitle: 'Criar Relatório de Atendimento', url: safeRoute('rat.iniciar'),     method: 'post', icon: 'document',    type: 'action' },
   { id: 'qa_dem',  title: 'Nova Demanda',   subtitle: 'Abrir um chamado',              url: safeRoute('demandas.create'),  icon: 'checkbadge',  type: 'action' },
   // Modulos principais
   { id: 'qa_dec',  title: 'Decretações',    subtitle: 'Gestão de Decretos (SEAD)',     url: safeRoute('decretacoes.index'), icon: 'scale',       type: 'navigation' },

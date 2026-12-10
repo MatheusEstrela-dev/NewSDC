@@ -82,7 +82,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { useToast } from '@/Composables/useToast';
 import ClipboardIcon from '@/Components/Icons/ClipboardIcon.vue';
@@ -105,12 +105,33 @@ import '../../../css/pages/rat/rat.css';
 defineOptions({ layout: AuthenticatedLayout });
 
 // Tabela oficial do COBRADE, enviada por RatUnifiedController::create().
-defineProps({
+const props = defineProps({
   cobrades: { type: Array, default: () => [] },
+  // RAT ja numerado pelo botao "Novo RAT" (POST rat/iniciar): { id, numero_bos, protocolo, status }.
+  rat: { type: Object, default: null },
+  // Rastro do formulario (RastroDoRat): volta em cada salvamento no header X-Rat-Rastro.
+  rastro: { type: String, default: null },
 });
 
-// RAT reativo: começa vazio, atualizado após o primeiro save com id e numero_bos
-const ratData = reactive({ id: null, protocolo: null, numero_bos: null, status: 'rascunho' });
+// RAT reativo: nasce com o id e o numero gerados no clique em "Novo RAT";
+// os salvamentos sao todos rascunho (PATCH rat/{id}/draft).
+const ratData = reactive({
+  id:         props.rat?.id ?? null,
+  protocolo:  props.rat?.protocolo ?? null,
+  numero_bos: props.rat?.numero_bos ?? null,
+  status:     'rascunho',
+});
+
+// Tela aberta sem RAT (menu, busca, pagina inicial, link salvo): gera o numero
+// agora, pelo mesmo POST do botao. replace: a entrada sem RAT sai do historico,
+// e voltar nao gera outro numero.
+onMounted(() => {
+  if (ratData.id) return;
+  router.post(route('rat.iniciar'), {}, {
+    replace: true,
+    headers: props.rastro ? { 'X-Rat-Rastro': props.rastro } : {},
+  });
+});
 
 const {
   recursos,
@@ -181,6 +202,7 @@ async function salvarComAnexos(formData, successMessage = 'RAT salvo com sucesso
   // apos o login regenerar a sessao (419 no primeiro save) e tem precedencia
   // sobre o X-XSRF-TOKEN fresco que o axios ja manda sozinho via cookie.
   const headers = { Accept: 'application/json' };
+  if (props.rastro) headers['X-Rat-Rastro'] = props.rastro;
 
   try {
     let currentId = ratData.id;

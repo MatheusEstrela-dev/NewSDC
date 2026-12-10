@@ -215,17 +215,92 @@ class RatUnifiedController extends BaseController
         return (int) $stmt->fetchColumn();
     }
 
-    public function create(): Response
+    /**
+     * Botao "Novo RAT": cria o RAT vazio ja numerado e abre a tela de criacao
+     * nele. O numero sai aqui, no servidor e na fila da trava da numeracao
+     * (RatProtocoloService), e nao ao abrir a tela por GET: GET se repete ao
+     * recarregar e pre-carregar, e cada repeticao gastaria um numero.
+     */
+    public function iniciar(Request $request): RedirectResponse
     {
-        // A unica leitura aqui e a tabela de referencia do COBRADE (66 linhas):
-        // sem ela o select da aba Dados Gerais nao teria o que exibir.
+        $inicio = hrtime(true);
+        // A tela sem RAT (menus, busca) chama este POST mandando o seu rastro.
+        $rastro = RastroDoRat::atual() ?? RastroDoRat::novo();
+        RastroDoRat::usar($rastro);
+
+        try {
+            $ocorrencia = $this->writeService->create();
+        } catch (\Throwable $e) {
+            Log::error('Erro ao iniciar RAT: '.$e->getMessage(), ['exception' => $e]);
+            RastroDoRat::registrar('erro', ['erro' => $e::class.': '.Str::limit($e->getMessage(), 300)]);
+
+            return redirect()->route('rat.index')->with('error', 'Não foi possível gerar o número do RAT. Tente novamente.');
+        }
+
+        RastroDoRat::registrar('iniciado', [
+            'rat_id'     => $ocorrencia->id,
+            'numero'     => $ocorrencia->numero_bos,
+            'duracao_ms' => round((hrtime(true) - $inicio) / 1e6, 1),
+        ]);
+
+        return redirect()
+            ->route('rat.create', ['rat' => $ocorrencia->id])
+            ->with(RastroDoRat::SESSAO, $rastro);
+    }
+
+    public function create(Request $request): Response|RedirectResponse
+    {
+        // A unica leitura de referencia aqui e o COBRADE (66 linhas): sem ela o
+        // select da aba Dados Gerais nao teria o que exibir.
+        $ratId = $request->query('rat');
+
+        // Sem RAT (menus, busca, pagina inicial, link salvo): a tela chama
+        // rat/iniciar ao montar e volta aqui com o RAT numerado.
+        if ($ratId === null) {
+            return Inertia::render('Rat/RatCreate', [
+                'cobrades' => Cobrade::opcoes(),
+                'rat'      => null,
+                'rastro'   => RastroDoRat::novo(),
+            ]);
+        }
+
+        $ocorrencia = is_string($ratId) && Str::isUuid($ratId) ? RatOcorrencia::find($ratId) : null;
+        if (! $ocorrencia) {
+            return redirect()->route('rat.index')->with('error', 'RAT não encontrado.');
+        }
+
+        // A tela de criacao comeca em branco: aberta num RAT que ja tem
+        // conteudo, o primeiro salvamento sobrescreveria o que existe. Recarregar
+        // depois de salvar, RAT de outro autor ou finalizado vao para a edicao.
+        if ($ocorrencia->isFinalizada()
+            || (int) $ocorrencia->created_by !== (int) Auth::id()
+            || $this->writeService->temRelatos((string) $ocorrencia->id)) {
+            return redirect()->to($this->boUrl((string) $ocorrencia->id));
+        }
+
+        // Rastro do POST rat/iniciar (flash); recarregando a tela, um novo.
+        $rastro = RastroDoRat::valido($request->session()->get(RastroDoRat::SESSAO)) ?? RastroDoRat::novo();
+        RastroDoRat::registrar('tela.aberta', [
+            'rastro' => $rastro,
+            'rat_id' => $ocorrencia->id,
+            'numero' => $ocorrencia->numero_bos,
+        ]);
+
         return Inertia::render('Rat/RatCreate', [
             'cobrades' => Cobrade::opcoes(),
+            'rat'      => [
+                'id'         => $ocorrencia->id,
+                'numero_bos' => $ocorrencia->numero_bos,
+                'protocolo'  => $ocorrencia->numero_bos,
+                'status'     => 'rascunho',
+            ],
+            'rastro'   => $rastro,
         ]);
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
+        $inicio = hrtime(true);
         $traceId = $this->ratDebugTraceId($request);
 
         try {

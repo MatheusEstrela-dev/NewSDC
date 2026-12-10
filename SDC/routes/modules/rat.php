@@ -31,6 +31,10 @@ Route::prefix('rat')->name('rat.')->group(function () {
     Route::get('/',       [RatUnifiedController::class, 'index'])->name('index')->middleware('can:rat.protocolos.view');
     Route::get('/create', [RatUnifiedController::class, 'create'])->name('create')->middleware('can:rat.protocolos.create');
     Route::post('/',      [RatUnifiedController::class, 'store'])->name('store')->middleware('can:rat.protocolos.create');
+    // Botao "Novo RAT": cria o RAT ja numerado e abre a tela de criacao nele.
+    // POST, e nao GET: um GET que gera numero e disparado por recarregar,
+    // pre-carregar ou voltar no historico, e cada disparo gastaria um numero.
+    Route::post('/iniciar', [RatUnifiedController::class, 'iniciar'])->name('iniciar')->middleware('can:rat.protocolos.create');
 
     // Export / Statistics
     Route::get('/export',       [RatUnifiedController::class, 'export'])->name('export')->middleware('can:rat.protocolos.export');

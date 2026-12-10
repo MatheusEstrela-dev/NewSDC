@@ -30,12 +30,10 @@
             </Button>
           </Link>
 
-          <!-- Botao Criar - Responsivo -->
-          <Link v-if="canCreate" :href="route('rat.create')">
-            <Button variant="primary" size="md" :icon="PlusIcon" icon-position="left">
-              <span>Novo RAT</span>
-            </Button>
-          </Link>
+          <!-- Botao Criar - Responsivo. Gera o numero no clique (POST rat/iniciar). -->
+          <Button v-if="canCreate" variant="primary" size="md" :icon="PlusIcon" icon-position="left" :loading="iniciandoRat" @click="iniciarRat">
+            <span>Novo RAT</span>
+          </Button>
         </div>
       </template>
     </PageHeader>
@@ -241,6 +239,17 @@ const { isMobile } = useMobile();
 const viewMode = ref(isMobile.value ? 'grid' : 'table'); // grid no mobile, table no desktop
 
 const { show: toast } = useToast();
+
+// "Novo RAT": o numero sai no clique (POST rat/iniciar) e a tela de criacao
+// ja abre com ele. A trava evita que um duplo clique gere dois RATs.
+const iniciandoRat = ref(false);
+function iniciarRat() {
+  if (iniciandoRat.value) return;
+  iniciandoRat.value = true;
+  router.post(route('rat.iniciar'), {}, {
+    onFinish: () => { iniciandoRat.value = false; },
+  });
+}
 
 // Estado para confirmação de exclusão
 const showDeleteModal = ref(false);
