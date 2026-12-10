@@ -23,13 +23,14 @@ import notification from '../../images/modulos/notification.png?url';
 import user from '../../images/modulos/user.png?url';
 import trofeu from '../../images/modulos/trofeu.png?url';
 import inventario from '../../images/modulos/inventario.png?url';
+import montanha from '../../images/modulos/montanha.png?url';
 
 // Catalogo bruto (todas as artes disponiveis).
 export const ICONS = {
   apartment, box, chart, cistern, drop, file, house, hydrant,
   'office-building': officeBuilding, shield, 'tank-truck': tankTruck,
   'heart-attack': heartAttack, 'help-desk': helpDesk, bookshelf, certificate, clock, mountains,
-  notification, trofeu, inventario,
+  notification, trofeu, inventario, montanha,
 };
 
 // Mapa modulo -> icone (confirmado pelo usuario).
@@ -52,7 +53,7 @@ export const MODULE_ICONS = {
   demandas: helpDesk,
   treinamento: certificate,
   plantao: clock,
-  pae: mountains,
+  pae: montanha,
   notificacoes: notification,
   permissionamento: user,
   inventario,
