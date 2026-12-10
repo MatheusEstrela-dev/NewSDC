@@ -198,6 +198,16 @@ return [
         ],
 
         // Canal para jobs falhados
+        // Rastro do RAT (App\Modules\Rat\Support\RastroDoRat): abertura da tela,
+        // numeracao (espera na trava), criacao e rascunhos. Sem dados pessoais.
+        'rat' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/rat.log'),
+            'level' => 'info',
+            'days' => 30,
+            'replace_placeholders' => true,
+        ],
+
         'jobs' => [
             'driver' => 'daily',
             'path' => storage_path('logs/jobs.log'),

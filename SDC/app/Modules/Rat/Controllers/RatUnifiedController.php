@@ -26,6 +26,7 @@ use App\Modules\Rat\Models\Relatos\RatRelatoDadosGerais;
 use App\Modules\Rat\Models\Relatos\RatRelatoEnvolvidos;
 use App\Modules\Rat\Models\Relatos\RatRelatoRecurso;
 use App\Modules\Rat\Models\Relatos\RatRelatoVistoria;
+use App\Modules\Rat\Support\RastroDoRat;
 use App\Http\Controllers\Traits\AsynchronousResponse;
 use App\Jobs\Rat\ExportRatToCsvJob;
 use App\Modules\Rat\Services\RatAttachmentService;
@@ -46,6 +47,7 @@ use Illuminate\Routing\Controller as BaseController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Arr;
 use Inertia\Inertia;
@@ -264,6 +266,12 @@ class RatUnifiedController extends BaseController
                 ],
             ]);
 
+            RastroDoRat::registrar('criado', [
+                'rat_id'     => $ocorrencia->id,
+                'numero'     => $ocorrencia->numero_bos,
+                'duracao_ms' => round((hrtime(true) - $inicio) / 1e6, 1),
+            ]);
+
             if ($request->expectsJson() || $request->wantsJson()) {
                 return response()->json([
                     'success'    => true,
@@ -278,6 +286,7 @@ class RatUnifiedController extends BaseController
                 ->with('success', 'Ocorrência RAT criada com sucesso!');
         } catch (\Exception $e) {
             Log::error('Erro ao criar RAT: ' . $e->getMessage(), ['exception' => $e]);
+            RastroDoRat::registrar('erro', ['erro' => $e::class.': '.Str::limit($e->getMessage(), 300)]);
 
             if ($request->expectsJson() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
@@ -432,19 +441,39 @@ class RatUnifiedController extends BaseController
 
     public function draft(Request $request, string $id): RedirectResponse|JsonResponse
     {
+        $inicio = hrtime(true);
         // Fora do try: o catch(\Throwable) abaixo transformaria o 422 da
         // validacao em 500 generico.
         $relatos = RatRelatosDTO::fromArray($request->validate(self::REGRAS_RELATOS));
+
+        $abas = array_keys(array_filter([
+            'dados_gerais' => $relatos->dadosGerais !== null,
+            'recursos'     => $relatos->recursos !== null,
+            'envolvidos'   => $relatos->envolvidos !== null,
+            'vistoria'     => $relatos->vistoria !== null,
+        ]));
 
         try {
             $ocorrencia = $this->writeService->saveDraft($id, $relatos);
         } catch (\Throwable $e) {
             Log::error('Erro ao salvar rascunho RAT', ['id' => $id, 'error' => $e->getMessage()]);
+            RastroDoRat::registrar('rascunho.erro', [
+                'rat_id' => $id,
+                'abas'   => $abas,
+                'erro'   => $e::class.': '.Str::limit($e->getMessage(), 300),
+            ]);
             if ($request->expectsJson() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Erro ao salvar: ' . $e->getMessage()], 500);
             }
             return redirect()->to($this->boUrl($id))->with('error', 'Erro ao salvar rascunho.');
         }
+
+        RastroDoRat::registrar('rascunho.salvo', [
+            'rat_id'     => $id,
+            'numero'     => $ocorrencia?->numero_bos,
+            'abas'       => $abas,
+            'duracao_ms' => round((hrtime(true) - $inicio) / 1e6, 1),
+        ]);
 
         if ($request->expectsJson() || $request->wantsJson()) {
             return response()->json([

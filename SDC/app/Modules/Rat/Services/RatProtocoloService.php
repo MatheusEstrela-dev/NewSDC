@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Rat\Services;
 
 use App\Modules\Rat\Models\RatOcorrencia;
+use App\Modules\Rat\Support\RastroDoRat;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,7 +18,7 @@ class RatProtocoloService
     public function generate(): string
     {
         return DB::transaction(function () {
-            $this->travarNumeracao();
+            $esperaMs = $this->travarNumeracao();
 
             $year = now()->year;
             $seq  = $this->getLatestSequence($year) + 1;
@@ -25,7 +26,14 @@ class RatProtocoloService
             // Formato: YYYY-SEQUENCE-SUFFIX
             // SEQUENCE: número sequencial único (incrementa a cada novo RAT raiz)
             // SUFFIX: 001 para o RAT raiz (000 nos primeiros de 2026), seguinte para os relacionados
-            return sprintf('%d-%09d-001', $year, $seq);
+            $numero = sprintf('%d-%09d-001', $year, $seq);
+
+            RastroDoRat::registrar('protocolo.gerado', [
+                'numero'          => $numero,
+                'espera_trava_ms' => $esperaMs,
+            ]);
+
+            return $numero;
         });
     }
 
@@ -45,29 +53,45 @@ class RatProtocoloService
 
         [, $year, $sequence] = $m;
 
-        return DB::transaction(function () use ($year, $sequence) {
-            $this->travarNumeracao();
+        return DB::transaction(function () use ($year, $sequence, $numeroOrigem) {
+            $esperaMs = $this->travarNumeracao();
 
             $sufixo = (int) RatOcorrencia::withTrashed()
                 ->where('numero_bos', 'like', "{$year}-{$sequence}-%")
                 ->selectRaw("MAX(CAST(SPLIT_PART(numero_bos, '-', 3) AS INTEGER)) AS sufixo")
                 ->value('sufixo');
 
-            return sprintf('%s-%s-%03d', $year, $sequence, $sufixo + 1);
+            $numero = sprintf('%s-%s-%03d', $year, $sequence, $sufixo + 1);
+
+            RastroDoRat::registrar('protocolo.relacionado', [
+                'numero'          => $numero,
+                'origem'          => $numeroOrigem,
+                'espera_trava_ms' => $esperaMs,
+            ]);
+
+            return $numero;
         });
     }
 
-    /** Uma fila so para toda numeracao de RAT (raiz e relacionado). */
-    private function travarNumeracao(): void
+    /**
+     * Uma fila so para toda numeracao de RAT (raiz e relacionado).
+     *
+     * @return float milissegundos esperando a vez (vai para o rastro do RAT)
+     */
+    private function travarNumeracao(): float
     {
         if (DB::getDriverName() !== 'pgsql') {
-            return;
+            return 0.0;
         }
 
         // lock_timeout padrao do banco (3s) estoura em rajada de cadastros: quem espera
         // a vez na fila nao pode falhar. SET LOCAL morre com a transacao (seguro no pool).
         DB::statement("SET LOCAL lock_timeout = '20s'");
+
+        $inicio = hrtime(true);
         DB::statement("SELECT pg_advisory_xact_lock(hashtext('rat_protocolo_seq'))");
+
+        return round((hrtime(true) - $inicio) / 1e6, 1);
     }
 
     private function getLatestSequence(int $year): int
