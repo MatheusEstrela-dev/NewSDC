@@ -202,6 +202,77 @@
   margin-bottom: 0.5rem;
 }
 
+/* Titulo clicavel: recolhe/expande os itens da secao (Sidebar.vue, alternarSecao). */
+.nav-section-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: color 0.15s ease, margin-bottom 0.22s ease;
+}
+
+.nav-section-toggle:hover,
+.nav-section-toggle:focus-visible {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.nav-section-toggle:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.6);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.nav-section-toggle[aria-expanded="false"] {
+  margin-bottom: 0;
+}
+
+.nav-section-chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  opacity: 0.6;
+  transition: transform 0.22s ease;
+}
+
+.nav-section-toggle[aria-expanded="false"] .nav-section-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Altura animada sem medir em JS: a linha do grid vai de 1fr a 0fr. */
+.nav-section-body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.secoes-animadas .nav-section-body {
+  transition: grid-template-rows 0.22s ease, opacity 0.22s ease;
+}
+
+.nav-section-body.is-closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/* min-height 0 deixa a linha encolher; o padding/margin negativo da folga ao
+   anel de foco do primeiro e do ultimo item, que o overflow cortaria. */
+.nav-section-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding-block: 2px;
+  margin-block: -2px;
+}
+
+/* Secao recolhida: so o titulo, com menos respiro ate a proxima. */
+.nav-section:has(> .nav-section-body.is-closed) {
+  margin-bottom: 0.75rem;
+}
+
 .nav-group {
   margin-bottom: 0.25rem;
 }

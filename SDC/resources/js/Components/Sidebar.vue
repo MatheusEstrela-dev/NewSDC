@@ -107,6 +107,7 @@
         v-else
         ref="sidebarNav"
         class="sidebar-nav sidebar-view sidebar-view-main"
+        :class="{ 'secoes-animadas': animarSecoes }"
         :inert="activeSubmenu !== null"
         @mouseenter="onMouseEnter"
         @mouseleave="onMouseLeave"
@@ -115,7 +116,22 @@
       >
         <!-- PRINCIPAL -->
       <div class="nav-section" data-tour="sidebar-principal">
-        <div v-show="!isCollapsed" class="nav-section-title">PRINCIPAL</div>
+        <button
+          v-show="!isCollapsed"
+          type="button"
+          class="nav-section-title nav-section-toggle"
+          :aria-expanded="secaoAberta('principal')"
+          :title="secaoAberta('principal') ? 'Recolher Principal' : 'Expandir Principal'"
+          @click="alternarSecao('principal')"
+        >
+          <span>PRINCIPAL</span>
+          <svg class="nav-section-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        <div class="nav-section-body" :class="{ 'is-closed': !secaoAberta('principal') }" :inert="!secaoAberta('principal')" data-secao="principal">
+        <div class="nav-section-inner">
+
         <NavItem
           :href="route('dashboard')"
           :active="isRouteActive('dashboard')"
@@ -124,6 +140,17 @@
         >
           Visão Geral
         </NavItem>
+
+        <NavItem
+          v-if="canSeeAlertas && _routes.hasAlertas"
+          :href="route('alertas.index')"
+          :active="isRouteActive('alertas.*')"
+          icon="megaphone"
+          :collapsed="isCollapsed"
+        >
+          Alertas
+        </NavItem>
+
         <!-- DEMANDAS - drill-down (abre submenu como nova seccao) -->
         <button
           v-if="canSeeDemandasGroup"
@@ -146,15 +173,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>
         </button>
-        <NavItem
-          v-if="canSeeRat && _routes.hasRat"
-          :href="ratHref"
-          :active="isRouteActive('rat.*')"
-          icon="rat-clipboard"
-          :collapsed="isCollapsed"
-        >
-          RAT
-        </NavItem>
+
         <NavItem
           v-if="canSeePae && _routes.hasPae"
           :href="paeHref"
@@ -164,6 +183,7 @@
         >
           PAE
         </NavItem>
+
         <NavItem
           v-if="canSeePlantao && _routes.hasPlantao"
           :href="route('plantao.index')"
@@ -173,31 +193,37 @@
         >
           Plantão Diário
         </NavItem>
+
         <NavItem
-          v-if="canSeeAlertas && _routes.hasAlertas"
-          :href="route('alertas.index')"
-          :active="isRouteActive('alertas.*')"
-          icon="megaphone"
+          v-if="canSeeRat && _routes.hasRat"
+          :href="ratHref"
+          :active="isRouteActive('rat.*')"
+          icon="rat-clipboard"
           :collapsed="isCollapsed"
         >
-          Alertas
+          RAT
         </NavItem>
+        </div>
+        </div>
       </div>
 
       <!-- MÓDULOS DE GESTÃO -->
       <div class="nav-section" data-tour="sidebar-modulos">
-        <div v-show="!isCollapsed" class="nav-section-title">MÓDULOS DE GESTÃO</div>
-
-        <!-- DECRETACOES -->
-        <NavItem
-          v-if="canSeeDecretacoes && _routes.hasDecretacoes"
-          :href="route('decretacoes.index')"
-          :active="isRouteActive('decretacoes.*')"
-          icon="scale"
-          :collapsed="isCollapsed"
+        <button
+          v-show="!isCollapsed"
+          type="button"
+          class="nav-section-title nav-section-toggle"
+          :aria-expanded="secaoAberta('modulos')"
+          :title="secaoAberta('modulos') ? 'Recolher Módulos de Gestão' : 'Expandir Módulos de Gestão'"
+          @click="alternarSecao('modulos')"
         >
-          Decretacoes
-        </NavItem>
+          <span>MÓDULOS DE GESTÃO</span>
+          <svg class="nav-section-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        <div class="nav-section-body" :class="{ 'is-closed': !secaoAberta('modulos') }" :inert="!secaoAberta('modulos')" data-secao="modulos">
+        <div class="nav-section-inner">
 
         <!-- Ajuda Humanitaria - drill-down (abre submenu como nova seccao) -->
         <button
@@ -222,51 +248,29 @@
           </svg>
         </button>
 
-        <!-- COMPDEC / Orgaos -->
+        <!-- Camadas geoespaciais -->
         <NavItem
-          v-if="canSeeOrgaos && _routes.hasCompdec"
-          :href="route('compdec.index')"
-          :active="isRouteActive('compdec.*')"
-          icon="building"
+          v-if="canSeeMeteorologia && _routes.hasGeoespacial"
+          :href="route('geoespacial.index', undefined, false)"
+          :active="isRouteActive('geoespacial.index') || isRouteActive('geoespacial.show')"
+          icon="map"
           :collapsed="isCollapsed"
         >
-          Orgaos
+          Camadas de Risco
         </NavItem>
 
-        <!-- CEDEC / Prefeituras -->
-        <NavItem
-          v-if="canSeeCedecPrefeituras && _routes.hasCedec"
-          :href="route('cedec.prefeituras.index')"
-          :active="isRouteActive('cedec.*')"
-          icon="building"
-          :collapsed="isCollapsed"
-        >
-          Prefeituras
-        </NavItem>
-
-        <!-- Notas Tecnicas -->
-        <NavItem
-          v-if="canSeeNotasTecnicas && _routes.hasNotasTecnicas"
-          :href="route('notas-tecnicas.index')"
-          :active="isRouteActive('notas-tecnicas.*')"
-          icon="notas-tecnicas"
-          :collapsed="isCollapsed"
-        >
-          Notas Tecnicas
-        </NavItem>
-
-        <!-- TDAP - drill-down (abre submenu como nova seccao) -->
+        <!-- Capacitacoes - drill-down (abre submenu como nova seccao) -->
         <button
-          v-if="canSeeTdap"
-          @click="openSubmenu('tdap')"
+          v-if="canSeeTreinamentoGroup"
+          @click="openSubmenu('treinamentos')"
           class="nav-group-toggle nav-drilldown"
-          :class="{ 'is-active-route': isRouteActive('tdap.*') }"
-          :title="isCollapsed ? 'TDAP' : ''"
+          :class="{ 'is-active-route': isRouteActive('treinamentos.*') }"
+          :title="isCollapsed ? 'Capacitações' : ''"
         >
           <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
           </svg>
-          <span v-show="!isCollapsed">TDAP</span>
+          <span v-show="!isCollapsed">Capacitações</span>
           <svg
             v-show="!isCollapsed"
             class="nav-arrow nav-arrow-drill"
@@ -277,14 +281,42 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>
         </button>
+
         <NavItem
-          v-if="canSeePmda && _routes.hasPmda"
-          :href="pmdaHref"
-          :active="isRouteActive('pmda.*')"
-          icon="pmda-drop"
+          v-if="canSeeCisterna && _routes.hasCisterna"
+          :href="route('cisternas.beneficiarios.index')"
+          :active="isRouteActive('cisternas.*')"
+          icon="cisterna"
           :collapsed="isCollapsed"
         >
-          PMDA
+          Cisternas
+        </NavItem>
+
+        <!-- DECRETACOES -->
+        <NavItem
+          v-if="canSeeDecretacoes && _routes.hasDecretacoes"
+          :href="route('decretacoes.index')"
+          :active="isRouteActive('decretacoes.*')"
+          icon="scale"
+          :collapsed="isCollapsed"
+        >
+          Decretacoes
+        </NavItem>
+
+        <!--
+          Envio. Item proprio porque a COMPDEC entra no sistema para ENVIAR, e
+          nao para consultar o mapa do estado: obrigar a passar pela tela de
+          consulta para achar um formulario e desenho ruim para quem so quer
+          mandar o mapeamento do proprio municipio.
+        -->
+        <NavItem
+          v-if="canEnviarCamadas && _routes.hasGeoespacialEnviar"
+          :href="route('geoespacial.enviar', undefined, false)"
+          :active="isRouteActive('geoespacial.enviar')"
+          icon="cloud"
+          :collapsed="isCollapsed"
+        >
+          Enviar Camada
         </NavItem>
 
         <!-- ESTOQUE - drill-down (abre submenu como nova seccao) -->
@@ -312,47 +344,37 @@
           </svg>
         </button>
 
+        <!-- Meteorologia -->
         <NavItem
-          v-if="canSeeCisterna && _routes.hasCisterna"
-          :href="route('cisternas.beneficiarios.index')"
-          :active="isRouteActive('cisternas.*')"
-          icon="cisterna"
+          v-if="canSeeMeteorologia && _routes.hasInmet"
+          :href="route('inmet.index', undefined, false)"
+          :active="isRouteActive('inmet.*')"
+          icon="cloud"
           :collapsed="isCollapsed"
         >
-          Cisternas
+          Meteorologia
         </NavItem>
 
-        <!-- Capacitacoes - drill-down (abre submenu como nova seccao) -->
-        <button
-          v-if="canSeeTreinamentoGroup"
-          @click="openSubmenu('treinamentos')"
-          class="nav-group-toggle nav-drilldown"
-          :class="{ 'is-active-route': isRouteActive('treinamentos.*') }"
-          :title="isCollapsed ? 'Capacitações' : ''"
-        >
-          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
-          </svg>
-          <span v-show="!isCollapsed">Capacitações</span>
-          <svg
-            v-show="!isCollapsed"
-            class="nav-arrow nav-arrow-drill"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-
+        <!-- Notas Tecnicas -->
         <NavItem
-          v-if="page.props.rankingDisponivel && _routes.hasRanking"
-          :href="route('ranking.index')"
-          :active="isRouteActive('ranking.*') || isRouteActive('resgate.*')"
-          icon="trophy"
+          v-if="canSeeNotasTecnicas && _routes.hasNotasTecnicas"
+          :href="route('notas-tecnicas.index')"
+          :active="isRouteActive('notas-tecnicas.*')"
+          icon="notas-tecnicas"
           :collapsed="isCollapsed"
         >
-          Ranking
+          Notas Tecnicas
+        </NavItem>
+
+        <!-- COMPDEC / Orgaos -->
+        <NavItem
+          v-if="canSeeOrgaos && _routes.hasCompdec"
+          :href="route('compdec.index')"
+          :active="isRouteActive('compdec.*')"
+          icon="building"
+          :collapsed="isCollapsed"
+        >
+          Orgaos
         </NavItem>
 
         <!-- PlanCon (Plano de Contingencia) -->
@@ -366,42 +388,35 @@
           Plano de Contingencia
         </NavItem>
 
-        <!-- Meteorologia -->
         <NavItem
-          v-if="canSeeMeteorologia && _routes.hasInmet"
-          :href="route('inmet.index', undefined, false)"
-          :active="isRouteActive('inmet.*')"
-          icon="cloud"
+          v-if="canSeePmda && _routes.hasPmda"
+          :href="pmdaHref"
+          :active="isRouteActive('pmda.*')"
+          icon="pmda-drop"
           :collapsed="isCollapsed"
         >
-          Meteorologia
+          PMDA
         </NavItem>
 
-        <!-- Camadas geoespaciais -->
+        <!-- CEDEC / Prefeituras -->
         <NavItem
-          v-if="canSeeMeteorologia && _routes.hasGeoespacial"
-          :href="route('geoespacial.index', undefined, false)"
-          :active="isRouteActive('geoespacial.index') || isRouteActive('geoespacial.show')"
-          icon="map"
+          v-if="canSeeCedecPrefeituras && _routes.hasCedec"
+          :href="route('cedec.prefeituras.index')"
+          :active="isRouteActive('cedec.*')"
+          icon="building"
           :collapsed="isCollapsed"
         >
-          Camadas de Risco
+          Prefeituras
         </NavItem>
 
-        <!--
-          Envio. Item proprio porque a COMPDEC entra no sistema para ENVIAR, e
-          nao para consultar o mapa do estado: obrigar a passar pela tela de
-          consulta para achar um formulario e desenho ruim para quem so quer
-          mandar o mapeamento do proprio municipio.
-        -->
         <NavItem
-          v-if="canEnviarCamadas && _routes.hasGeoespacialEnviar"
-          :href="route('geoespacial.enviar', undefined, false)"
-          :active="isRouteActive('geoespacial.enviar')"
-          icon="cloud"
+          v-if="page.props.rankingDisponivel && _routes.hasRanking"
+          :href="route('ranking.index')"
+          :active="isRouteActive('ranking.*') || isRouteActive('resgate.*')"
+          icon="trophy"
           :collapsed="isCollapsed"
         >
-          Enviar Camada
+          Ranking
         </NavItem>
 
         <!--
@@ -430,6 +445,29 @@
           Sismos
         </NavItem>
 
+        <!-- TDAP - drill-down (abre submenu como nova seccao) -->
+        <button
+          v-if="canSeeTdap"
+          @click="openSubmenu('tdap')"
+          class="nav-group-toggle nav-drilldown"
+          :class="{ 'is-active-route': isRouteActive('tdap.*') }"
+          :title="isCollapsed ? 'TDAP' : ''"
+        >
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+          </svg>
+          <span v-show="!isCollapsed">TDAP</span>
+          <svg
+            v-show="!isCollapsed"
+            class="nav-arrow nav-arrow-drill"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+
         <!-- Vistoria -->
         <NavItem
           v-if="canSeeVistoria"
@@ -440,22 +478,27 @@
         >
           Vistoria
         </NavItem>
+        </div>
+        </div>
       </div>
 
       <!-- ADMINISTRACAO - Visivel apenas para usuarios com permissao -->
       <div v-if="canSeeAdminSection" class="nav-section" data-tour="sidebar-admin">
-        <div v-show="!isCollapsed" class="nav-section-title">ADMINISTRACAO</div>
-
-        <!-- Permissionamento - Link direto sem submenu -->
-        <NavItem
-          v-if="canSeePermissionamento"
-          :href="permissionamentoHref"
-          :active="isRouteActive('admin.permissions.*')"
-          icon="lock"
-          :collapsed="isCollapsed"
+        <button
+          v-show="!isCollapsed"
+          type="button"
+          class="nav-section-title nav-section-toggle"
+          :aria-expanded="secaoAberta('administracao')"
+          :title="secaoAberta('administracao') ? 'Recolher Administração' : 'Expandir Administração'"
+          @click="alternarSecao('administracao')"
         >
-          Permissionamento
-        </NavItem>
+          <span>ADMINISTRACAO</span>
+          <svg class="nav-section-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        <div class="nav-section-body" :class="{ 'is-closed': !secaoAberta('administracao') }" :inert="!secaoAberta('administracao')" data-secao="administracao">
+        <div class="nav-section-inner">
 
         <!-- INVENTARIO - drill-down (abre submenu como nova seccao) -->
         <button
@@ -491,11 +534,38 @@
         >
           Logs
         </NavItem>
+
+        <!-- Permissionamento - Link direto sem submenu -->
+        <NavItem
+          v-if="canSeePermissionamento"
+          :href="permissionamentoHref"
+          :active="isRouteActive('admin.permissions.*')"
+          icon="lock"
+          :collapsed="isCollapsed"
+        >
+          Permissionamento
+        </NavItem>
+        </div>
+        </div>
       </div>
 
       <!-- INTEGRACOES -->
       <div class="nav-section">
-        <div v-show="!isCollapsed" class="nav-section-title">INTEGRACOES</div>
+        <button
+          v-show="!isCollapsed"
+          type="button"
+          class="nav-section-title nav-section-toggle"
+          :aria-expanded="secaoAberta('integracoes')"
+          :title="secaoAberta('integracoes') ? 'Recolher Integrações' : 'Expandir Integrações'"
+          @click="alternarSecao('integracoes')"
+        >
+          <span>INTEGRACOES</span>
+          <svg class="nav-section-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+        <div class="nav-section-body" :class="{ 'is-closed': !secaoAberta('integracoes') }" :inert="!secaoAberta('integracoes')" data-secao="integracoes">
+        <div class="nav-section-inner">
         <NavItem
           href="/api/documentation"
           :active="false"
@@ -505,6 +575,8 @@
         >
           API Docs
         </NavItem>
+        </div>
+        </div>
       </div>
 
 
@@ -1032,7 +1104,7 @@
 
 <script setup>
 import { usePage } from '@inertiajs/vue3';
-import { computed, inject, onMounted, onUnmounted, provide, ref } from 'vue';
+import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import { route } from 'ziggy-js';
 import NavItem from './NavItem.vue';
 
@@ -1599,6 +1671,81 @@ provide('onNavItemClick', () => {
 // Smooth Scroll Feature - Auto-scroll quando mouse está próximo das bordas
 // ============================================================================
 const sidebarNav = ref(null);
+
+// ============================================================================
+// Secoes recolhiveis: clicar no titulo (PRINCIPAL, MODULOS DE GESTAO...)
+// recolhe ou expande os itens, para o menu nao mostrar todos os modulos de uma
+// vez. A escolha fica no navegador (localStorage), lida so no onMounted: no SSR
+// nao ha localStorage, e ler no setup divergiria da hidratacao.
+// ============================================================================
+const CHAVE_SECOES_RECOLHIDAS = 'sdc.sidebar.secoesRecolhidas';
+const secoesRecolhidas = ref(new Set());
+// Sem animacao ate aplicar a preferencia salva; senao a secao recolhida
+// "fecharia" na frente do usuario a cada carregamento da pagina.
+const animarSecoes = ref(false);
+
+function secaoAberta(chave) {
+  // Rail recolhido (so icones) nao tem titulo para clicar: mostra tudo.
+  return isCollapsed.value || !secoesRecolhidas.value.has(chave);
+}
+
+function gravarSecoesRecolhidas() {
+  try {
+    localStorage.setItem(CHAVE_SECOES_RECOLHIDAS, JSON.stringify([...secoesRecolhidas.value]));
+  } catch {
+    // Navegacao privada ou cota cheia: a preferencia vale so nesta pagina.
+  }
+}
+
+function alternarSecao(chave) {
+  const secoes = new Set(secoesRecolhidas.value);
+  if (secoes.has(chave)) {
+    secoes.delete(chave);
+  } else {
+    secoes.add(chave);
+  }
+  secoesRecolhidas.value = secoes;
+  gravarSecoesRecolhidas();
+}
+
+// Entrou num modulo (Ctrl+K, link, voltar) cuja secao esta recolhida: abre a
+// secao, para o item ativo nao ficar escondido.
+function abrirSecaoDoItemAtivo() {
+  const nav = sidebarNav.value;
+  if (!nav) return;
+
+  const secoes = new Set(secoesRecolhidas.value);
+  let mudou = false;
+  nav.querySelectorAll('.nav-section-body.is-closed').forEach((corpo) => {
+    if (corpo.querySelector('.is-active, .is-active-route')) {
+      secoes.delete(corpo.dataset.secao);
+      mudou = true;
+    }
+  });
+
+  if (mudou) {
+    secoesRecolhidas.value = secoes;
+    gravarSecoesRecolhidas();
+  }
+}
+
+onMounted(() => {
+  try {
+    const salvas = JSON.parse(localStorage.getItem(CHAVE_SECOES_RECOLHIDAS) || '[]');
+    if (Array.isArray(salvas)) {
+      secoesRecolhidas.value = new Set(salvas.filter((chave) => typeof chave === 'string'));
+    }
+  } catch {
+    // Valor corrompido: tudo aberto.
+  }
+
+  nextTick(() => {
+    abrirSecaoDoItemAtivo();
+    requestAnimationFrame(() => { animarSecoes.value = true; });
+  });
+});
+
+watch(() => page.url, () => nextTick(abrirSecaoDoItemAtivo));
 let rafId = null;
 const scrollSpeed = ref(0);
 const isHovering = ref(false);
