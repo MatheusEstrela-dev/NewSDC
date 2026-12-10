@@ -8,6 +8,7 @@ use App\Modules\Inmet\Services\InmetApiClient;
 use App\Modules\Medalhao\Contracts\FonteIngestor;
 use App\Modules\Medalhao\DTOs\PayloadBruto;
 use Illuminate\Support\Carbon;
+use RuntimeException;
 
 /**
  * Coleta o INMET: um inventario de estacoes e uma leitura por estacao.
@@ -57,6 +58,19 @@ final class InmetApiIngestor implements FonteIngestor
         )));
 
         $resultado = $this->cliente->leiturasEmLote($codigos, $dia);
+
+        // Falha parcial e ciclo valido (o proximo recoleta); falha TOTAL nao.
+        // Sem esta trava, token ausente ou vencido (a API responde 404 em todas
+        // as estacoes) gravava o bronze vazio, avancava o verificado_em e a
+        // tela mostrava "INMET 0" como se a rede estivesse no ar. Estourando,
+        // o job vai para failed_jobs e a tela passa a acusar "sem resposta".
+        if ($codigos !== [] && count($resultado['falhas']) === count($codigos)) {
+            throw new RuntimeException(sprintf(
+                'INMET: todas as %d estacoes falharam (ex.: %s). Token MEDALHAO_INMET_TOKEN ausente ou vencido?',
+                count($codigos),
+                (string) reset($resultado['falhas']),
+            ));
+        }
 
         $conteudo = json_encode([
             'dia' => $dia,
