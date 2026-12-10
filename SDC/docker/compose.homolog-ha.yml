@@ -80,6 +80,9 @@ x-patroni-environment: &patroni-environment
   PATRONI_CTL_USERNAME: patroni
   PATRONI_CTL_PASSWORD: ${PATRONI_API_PASSWORD:-patroni-homolog}
   PATRONI_ALLOW_EXISTING_DATA: ${PATRONI_ALLOW_EXISTING_DATA:-false}
+  # Os 3 membros dividem a mesma maquina (um /dev/watchdog so), e o watchdog
+  # reiniciaria a VM do Docker inteira. Em producao (um membro por VM): required.
+  PATRONI_WATCHDOG_MODE: ${PATRONI_WATCHDOG_MODE:-off}
   POSTGRES_DB: ${DB_DATABASE:-sdc}
 
 x-etcd-environment: &etcd-environment

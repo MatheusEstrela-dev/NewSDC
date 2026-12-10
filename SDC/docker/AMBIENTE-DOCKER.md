@@ -199,6 +199,20 @@ Imagens de rollback mantidas hoje: f2g (no ar), f2f, f2e e f2d. As 30 imagens `a
 
 ---
 
+### 6.6 Watchdog e etcd do Patroni (produção)
+
+A imagem do Patroni sobe com `watchdog: required`. Se o Patroni do primário travar e não renovar a liderança, o kernel reinicia a VM antes de outro membro ser promovido. Assim não ficam dois primários gravando ao mesmo tempo.
+
+- **Em cada VM do banco:** carregue o softdog e deixe-o fixo no boot.
+  ```sh
+  sudo modprobe softdog
+  echo softdog | sudo tee /etc/modules-load.d/softdog.conf
+  ```
+- **No container do Patroni:** passe o device (`devices: ["/dev/watchdog:/dev/watchdog"]`). O entrypoint entrega o device ao usuário `postgres`.
+- **Um membro por VM:** só um processo abre o `/dev/watchdog` por máquina. Sem o device, o membro sobe, mas não vira líder, e o log mostra o aviso do entrypoint.
+- **Homolog local:** os 3 membros ficam na mesma máquina, e o watchdog reiniciaria a VM do Docker inteira. Por isso o `compose.homolog-ha.yml` usa `PATRONI_WATCHDOG_MODE=off`. Os valores aceitos são `off`, `automatic` e `required`.
+- **etcd:** em produção, os 3 nós do etcd ficam em VMs diferentes. Se duas VMs caem juntas, o etcd perde o quórum e o primário deixa de aceitar gravação (`failsafe_mode: false`). O homolog local usa o etcd embutido nos containers do Postgres; isso não serve de modelo para a produção.
+
 ## 7. Dependências fora do repositório: risco ao migrar
 
 Estes arquivos estão montados em containers do homolog a partir de caminhos fora do Git. Os dois primeiros já têm cópia versionada em `SDC/docker/`. Os demais, copie antes de migrar.

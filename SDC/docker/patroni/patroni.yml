@@ -79,8 +79,17 @@ postgresql:
   basebackup:
     checkpoint: fast
 
+# Watchdog do Linux (softdog): se o Patroni do primario travar e nao renovar a
+# lideranca, o kernel reinicia a VM antes de o TTL vencer e outro membro ser
+# promovido. Fecha a brecha de dois primarios (Postgres vivo com o Patroni
+# parado). 'required': sem /dev/watchdog o membro nao vira lider.
+# Exige softdog carregado no host e o device no container (AMBIENTE-DOCKER.md,
+# secao 6.6). Um watchdog por host: com varios membros na mesma maquina, use
+# PATRONI_WATCHDOG_MODE=off (compose.homolog-ha.yml).
 watchdog:
-  mode: 'off'
+  mode: required
+  device: /dev/watchdog
+  safety_margin: 5
 
 tags:
   nofailover: false

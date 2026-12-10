@@ -23,6 +23,12 @@ if [ "$(id -u)" = "0" ]; then
     mkdir -p "$PATRONI_POSTGRESQL_DATA_DIR" /run/patroni /var/run/postgresql
     chown postgres:postgres "$PATRONI_POSTGRESQL_DATA_DIR" /run/patroni /var/run/postgresql
     chmod 700 "$PATRONI_POSTGRESQL_DATA_DIR" /run/patroni
+    # O Patroni roda como postgres e precisa abrir o watchdog (patroni.yml).
+    if [ -c /dev/watchdog ]; then
+        chown postgres:postgres /dev/watchdog
+    elif [ "${PATRONI_WATCHDOG_MODE:-required}" = "required" ]; then
+        echo "AVISO: watchdog 'required' sem /dev/watchdog: este membro nao vira lider. Carregue o softdog no host e passe o device, ou use PATRONI_WATCHDOG_MODE=off." >&2
+    fi
     touch "$managed_marker"
     chown postgres:postgres "$managed_marker"
     exec gosu postgres "$0" "$@"
@@ -39,6 +45,11 @@ for parameter in ['shared_buffers', 'effective_cache_size', 'maintenance_work_me
     override = os.environ.get('PATRONI_MEMORY_' + parameter.upper())
     if override:
         configuration['postgresql']['parameters'][parameter] = override
+
+# off | automatic | required (padrao do patroni.yml: required).
+watchdog_mode = os.environ.get('PATRONI_WATCHDOG_MODE', '').strip().lower()
+if watchdog_mode:
+    configuration.setdefault('watchdog', {})['mode'] = watchdog_mode
 
 def coerce(value):
     lowered = value.strip().lower()
