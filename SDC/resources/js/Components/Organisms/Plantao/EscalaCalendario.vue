@@ -62,11 +62,6 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  // Texto do periodo sem eventos (a agenda de vistorias da TDAP reaproveita o calendario).
-  textoVazio: {
-    type: String,
-    default: 'Nenhum plantao escalado neste periodo.',
-  },
   // Linha "dia inteiro" na grade de horas, para eventos sem horario.
   comDiaInteiro: {
     type: Boolean,
@@ -175,7 +170,6 @@ const opcoes = computed(() => ({
   // Rotulos curtos: "Semana" e "Dia" inteiros estouram a barra em 375px.
   buttonText: { day: 'Dia', week: 'Semana' },
   eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-  noEventsContent: props.textoVazio,
   datesSet: aoMudarIntervalo,
   eventClick: aoClicarEvento,
   dateClick: aoClicarDia,
