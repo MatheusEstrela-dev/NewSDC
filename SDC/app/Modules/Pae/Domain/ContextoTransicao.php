@@ -18,6 +18,12 @@ final class ContextoTransicao
 
     private const DECISAO_ADMISSIBILIDADE = 'decisao_admissibilidade';
 
+    private const NOTIFICACAO_EMITIDA = 'notificacao_emitida';
+
+    private const FIM_DA_ESPERA = 'fim_da_espera';
+
+    private const REABERTURA = 'reabertura';
+
     private function __construct(private readonly string $origem) {}
 
     public static function manual(): self
@@ -44,5 +50,38 @@ final class ContextoTransicao
     public function ehDecisaoAdmissibilidade(): bool
     {
         return $this->origem === self::DECISAO_ADMISSIBILIDADE;
+    }
+
+    /** So o PaeNotificacaoService::emitir cria este contexto. */
+    public static function notificacaoEmitida(): self
+    {
+        return new self(self::NOTIFICACAO_EMITIDA);
+    }
+
+    public function ehNotificacaoEmitida(): bool
+    {
+        return $this->origem === self::NOTIFICACAO_EMITIDA;
+    }
+
+    /** Devolutiva registrada, ou espera encerrada pela CEDEC com os ciclos esgotados. */
+    public static function fimDaEspera(): self
+    {
+        return new self(self::FIM_DA_ESPERA);
+    }
+
+    public function ehFimDaEspera(): bool
+    {
+        return $this->origem === self::FIM_DA_ESPERA;
+    }
+
+    /** Analise aprovada reaberta pela CEDEC para corrigir o checklist. */
+    public static function reabertura(): self
+    {
+        return new self(self::REABERTURA);
+    }
+
+    public function ehReabertura(): bool
+    {
+        return $this->origem === self::REABERTURA;
     }
 }

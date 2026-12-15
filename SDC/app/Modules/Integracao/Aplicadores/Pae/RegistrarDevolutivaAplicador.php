@@ -44,10 +44,10 @@ final class RegistrarDevolutivaAplicador extends AplicadorBase
 
     public function aplicar(MensagemDeEntrada $mensagem): array
     {
-        // Trava a linha na transacao do job: a conferencia de repeticao e a
-        // gravacao do service enxergam o mesmo estado.
-        $notificacao = PaeNotificacao::query()->lockForUpdate()->findOrFail(
-            $this->parametroDeRota($mensagem->parametrosRota, self::PARAMETRO),
+        // Trava na transacao do job, na mesma ordem do service: a conferencia de
+        // repeticao e a gravacao enxergam o mesmo estado.
+        [, $notificacao] = $this->service->travar(
+            (int) $this->parametroDeRota($mensagem->parametrosRota, self::PARAMETRO),
         );
 
         if ($notificacao->dt_devolutiva !== null) {

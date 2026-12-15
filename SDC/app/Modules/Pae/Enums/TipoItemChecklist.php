@@ -14,6 +14,9 @@ enum TipoItemChecklist: string
     case Marcacao = 'marcacao';
     case Texto = 'texto';
 
+    /** Teto geral, para a validacao da requisicao. */
+    public const MAIOR_OBSERVACAO = 50000;
+
     public function aceita(?RespostaChecklist $resposta): bool
     {
         return $resposta === null || match ($this) {
@@ -21,5 +24,11 @@ enum TipoItemChecklist: string
             self::Marcacao => $resposta === RespostaChecklist::Sim,
             self::Texto => false,
         };
+    }
+
+    /** "Observacoes gerais" guarda textos longos, inclusive o relatorio anterior ao checklist. */
+    public function limiteDaObservacao(): int
+    {
+        return $this === self::Texto ? self::MAIOR_OBSERVACAO : 5000;
     }
 }

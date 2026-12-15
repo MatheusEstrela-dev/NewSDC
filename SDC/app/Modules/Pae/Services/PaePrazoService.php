@@ -12,6 +12,7 @@ use App\Modules\Pae\Support\Datas;
 use App\Modules\Pae\Support\PrazoAnalise;
 use App\Modules\Pae\Support\PrazoProtocolo;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use App\Support\Calendario\CalendarioDiasUteis;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -46,6 +47,7 @@ final class PaePrazoService
     public function definirNotificacaoFeam(PaeProtocolo $protocolo, string $data, User $user): PaeProtocolo
     {
         return DB::transaction(function () use ($protocolo, $data, $user): PaeProtocolo {
+            $protocolo = TravaProtocolo::tomarAtivo($protocolo);
             $protocolo->update([
                 'dt_notificacao_feam' => $data,
                 'dt_notificacao_feam_estimada' => false,
@@ -55,7 +57,7 @@ final class PaePrazoService
             TimelinePae::registrar(
                 $protocolo,
                 'prazo',
-                'Data da notificacao da FEAM informada: '.Datas::dia($data)->format('d/m/Y').'.',
+                'Data da notificação da FEAM informada: '.Datas::dia($data)->format('d/m/Y').'.',
                 $user
             );
 
@@ -71,7 +73,7 @@ final class PaePrazoService
         PaeProtocolo::query()
             ->ativo()
             ->whereNotNull('dt_notificacao_feam')
-            ->whereHas('analise.notificacoes', fn ($q) => $q->whereNull('dt_devolutiva'))
+            ->whereHas('analise.notificacoes', fn ($q) => $q->abertas())
             ->chunkById(200, function ($lote) use (&$total): void {
                 foreach ($lote as $protocolo) {
                     $this->recalcular($protocolo);
@@ -151,11 +153,12 @@ final class PaePrazoService
             ? ($protocolo->analise?->notificacoes ?? collect())
             : (PaeNotificacao::query()
                 ->whereHas('analise', fn ($q) => $q->where('pae_protocolo_id', $protocolo->getKey()))
-                ->get(['dt_notificacao', 'dt_devolutiva']));
+                ->get(['dt_notificacao', 'dt_devolutiva', 'dt_encerramento']));
 
         return PrazoAnalise::intervalosDeNotificacoes($notificacoes->map(fn (PaeNotificacao $n): array => [
             'dt_notificacao' => $n->dt_notificacao,
             'dt_devolutiva' => $n->dt_devolutiva,
+            'dt_encerramento' => $n->dt_encerramento,
         ])->all());
     }
 }

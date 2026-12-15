@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Models\Municipio;
 use App\Models\User;
 
 class PaeProtocolo extends Model implements Rastreavel
@@ -41,6 +42,11 @@ class PaeProtocolo extends Model implements Rastreavel
         'ccpae',
         'obs',
         'empnto_search',
+        'barragem_nome',
+        'empreendedor_nome',
+        'municipio_id',
+        'coord_pae_nome',
+        'coord_pae_email',
         'dt_notificacao_feam',
         'dt_notificacao_feam_estimada',
         'ciclos_esgotados_em',
@@ -74,6 +80,12 @@ class PaeProtocolo extends Model implements Rastreavel
     public function empreendimento(): BelongsTo
     {
         return $this->belongsTo(PaeEmpnto::class, 'pae_empnto_id');
+    }
+
+    /** Municipio onde fica a barragem; os atingidos sao municipiosImpactados. */
+    public function municipio(): BelongsTo
+    {
+        return $this->belongsTo(Municipio::class, 'municipio_id');
     }
 
     public function usuario(): BelongsTo
@@ -116,44 +128,23 @@ class PaeProtocolo extends Model implements Rastreavel
         return $this->hasOne(PaeCcpae::class, 'protocolo_id')->latestOfMany('id');
     }
 
-    public function avaliacoesDco(): HasMany
+    public function anexos(): HasMany
     {
-        return $this->hasMany(PaeDcoAvaliacao::class, 'protocolo_id')->orderByDesc('id');
+        return $this->hasMany(PaeAnexo::class, 'protocolo_id');
     }
 
-    public function documentosDco(): HasMany
+    /**
+     * {paeAnexo} nas rotas so encontra anexo deste protocolo. O nome nao pode ser
+     * {anexo}: o PMDA registra esse parametro globalmente para o anexo do COMPDEC.
+     */
+    protected function childRouteBindingRelationshipName($childType)
     {
-        return $this->hasMany(PaeDcoDocumento::class, 'protocolo_id');
-    }
-
-    public function avaliacoesSimulado(): HasMany
-    {
-        return $this->hasMany(PaeSimuladoAvaliacao::class, 'protocolo_id')->orderByDesc('id');
-    }
-
-    public function relatoriosSimulado(): HasMany
-    {
-        return $this->hasMany(PaeSimuladoRelatorio::class, 'protocolo_id');
+        return $childType === 'paeAnexo' ? 'anexos' : parent::childRouteBindingRelationshipName($childType);
     }
 
     public function municipiosImpactados(): HasMany
     {
         return $this->hasMany(PaeMunicipioImpactado::class, 'protocolo_id');
-    }
-
-    public function fichasAnexoB(): HasMany
-    {
-        return $this->hasMany(PaeFichaAnexoB::class, 'protocolo_id')->orderBy('versao');
-    }
-
-    public function conferenciasEvacuacao(): HasMany
-    {
-        return $this->hasMany(PaeEvacuacaoConferencia::class, 'protocolo_id');
-    }
-
-    public function itensAdmissibilidade(): HasMany
-    {
-        return $this->hasMany(PaeAdmissibilidadeItem::class, 'protocolo_id');
     }
 
     public function checklistRespostas(): HasMany
@@ -181,14 +172,51 @@ class PaeProtocolo extends Model implements Rastreavel
         return $this->status->canTransitionTo($novo);
     }
 
+    /**
+     * Passa pela decisao de admissibilidade da CEDEC. So e dispensado o protocolo
+     * anterior a triagem que nunca recebeu decisao nenhuma.
+     */
+    public function exigeAdmissao(): bool
+    {
+        return ! $this->admissibilidade_legada_sem_triagem || $this->decisaoAdmissibilidadeVigente !== null;
+    }
+
+    /** Depois da admissao e ate o fim da analise; dispensado dela, desde a entrada. */
+    public function aceitaAtribuicao(): bool
+    {
+        return ! $this->arquivado
+            && ($this->status->isAssignableStatus() || ($this->status->ehEntrada() && ! $this->exigeAdmissao()));
+    }
+
+    /**
+     * A decisao vale para a triagem que a CEDEC viu: mudou a triagem, sobe a
+     * versao e a admissao anterior deixa de servir (guard ExigeAdmissibilidade).
+     * Protocolo anterior a triagem segue dispensado dela.
+     */
+    public function registrarMudancaNaTriagem(): void
+    {
+        if (! $this->admissibilidade_legada_sem_triagem) {
+            $this->increment('admissibilidade_triagem_versao');
+        }
+    }
+
+    /** "Empreendedor - Barragem": alimenta a busca da listagem e a busca global. */
+    public static function textoDeBusca(?string $empreendedor, ?string $barragem): ?string
+    {
+        $texto = implode(' - ', array_filter([$empreendedor, $barragem]));
+
+        return $texto === '' ? null : mb_substr($texto, 0, 255);
+    }
+
     public function scopeAtivo($query)
     {
         return $query->where('arquivado', false);
     }
 
-    public function scopePorAnalista($query, int $analistaId)
+    /** O que cabe a quem nao e gestor: o que ele analisa e o que ele mesmo abriu, ainda sem analista. */
+    public function scopeDoUsuario($query, int $usuarioId)
     {
-        return $query->where('analista_atual_id', $analistaId);
+        return $query->whereAny(['analista_atual_id', 'created_by', 'user_id'], '=', $usuarioId);
     }
 
     public function scopePorStatus($query, PaeProtocoloStatus $status)
@@ -260,9 +288,8 @@ class PaeProtocolo extends Model implements Rastreavel
     }
 
     /**
-     * A rota pae.index e GET /pae/protocolo e recebe o protocolo pela query. Nao existe
-     * GET /pae/protocolo/{id}: um link nesse formato cai em 404 e o botao do card fica
-     * morto. Mesma URL que o PaeAvisoInbox ja usa.
+     * pae.index (GET /pae/protocolo) recebe o protocolo pela query e leva a pasta certa.
+     * O endereco fica gravado nos avisos ja entregues, entao nao muda.
      */
     public function urlNotificacao(): ?string
     {

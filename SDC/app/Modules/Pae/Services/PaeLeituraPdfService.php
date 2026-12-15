@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Services;
 
 use App\Models\Municipio;
-use App\Modules\Pae\Models\PaeFormAnexo;
+use App\Modules\Pae\Models\PaeAnexo;
 use App\Modules\Pae\Support\LeitorDadosBasicosPae;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -32,7 +32,7 @@ final class PaeLeituraPdfService
     /**
      * @return array{lido: bool, motivo: ?string, campos: array<string, string>, municipio_id: ?int}
      */
-    public function lerAnexo(PaeFormAnexo $anexo): array
+    public function lerAnexo(PaeAnexo $anexo): array
     {
         if ($anexo->mime_type !== 'application/pdf') {
             return $this->semLeitura('nao_pdf');
@@ -60,7 +60,7 @@ final class PaeLeituraPdfService
         ];
     }
 
-    private function texto(PaeFormAnexo $anexo): ?string
+    private function texto(PaeAnexo $anexo): ?string
     {
         $binario = (new ExecutableFinder())->find('pdftotext');
         $disco = Storage::disk($anexo->disk);

@@ -9,14 +9,14 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-class StorePaeFormAnexoRequest extends FormRequest
+class StorePaeAnexoRequest extends FormRequest
 {
     /**
      * Extensoes aceitas: documentos do PAE e os formatos de mapa entregues
      * pelos empreendedores (KMZ/KML, shapefile e seus arquivos irmaos, ZIP).
      * A lista e fechada por extensao porque os formatos geograficos nao tem
      * assinatura de conteudo confiavel; em troca, so PDF e imagem abrem no
-     * navegador (PaeFormularioService::viewAnexo), o resto sempre baixa.
+     * navegador (PaeAnexoService::visualizar), o resto sempre baixa.
      */
     public const EXTENSOES = [
         'pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'pptx', 'docx',
@@ -28,7 +28,7 @@ class StorePaeFormAnexoRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->can('pae.empreendimentos.edit') ?? false;
+        return $this->user()?->can('pae.protocolos.edit') ?? false;
     }
 
     /**

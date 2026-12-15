@@ -5,23 +5,23 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Models;
 
 use App\Models\User;
-use App\Modules\Pae\Enums\CategoriaAnexo;
 use App\Modules\Notificacoes\Enums\AcaoTrilha;
 use App\Modules\Notificacoes\Support\TrilhaNoProtocoloPai;
+use App\Modules\Pae\Enums\CategoriaAnexo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class PaeFormAnexo extends Model
+/** Arquivo do protocolo PAE. Removido some do disco, mas a linha fica no historico. */
+final class PaeAnexo extends Model
 {
-    use TrilhaNoProtocoloPai;
+    use SoftDeletes, TrilhaNoProtocoloPai;
 
-    use SoftDeletes;
-
-    protected $table = 'pae_form_anexos';
+    protected $table = 'pae_anexos';
 
     protected $fillable = [
-        'pae_form_id',
+        'protocolo_id',
+        'categoria',
         'nome_original',
         'nome_arquivo',
         'mime_type',
@@ -29,8 +29,8 @@ class PaeFormAnexo extends Model
         'path',
         'disk',
         'descricao',
-        'categoria',
         'uploaded_by',
+        'removido_por',
     ];
 
     protected $casts = [
@@ -38,14 +38,19 @@ class PaeFormAnexo extends Model
         'categoria' => CategoriaAnexo::class,
     ];
 
-    public function form(): BelongsTo
+    public function protocolo(): BelongsTo
     {
-        return $this->belongsTo(PaeForm::class, 'pae_form_id');
+        return $this->belongsTo(PaeProtocolo::class, 'protocolo_id');
     }
 
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function removedor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'removido_por');
     }
 
     public function getTamanhoFormatadoAttribute(): string
@@ -70,20 +75,9 @@ class PaeFormAnexo extends Model
         return PaeProtocolo::class;
     }
 
-    /**
-     * Dois niveis: o anexo pende da ficha, e a ficha do protocolo. Resolver o protocolo
-     * custa UM select por chave primaria, e so acontece no upload de um anexo -- acao
-     * humana e isolada, nunca em lote.
-     */
     public function protocoloDaTrilhaChave(): int|string|null
     {
-        if ($this->pae_form_id === null) {
-            return null;
-        }
-
-        return PaeForm::query()
-            ->whereKey($this->pae_form_id)
-            ->value('pae_protocolo_id');
+        return $this->protocolo_id;
     }
 
     public function acaoNaTrilhaDoProtocolo(): AcaoTrilha

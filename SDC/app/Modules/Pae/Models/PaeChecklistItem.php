@@ -15,7 +15,7 @@ final class PaeChecklistItem extends Model
     protected $table = 'pae_checklist_itens';
 
     protected $fillable = [
-        'pasta_id', 'codigo', 'grupo', 'texto', 'base_legal', 'gravidade', 'artigos', 'tipo', 'ordem', 'ativo',
+        'pasta_id', 'codigo', 'grupo', 'texto', 'base_legal', 'gravidade', 'artigos', 'tipo', 'resposta_desfavoravel', 'ordem', 'ativo',
     ];
 
     protected $casts = [

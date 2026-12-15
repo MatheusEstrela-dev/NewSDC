@@ -22,5 +22,9 @@ final class ExigeEmissaoCcpae implements GuardaTransicaoPae
         if ($novo === PaeProtocoloStatus::CCPAE && ! $contexto->ehEmissaoCcpae()) {
             throw TransicaoProibidaException::semEmissaoCcpae();
         }
+
+        if ($novo === PaeProtocoloStatus::ATIVO_3_ANOS && ! $protocolo->ccpaes()->exists()) {
+            throw new TransicaoProibidaException('O PAE só fica ativo por 3 anos com o CCPAE emitido.');
+        }
     }
 }

@@ -7,6 +7,7 @@ namespace App\Modules\Pae\Services;
 use App\Core\Events\DomainEvent;
 use App\Core\Outbox\OutboxDispatcher;
 use App\Models\User;
+use App\Modules\Pae\Domain\ContextoTransicao;
 use App\Modules\Pae\Domain\Events\ProtocoloEnviadoV1;
 use App\Modules\Pae\Domain\Exceptions\TransicaoProibidaException;
 use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
@@ -16,14 +17,23 @@ use App\Modules\Pae\Models\PaeProtocolo;
 use Carbon\CarbonImmutable;
 use App\Modules\Pae\Support\CicloProtocolo;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Shared\BaseService;
-use App\Support\Database\PgCompat;
+use App\Support\Database\OperadorLike;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class PaeProtocoloService extends BaseService
 {
+    /** O que o analista pede pela tela. Os outros status nascem de um ato proprio: admitir, notificar, emitir o CCPAE. */
+    private const PEDIDOS_DA_ANALISE = [
+        PaeProtocoloStatus::ANALISE,
+        PaeProtocoloStatus::APROVADO,
+        PaeProtocoloStatus::REPROVADO,
+    ];
+
     public function __construct(
         private readonly OutboxDispatcher $outbox,
         private readonly PaeProtocoloWorkflow $workflow,
@@ -35,10 +45,11 @@ class PaeProtocoloService extends BaseService
             ->withCount(['comunicacoes as comunicacoes_pendentes_count' => fn ($q) => $q->where('status', 'pendente')])
             ->with([
                 'analistaAtual:id,name',
+                'municipio:id,nome',
                 'empreendimento:id,pae_empdor_id,nome',
                 'empreendimento.empdor:id,nome',
                 'analise:id,pae_protocolo_id',
-                'analise.notificacoes:id,pae_analise_id,dt_notificacao,dt_devolutiva',
+                'analise.notificacoes:id,pae_analise_id,dt_notificacao,dt_devolutiva,dt_encerramento',
                 'decisaoAdmissibilidadeVigente' => fn ($consulta) => $consulta->select(
                     'pae_admissibilidade_decisoes.id',
                     'pae_admissibilidade_decisoes.protocolo_id',
@@ -52,13 +63,14 @@ class PaeProtocoloService extends BaseService
             ? $query->where('arquivado', true)
             : $query->ativo();
 
-        if (!empty($filters['restringir_ao_analista'])) {
-            $query->where('analista_atual_id', $filters['restringir_ao_analista']);
+        if (!empty($filters['apenas_do_usuario'])) {
+            $query->doUsuario((int) $filters['apenas_do_usuario']);
         }
 
-        $query = $this->applySearch($query, $filters['search'] ?? null, [
-            'num_protocolo', 'sigibar', 'sei_numero', 'empnto_search',
-        ]);
+        $busca = trim((string) ($filters['search'] ?? ''));
+        if ($busca !== '') {
+            $query->whereAny(['num_protocolo', 'sigibar', 'sei_numero', 'empnto_search'], OperadorLike::insensivel(), "%{$busca}%");
+        }
 
         if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -86,6 +98,10 @@ class PaeProtocoloService extends BaseService
             $query->where('analista_atual_id', $filters['analista_id']);
         }
 
+        if (!empty($filters['empreendedor'])) {
+            $query->where('empreendedor_nome', $filters['empreendedor']);
+        }
+
         if (!empty($filters['data_inicio'])) {
             $query->where('dt_entrada', '>=', $filters['data_inicio']);
         }
@@ -94,15 +110,54 @@ class PaeProtocoloService extends BaseService
             $query->where('dt_entrada', '<=', $filters['data_fim']);
         }
 
-        $pagina = $query->orderBy('dt_entrada', 'desc')->paginate($perPage);
+        // O id desempata: muitos protocolos entram no mesmo dia e, sem ele, as paginas se repetem.
+        $pagina = $query->orderByDesc('dt_entrada')->orderByDesc('id')->paginate($perPage);
         $hoje = CarbonImmutable::today();
         $pagina->getCollection()->each(static function (PaeProtocolo $protocolo) use ($hoje): void {
             $decisao = $protocolo->decisaoAdmissibilidadeVigente;
+            $protocolo->setAttribute('pode_atribuir', $protocolo->aceitaAtribuicao());
+            $protocolo->setAttribute('pode_emitir_ccpae', PaeProtocoloWorkflow::transicaoPermitida(
+                $protocolo->status, PaeProtocoloStatus::CCPAE, (bool) $protocolo->admissibilidade_legada_sem_triagem,
+            ));
             $protocolo->setAttribute('correcao_prazo_vencido', $decisao?->tipo === 'correcao_solicitada'
                 && $decisao->prazo_correcao_em?->isBefore($hoje));
         });
 
         return $pagina;
+    }
+
+    /**
+     * Quem pode analisar (conta ativa que edita o PAE) e quem ja tem protocolo.
+     * `apto` separa os dois: o filtro lista todos, a atribuicao so os aptos.
+     *
+     * @return Collection<int, array{value: string, label: string, apto: bool}>
+     */
+    public function analistas(): Collection
+    {
+        $editam = static fn ($consulta) => $consulta->where('name', 'pae.protocolos.edit');
+        $aptos = User::query()
+            ->where('active', true)->whereNotIn('status', User::BLOCKED_STATUSES)
+            ->where(static fn ($consulta) => $consulta
+                ->whereHas('permissions', $editam)
+                ->orWhereHas('roles.permissions', $editam))
+            ->pluck('id')->flip();
+
+        return User::query()
+            ->whereIn('id', $aptos->keys())
+            ->orWhereIn('id', PaeProtocolo::query()->whereNotNull('analista_atual_id')->select('analista_atual_id'))
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(static fn (User $u): array => ['value' => (string) $u->id, 'label' => $u->name, 'apto' => $aptos->has($u->id)]);
+    }
+
+    /** @return Collection<int, array{value: string, label: string}> */
+    public function empreendedores(?int $apenasDe = null): Collection
+    {
+        return PaeProtocolo::query()
+            ->when($apenasDe !== null, static fn ($consulta) => $consulta->doUsuario($apenasDe))
+            ->whereNotNull('empreendedor_nome')
+            ->distinct()->orderBy('empreendedor_nome')->pluck('empreendedor_nome')
+            ->map(static fn (string $nome): array => ['value' => $nome, 'label' => $nome]);
     }
 
     public function findById(int $id): ?PaeProtocolo
@@ -169,14 +224,19 @@ class PaeProtocoloService extends BaseService
                 $empnto = PaeEmpnto::with('empdor:id,nome')->find($data['pae_empnto_id']);
                 if ($empnto) {
                     $protocolo->update([
-                        'empnto_search' => trim(($empnto->empdor?->nome ? $empnto->empdor->nome . ' - ' : '') . $empnto->nome),
+                        'empnto_search' => PaeProtocolo::textoDeBusca($empnto->empdor?->nome, $empnto->nome),
+                        'barragem_nome' => $empnto->nome,
+                        'empreendedor_nome' => $empnto->empdor?->nome,
+                        'municipio_id' => $empnto->municipio_id,
+                        'coord_pae_nome' => $empnto->coordenador,
+                        'coord_pae_email' => $empnto->email_coord,
                     ]);
                 }
             }
 
             TimelinePae::registrar($protocolo, 'criacao', 'Protocolo criado no sistema SDC.', $user);
 
-            $this->publicarProtocoloEnviado($protocolo, $user, 'protocolo');
+            $this->publicarProtocoloEnviado($protocolo, $user);
 
             return $protocolo;
         });
@@ -191,7 +251,7 @@ class PaeProtocoloService extends BaseService
      *
      * A prova de entrega e dt_entrada, coluna de marco -- nunca updated_at.
      */
-    public function publicarProtocoloEnviado(PaeProtocolo $protocolo, User $user, string $origem): void
+    private function publicarProtocoloEnviado(PaeProtocolo $protocolo, User $user): void
     {
         $this->outbox->persist(new ProtocoloEnviadoV1(
             eventId:       DomainEvent::newId(),
@@ -203,7 +263,7 @@ class PaeProtocoloService extends BaseService
                 'num_protocolo'     => $protocolo->num_protocolo,
                 'ciclo'             => CicloProtocolo::de($protocolo->num_protocolo),
                 'empreendimento_id' => $protocolo->pae_empnto_id === null ? null : (int) $protocolo->pae_empnto_id,
-                'origem'            => $origem,
+                'origem'            => 'protocolo',
                 'actor_user_id'     => (int) $user->id,
                 'credited_user_id'  => $protocolo->created_by === null ? (int) $user->id : (int) $protocolo->created_by,
                 // Nao existe prazo de envio de protocolo no PAE.
@@ -219,6 +279,15 @@ class PaeProtocoloService extends BaseService
         User $user,
         string $obs = ''
     ): PaeProtocolo {
+        if (! in_array($novo, self::PEDIDOS_DA_ANALISE, true)) {
+            throw ValidationException::withMessages(['status' => "A situação \"{$novo->getLabel()}\" não pode ser definida por aqui."]);
+        }
+
+        // A fundamentacao da reprovacao segue para a FEAM e as COMPDECs.
+        if ($novo === PaeProtocoloStatus::REPROVADO && mb_strlen(trim($obs)) < 10) {
+            throw ValidationException::withMessages(['obs' => 'Escreva a fundamentação da reprovação (mínimo de 10 caracteres).']);
+        }
+
         try {
             return $this->workflow->transitar($protocolo, $novo, $user, $obs);
         } catch (TransicaoProibidaException $e) {
@@ -226,34 +295,43 @@ class PaeProtocoloService extends BaseService
         }
     }
 
+    /** Volta a analise aprovada para o checklist ser corrigido antes do certificado. */
+    public function reabrirAnalise(PaeProtocolo $protocolo, User $user, string $justificativa): PaeProtocolo
+    {
+        try {
+            return $this->workflow->transitar(
+                $protocolo, PaeProtocoloStatus::ANALISE, $user, "Análise reaberta: {$justificativa}", ContextoTransicao::reabertura(),
+            );
+        } catch (TransicaoProibidaException $e) {
+            throw ValidationException::withMessages(['status' => $e->getMessage()]);
+        }
+    }
+
     /**
-     * Atribui o analista e leva o protocolo a NOTIFICACAO pelo caminho da
-     * maquina de estados. Antes gravava o status direto, pulando as etapas.
+     * Atribui ou troca o analista. O status nao muda: quem leva a Notificacao e
+     * a notificacao emitida. Protocolo anterior a triagem entra em Gerenciamento
+     * por aqui, porque nao passa pela admissao.
      */
     public function atribuir(PaeProtocolo $protocolo, User $analista, User $user): PaeProtocolo
     {
-        if ($protocolo->analista_atual_id === $analista->id) {
-            return $protocolo;
-        }
-
         try {
             return DB::transaction(function () use ($protocolo, $analista, $user): PaeProtocolo {
-                $statusAnterior = $protocolo->status;
+                $protocolo = TravaProtocolo::tomarAtivo($protocolo);
+                if ($protocolo->analista_atual_id === $analista->id && ! $protocolo->status->ehEntrada()) {
+                    return $protocolo;
+                }
+                if (! $protocolo->aceitaAtribuicao()) {
+                    throw ValidationException::withMessages(['analista_id' => $protocolo->status->ehEntrada()
+                        ? 'Registre a admissão do protocolo antes de atribuir um analista.'
+                        : "Protocolo em {$protocolo->status->getLabel()} não recebe novo analista."]);
+                }
+
                 $protocolo->update(['analista_atual_id' => $analista->id, 'updated_by' => $user->id]);
+                if ($protocolo->status->ehEntrada()) {
+                    $this->workflow->conduzirAte($protocolo, PaeProtocoloStatus::GERENCIAMENTO, $user, "Analista {$analista->name} atribuído.");
+                }
 
-                $this->workflow->conduzirAte(
-                    $protocolo,
-                    PaeProtocoloStatus::NOTIFICACAO,
-                    $user,
-                    "Analista {$analista->name} atribuído."
-                );
-
-                TimelinePae::registrar(
-                    $protocolo,
-                    'atribuicao',
-                    "Protocolo atribuído ao analista {$analista->name}. Status: {$statusAnterior->getLabel()} → Notificação.",
-                    $user
-                );
+                TimelinePae::registrar($protocolo, 'atribuicao', "Protocolo atribuído ao analista {$analista->name}.", $user);
 
                 return $protocolo->fresh();
             });
@@ -277,19 +355,24 @@ class PaeProtocoloService extends BaseService
                 'dt_entrada'          => now()->toDateString(),
                 'pae_empnto_id'       => $base->pae_empnto_id,
                 'empnto_search'       => $base->empnto_search,
+                'barragem_nome'       => $base->barragem_nome,
+                'empreendedor_nome'   => $base->empreendedor_nome,
+                'municipio_id'        => $base->municipio_id,
+                'coord_pae_nome'      => $base->coord_pae_nome,
+                'coord_pae_email'     => $base->coord_pae_email,
                 'protocolo_origem_id' => $base->id,
             ]);
 
             TimelinePae::registrar(
                 $base,
                 'relacionamento',
-                "Versao {$novo->num_protocolo} criada a partir deste protocolo.",
+                "Versão {$novo->num_protocolo} criada a partir deste protocolo.",
                 $user
             );
             TimelinePae::registrar(
                 $novo,
                 'criacao',
-                "Protocolo criado como versao relacionada de {$base->num_protocolo}.",
+                "Protocolo criado como versão relacionada de {$base->num_protocolo}.",
                 $user
             );
 
@@ -347,11 +430,10 @@ class PaeProtocoloService extends BaseService
         return $paeProtocolo->fresh();
     }
 
-    public function getStatistics(?int $analistaId = null): array
+    public function getStatistics(?int $apenasDe = null): array
     {
-        $base = fn() => $analistaId
-            ? PaeProtocolo::ativo()->where('analista_atual_id', $analistaId)
-            : PaeProtocolo::ativo();
+        $base = fn () => PaeProtocolo::ativo()
+            ->when($apenasDe !== null, static fn ($consulta) => $consulta->doUsuario($apenasDe));
 
         return [
             'total' => $base()->count(),

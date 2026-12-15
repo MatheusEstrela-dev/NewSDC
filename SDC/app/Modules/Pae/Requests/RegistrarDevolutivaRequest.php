@@ -19,4 +19,14 @@ class RegistrarDevolutivaRequest extends FormRequest
             'dt_devolutiva' => ['required', 'date', 'before_or_equal:today'],
         ];
     }
+
+    public function messages(): array
+    {
+        return ['dt_devolutiva.before_or_equal' => 'A data da devolutiva não pode ser futura.'];
+    }
+
+    public function attributes(): array
+    {
+        return ['dt_devolutiva' => 'data da devolutiva'];
+    }
 }

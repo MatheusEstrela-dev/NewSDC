@@ -15,7 +15,8 @@ use Carbon\CarbonInterface;
  * REGRA (decisao da CEDEC de 2026-10-02):
  *   limite = notificacao da FEAM + 300 dias corridos + dias pausados
  *   pausa  = diligencia aberta (Art. 11), da emissao da notificacao ate a
- *            devolutiva: o tempo do empreendedor nao conta contra a CEDEC.
+ *            devolutiva (ou ate a CEDEC encerrar a espera): o tempo do
+ *            empreendedor nao conta contra a CEDEC.
  *
  * A renovacao automatica deixa a notificacao anterior sem devolutiva; por isso
  * uma notificacao sem devolutiva termina na emissao da seguinte, e os dias
@@ -40,7 +41,7 @@ final class PrazoAnalise
     ];
 
     /**
-     * @param  list<array{dt_notificacao: mixed, dt_devolutiva: mixed}>  $notificacoes
+     * @param  list<array{dt_notificacao: mixed, dt_devolutiva: mixed, dt_encerramento?: mixed}>  $notificacoes
      * @return list<array{inicio: CarbonImmutable, fim: ?CarbonImmutable}>
      */
     public static function intervalosDeNotificacoes(array $notificacoes): array
@@ -49,7 +50,7 @@ final class PrazoAnalise
         foreach ($notificacoes as $n) {
             $inicio = Datas::dia($n['dt_notificacao'] ?? null);
             if ($inicio !== null) {
-                $ordenadas[] = ['inicio' => $inicio, 'devolutiva' => Datas::dia($n['dt_devolutiva'] ?? null)];
+                $ordenadas[] = ['inicio' => $inicio, 'fim' => Datas::dia($n['dt_encerramento'] ?? $n['dt_devolutiva'] ?? null)];
             }
         }
         usort($ordenadas, fn (array $a, array $b): int => $a['inicio']->getTimestamp() <=> $b['inicio']->getTimestamp());
@@ -58,7 +59,7 @@ final class PrazoAnalise
         foreach ($ordenadas as $i => $n) {
             $intervalos[] = [
                 'inicio' => $n['inicio'],
-                'fim' => $n['devolutiva'] ?? ($ordenadas[$i + 1]['inicio'] ?? null),
+                'fim' => $n['fim'] ?? ($ordenadas[$i + 1]['inicio'] ?? null),
             ];
         }
 

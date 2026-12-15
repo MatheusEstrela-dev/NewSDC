@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Pae\Models\PaeNotificacao;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Requests\EmitirNotificacaoRequest;
+use App\Modules\Pae\Requests\JustificarRetomadaRequest;
 use App\Modules\Pae\Requests\RegistrarDevolutivaRequest;
 use App\Modules\Pae\Requests\RegistrarDilacaoRequest;
 use App\Modules\Pae\Services\PaeNotificacaoService;
@@ -25,6 +26,13 @@ class PaeNotificacaoController extends Controller
         $notificacao = $this->service->emitir($paeProtocolo, $request->user(), $request->validated());
 
         return back()->with('success', "Notificacao SEI {$notificacao->num_sei} emitida com prazo de ".PrazoNotificacao::PRAZO_DIAS.' dias.');
+    }
+
+    public function encerrarEspera(JustificarRetomadaRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse
+    {
+        $this->service->encerrarEspera($paeProtocolo, $request->user(), $request->observacao());
+
+        return back()->with('success', 'Espera encerrada: o protocolo está em análise.');
     }
 
     public function dilacao(RegistrarDilacaoRequest $request, PaeNotificacao $paeNotificacao): RedirectResponse

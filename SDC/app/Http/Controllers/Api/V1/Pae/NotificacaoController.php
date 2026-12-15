@@ -25,7 +25,16 @@ use Illuminate\Http\JsonResponse;
  *     @OA\Property(property="prazo_final", type="string", format="date", example="2026-08-16"),
  *     @OA\Property(property="dt_devolutiva", type="string", format="date", nullable=true, example=null),
  *     @OA\Property(property="vencida", type="boolean", example=false),
- *     @OA\Property(property="obs", type="string", nullable=true, example=null)
+ *     @OA\Property(property="obs", type="string", nullable=true, example=null),
+ *     @OA\Property(property="pendencias", type="array", description="Itens do checklist cobrados nesta notificacao",
+ *         @OA\Items(
+ *             @OA\Property(property="codigo", type="string", example="B.1"),
+ *             @OA\Property(property="pasta", type="string", example="Anexo B"),
+ *             @OA\Property(property="texto", type="string"),
+ *             @OA\Property(property="artigos", type="string", nullable=true, example="arts. 118 e 131"),
+ *             @OA\Property(property="observacao", type="string")
+ *         )
+ *     )
  * )
  */
 class NotificacaoController extends Controller
@@ -76,7 +85,7 @@ class NotificacaoController extends Controller
      * @OA\Post(
      *     path="/api/v1/pae/protocolos/{paeProtocolo}/notificacoes",
      *     summary="Emite um novo ciclo de notificacao para o protocolo",
-     *     description="Cria a analise (se ainda nao existir) e emite a proxima notificacao (ciclo 1/2/3), enviando e-mail ao coordenador do empreendimento quando cadastrado",
+     *     description="Cobra do empreendedor as pendencias do checklist GMG 83: emite a proxima notificacao, leva o protocolo a etapa Notificacao e envia e-mail ao coordenador do PAE quando cadastrado. Exige ao menos uma pendencia, todas descritas.",
      *     operationId="storePaeNotificacao",
      *     tags={"PAE"},
      *     security={{"bearerAuth": {}}},
@@ -104,7 +113,7 @@ class NotificacaoController extends Controller
      *     ),
      *     @OA\Response(
      *         response=422,
-     *         description="Erro de validacao (sem analista delegado, ciclo em aberto ou limite de 3 ciclos atingido)",
+     *         description="Erro de validacao (sem analista delegado, ciclo em aberto, checklist sem pendencia ou com pendencia sem descricao, protocolo fora das etapas de Gerenciamento, Analise ou Notificacao)",
      *         @OA\JsonContent(
      *             @OA\Property(property="message", type="string", example="The given data was invalid."),
      *             @OA\Property(property="errors", type="object")
@@ -125,7 +134,7 @@ class NotificacaoController extends Controller
      * @OA\Post(
      *     path="/api/v1/pae/notificacoes/{paeNotificacao}/devolutiva",
      *     summary="Registra a devolutiva de um ciclo de notificacao",
-     *     description="Fecha o ciclo de notificacao informando a data de devolutiva recebida",
+     *     description="Fecha o ciclo de notificacao com a data da devolutiva e leva o protocolo a etapa Analise",
      *     operationId="storePaeNotificacaoDevolutiva",
      *     tags={"PAE"},
      *     security={{"bearerAuth": {}}},

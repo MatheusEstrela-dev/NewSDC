@@ -20,4 +20,9 @@ class EmitirNotificacaoRequest extends FormRequest
             'obs'     => ['nullable', 'string', 'max:1000'],
         ];
     }
+
+    public function attributes(): array
+    {
+        return ['num_sei' => 'número SEI', 'obs' => 'observação'];
+    }
 }

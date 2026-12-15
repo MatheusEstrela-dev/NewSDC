@@ -8,22 +8,30 @@ use App\Core\Events\DomainEvent;
 use App\Core\Outbox\OutboxDispatcher;
 use App\Mail\PaeNotificacaoMail;
 use App\Models\User;
+use App\Modules\Pae\Domain\ContextoTransicao;
 use App\Modules\Pae\Domain\Events\RevisaoAceitaV1;
+use App\Modules\Pae\Domain\Exceptions\TransicaoProibidaException;
+use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeAnalise;
 use App\Modules\Pae\Models\PaeDilacao;
 use App\Modules\Pae\Models\PaeNotificacao;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\Checklist\LeitorChecklist;
 use App\Modules\Pae\Support\CicloProtocolo;
 use App\Modules\Pae\Support\Datas;
 use App\Modules\Pae\Support\PrazoNotificacao;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Notificacoes\DTO\NotificacaoSpec;
 use App\Modules\Notificacoes\Jobs\EntregarNotificacaoJob;
 use App\Modules\Shared\BaseService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
 
 class PaeNotificacaoService extends BaseService
 {
@@ -37,16 +45,28 @@ class PaeNotificacaoService extends BaseService
      */
     public const MAX_CICLOS_AUTOMATICOS = 3;
 
+    private const ETAPAS_QUE_NOTIFICAM = [
+        PaeProtocoloStatus::GERENCIAMENTO,
+        PaeProtocoloStatus::NOTIFICACAO,
+        PaeProtocoloStatus::ANALISE,
+    ];
+
     public function __construct(
         private readonly OutboxDispatcher $outbox,
         private readonly PaePrazoService $prazos,
         private readonly PaeComunicacaoService $comunicacoes,
+        private readonly PaeProtocoloWorkflow $workflow,
     ) {}
 
+    /**
+     * Cobra do empreendedor as pendencias do checklist e guarda o retrato delas:
+     * o checklist muda depois, o que foi cobrado nao. A renovacao automatica
+     * repete a cobranca do ciclo anterior.
+     */
     public function emitir(PaeProtocolo $protocolo, User $user, array $dados, bool $automatica = false): PaeNotificacao
     {
         return DB::transaction(function () use ($protocolo, $user, $dados, $automatica): PaeNotificacao {
-            $protocolo = PaeProtocolo::query()->lockForUpdate()->findOrFail($protocolo->getKey());
+            $protocolo = TravaProtocolo::tomar($protocolo);
             $this->assertPodeEmitir($protocolo);
 
             $analise = PaeAnalise::firstOrCreate(
@@ -66,18 +86,17 @@ class PaeNotificacaoService extends BaseService
                 ]);
             }
 
-            // A emissao automatica (processarVencimentos) so acontece exatamente
-            // porque o ultimo ciclo esta vencido sem devolutiva; nesse caso o
-            // ciclo em aberto e a PROPRIA razao da renovacao, entao o bloqueio
-            // abaixo se aplica somente a emissao manual. Olha so a ULTIMA
-            // notificacao: a renovacao automatica deixa as anteriores sem
-            // devolutiva para sempre.
+            // Olha so a ULTIMA notificacao: a renovacao automatica deixa as
+            // anteriores sem devolutiva para sempre. Com os ciclos esgotados,
+            // notificar de novo e uma das decisoes possiveis da CEDEC.
             $ultima = $analise->notificacoes()->reorder()->orderByDesc('dt_notificacao')->orderByDesc('id')->first();
-            if (! $automatica && $ultima !== null && $ultima->dt_devolutiva === null) {
+            if (! $automatica && $ultima?->emAberto() && $protocolo->ciclos_esgotados_em === null) {
                 throw ValidationException::withMessages([
                     'notificacao' => 'Existe uma notificacao com prazo em aberto. Registre a devolutiva antes de emitir outra.',
                 ]);
             }
+
+            $pendencias = $automatica ? $ultima?->pendencias : $this->pendenciasDoChecklist($protocolo);
 
             $notificacao = $analise->notificacoes()->create([
                 'num_sei'        => $dados['num_sei'],
@@ -85,6 +104,7 @@ class PaeNotificacaoService extends BaseService
                 'dt_notificacao' => now()->toDateString(),
                 'prorrogacao'    => false,
                 'obs'            => $dados['obs'] ?? null,
+                'pendencias'     => $pendencias,
                 'copia_compdec_zas_obrigatoria' => true,
             ]);
 
@@ -100,12 +120,75 @@ class PaeNotificacaoService extends BaseService
                 $user
             );
 
+            $this->transitar($protocolo, PaeProtocoloStatus::NOTIFICACAO, $user,
+                "Notificação {$ciclo} emitida. SEI {$notificacao->num_sei}.", ContextoTransicao::notificacaoEmitida());
+
             $this->comunicacoes->abrir($protocolo, 'notificacao', $notificacao->id);
             $this->enviarEmail($protocolo, $notificacao, $ciclo, $user);
             $this->avisarAnalistaNoInbox($protocolo, $ciclo, $automatica);
 
             return $notificacao;
         });
+    }
+
+    /**
+     * CEDEC desiste de esperar a devolutiva depois dos ciclos automaticos e leva
+     * o protocolo a Analise, onde pode reprovar ou notificar de novo.
+     */
+    public function encerrarEspera(PaeProtocolo $protocolo, User $user, string $justificativa): PaeProtocolo
+    {
+        return DB::transaction(function () use ($protocolo, $user, $justificativa): PaeProtocolo {
+            $protocolo = TravaProtocolo::tomarAtivo($protocolo);
+            if ($protocolo->status !== PaeProtocoloStatus::NOTIFICACAO || $protocolo->ciclos_esgotados_em === null) {
+                throw ValidationException::withMessages([
+                    'status' => 'A espera só pode ser encerrada depois de esgotados os ciclos automáticos de notificação.',
+                ]);
+            }
+
+            PaeNotificacao::query()
+                ->whereHas('analise', fn ($q) => $q->where('pae_protocolo_id', $protocolo->id))
+                ->abertas()
+                ->update(['dt_encerramento' => now()->toDateString()]);
+            PaeProtocolo::query()->whereKey($protocolo->getKey())->update(['ciclos_esgotados_em' => null]);
+            $this->prazos->recalcular($protocolo);
+
+            return $this->transitar($protocolo, PaeProtocoloStatus::ANALISE, $user,
+                "Espera pela devolutiva encerrada: {$justificativa}", ContextoTransicao::fimDaEspera());
+        });
+    }
+
+    /**
+     * @return list<array{codigo: string, pasta: string, texto: string, artigos: ?string, observacao: ?string}>
+     */
+    private function pendenciasDoChecklist(PaeProtocolo $protocolo): array
+    {
+        $checklist = LeitorChecklist::avaliar($protocolo);
+        $impedimentos = $checklist->impedimentosDaNotificacao();
+        if ($impedimentos !== []) {
+            throw ValidationException::withMessages(['notificacao' => implode(' ', array_column($impedimentos, 'mensagem'))]);
+        }
+
+        return array_map(static fn (array $item): array => [
+            'codigo' => $item['codigo'],
+            'pasta' => $item['pasta'],
+            'texto' => $item['texto'],
+            'artigos' => $item['artigos'],
+            'observacao' => $item['observacao'],
+        ], $checklist->cobraveis());
+    }
+
+    private function transitar(
+        PaeProtocolo $protocolo,
+        PaeProtocoloStatus $novo,
+        User $user,
+        string $obs,
+        ContextoTransicao $contexto,
+    ): PaeProtocolo {
+        try {
+            return $this->workflow->transitar($protocolo, $novo, $user, $obs, $contexto);
+        } catch (TransicaoProibidaException $e) {
+            throw ValidationException::withMessages(['notificacao' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -176,17 +259,39 @@ class PaeNotificacaoService extends BaseService
         );
     }
 
+    /**
+     * Protocolo primeiro, notificacao depois: a mesma ordem da emissao e do fim
+     * da espera. A integracao usa a mesma trava para conferir antes de gravar.
+     *
+     * @return array{PaeProtocolo, PaeNotificacao}
+     */
+    public function travar(int $notificacaoId): array
+    {
+        $protocoloId = PaeAnalise::query()
+            ->whereHas('notificacoes', fn ($q) => $q->whereKey($notificacaoId))
+            ->value('pae_protocolo_id')
+            ?? throw (new ModelNotFoundException())->setModel(PaeNotificacao::class, [$notificacaoId]);
+
+        return [
+            TravaProtocolo::tomarAtivo((int) $protocoloId),
+            PaeNotificacao::query()->lockForUpdate()->findOrFail($notificacaoId),
+        ];
+    }
+
     public function registrarDevolutiva(PaeNotificacao $notificacao, User $user, string $dtDevolutiva): PaeNotificacao
     {
         return DB::transaction(function () use ($notificacao, $user, $dtDevolutiva): PaeNotificacao {
-            // Conferencias dentro da transacao, sobre a linha travada: duas
-            // chamadas simultaneas nao gravam as duas (TOCTOU). A segunda
-            // espera o lock e ve a devolutiva da primeira.
-            $notificacao = PaeNotificacao::query()->lockForUpdate()->findOrFail($notificacao->getKey());
+            [$protocolo, $notificacao] = $this->travar((int) $notificacao->getKey());
 
             if ($notificacao->dt_devolutiva) {
                 throw ValidationException::withMessages([
                     'devolutiva' => 'Este ciclo de notificacao ja possui devolutiva registrada.',
+                ]);
+            }
+
+            if ($notificacao->dt_encerramento) {
+                throw ValidationException::withMessages([
+                    'devolutiva' => 'A espera deste ciclo ja foi encerrada.',
                 ]);
             }
 
@@ -198,20 +303,26 @@ class PaeNotificacaoService extends BaseService
 
             $notificacao->update(['dt_devolutiva' => $dtDevolutiva]);
 
-            $protocolo = $notificacao->analise?->protocolo;
-            if ($protocolo) {
-                TimelinePae::registrar(
-                    $protocolo,
-                    'notificacao',
-                    "Devolutiva registrada para a notificacao SEI {$notificacao->num_sei} em " .
-                        now()->parse($dtDevolutiva)->format('d/m/Y') . '.',
-                    $user
-                );
-            }
+            // A resposta vale para a cobranca inteira: os ciclos que a rotina
+            // renovou no meio do caminho deixam de esperar.
+            PaeNotificacao::query()
+                ->where('pae_analise_id', $notificacao->pae_analise_id)
+                ->abertas()
+                ->update(['dt_encerramento' => $dtDevolutiva]);
 
-            if ($protocolo) {
-                PaeProtocolo::query()->whereKey($protocolo->getKey())->update(['ciclos_esgotados_em' => null]);
-                $this->prazos->recalcular($protocolo);
+            TimelinePae::registrar(
+                $protocolo,
+                'notificacao',
+                "Devolutiva registrada para a notificacao SEI {$notificacao->num_sei} em " .
+                    now()->parse($dtDevolutiva)->format('d/m/Y') . '.',
+                $user
+            );
+            PaeProtocolo::query()->whereKey($protocolo->getKey())->update(['ciclos_esgotados_em' => null]);
+            $this->prazos->recalcular($protocolo);
+
+            if ($protocolo->status === PaeProtocoloStatus::NOTIFICACAO) {
+                $this->transitar($protocolo, PaeProtocoloStatus::ANALISE, $user,
+                    "Devolutiva recebida. SEI {$notificacao->num_sei}.", ContextoTransicao::fimDaEspera());
             }
 
             $this->publicarRevisaoAceita($notificacao, $protocolo, $user);
@@ -226,16 +337,14 @@ class PaeNotificacaoService extends BaseService
      */
     public function registrarDilacao(PaeNotificacao $notificacao, int $dias, string $justificativa, User $user): PaeDilacao
     {
-        if ($notificacao->dt_devolutiva) {
-            throw ValidationException::withMessages([
-                'dilacao' => 'Este ciclo ja tem devolutiva: nao cabe dilacao.',
-            ]);
-        }
+        return DB::transaction(function () use ($notificacao, $dias, $justificativa, $user): PaeDilacao {
+            [$protocolo, $notificacao] = $this->travar((int) $notificacao->getKey());
+            if (! $notificacao->emAberto()) {
+                throw ValidationException::withMessages([
+                    'dilacao' => 'Este ciclo ja tem devolutiva ou foi encerrado: nao cabe dilacao.',
+                ]);
+            }
 
-        $protocolo = $notificacao->analise?->protocolo
-            ?? throw ValidationException::withMessages(['dilacao' => 'Notificacao sem protocolo vinculado.']);
-
-        return DB::transaction(function () use ($notificacao, $dias, $justificativa, $user, $protocolo): PaeDilacao {
             $dilacao = PaeDilacao::create([
                 'protocolo_id' => $protocolo->id,
                 'pae_notificacao_id' => $notificacao->id,
@@ -331,62 +440,68 @@ class PaeNotificacaoService extends BaseService
         return $posicao === false ? 1 : $posicao + 1;
     }
 
+    /** Rotina diaria (pae:verificar-notificacoes). */
     public function processarVencimentos(): int
     {
+        $ids = PaeProtocolo::query()
+            ->ativo()
+            ->where('status', PaeProtocoloStatus::NOTIFICACAO)
+            ->whereHas('analise.notificacoes', fn ($q) => $q->abertas())
+            ->pluck('id');
+
         $processadas = 0;
-
-        $analises = PaeAnalise::query()
-            ->whereHas('notificacoes', fn ($q) => $q->whereNull('dt_devolutiva'))
-            ->with(['notificacoes.dilacoes', 'protocolo.analistaAtual', 'protocolo.usuario', 'protocolo.empreendimento'])
-            ->get();
-
-        foreach ($analises as $analise) {
-            $protocolo = $analise->protocolo;
-
-            if (! $protocolo || $protocolo->arquivado || $protocolo->status->isTerminal()
-                || $protocolo->status === PaeProtocoloStatus::SUSPENSO) {
-                continue;
+        foreach ($ids as $id) {
+            // Um protocolo com problema nao pode segurar o prazo dos outros.
+            try {
+                $processadas += (int) DB::transaction(fn (): bool => $this->processarVencimento((int) $id));
+            } catch (Throwable $e) {
+                report($e);
             }
-
-            $ultima = $analise->notificacoes->last();
-
-            if (! $ultima || ! PrazoNotificacao::vencida($ultima->dt_notificacao, $ultima->diasDilacao(), $ultima->dt_devolutiva)) {
-                continue;
-            }
-
-            $autor = $protocolo->analistaAtual ?? $protocolo->usuario;
-            $ciclo = $analise->notificacoes->count();
-
-            if ($ciclo >= self::MAX_CICLOS_AUTOMATICOS) {
-                // Sinaliza uma vez; a decisao (suspender, reprovar, notificar) e da CEDEC (Art. 139).
-                if ($protocolo->ciclos_esgotados_em === null) {
-                    PaeProtocolo::query()->whereKey($protocolo->getKey())->update(['ciclos_esgotados_em' => now()->toDateString()]);
-                    TimelinePae::registrar(
-                        $protocolo,
-                        'ciclos_esgotados',
-                        "Notificacao {$ciclo} vencida sem devolutiva. Ciclos automaticos esgotados: aguardando decisao da CEDEC.",
-                        $autor
-                    );
-                    $this->avisarCiclosEsgotados($protocolo, $ciclo);
-                    $processadas++;
-                }
-
-                continue;
-            }
-
-            $this->emitir(
-                $protocolo,
-                $autor,
-                [
-                    'num_sei' => $ultima->num_sei,
-                    'obs' => 'Emitida automaticamente: ciclo '.$ciclo.' vencido sem devolutiva.',
-                ],
-                true
-            );
-            $processadas++;
         }
 
         return $processadas;
+    }
+
+    /** Confere tudo de novo sob a trava: a devolutiva pode ter chegado enquanto a rotina andava. */
+    private function processarVencimento(int $protocoloId): bool
+    {
+        $protocolo = TravaProtocolo::tomar($protocoloId);
+        $notificacoes = $protocolo->analise()->with('notificacoes.dilacoes')->first()?->notificacoes;
+        $ultima = $notificacoes?->last();
+
+        if ($protocolo->arquivado || $protocolo->status !== PaeProtocoloStatus::NOTIFICACAO || ! $ultima?->emAberto()
+            || ! PrazoNotificacao::vencida($ultima->dt_notificacao, $ultima->diasDilacao(), $ultima->dt_devolutiva)) {
+            return false;
+        }
+
+        $ciclo = $notificacoes->count();
+        $autor = $protocolo->analistaAtual
+            ?? throw new RuntimeException("Protocolo PAE {$protocolo->num_protocolo} sem analista: o ciclo {$ciclo} venceu e nao foi renovado.");
+
+        if ($ciclo < self::MAX_CICLOS_AUTOMATICOS) {
+            $this->emitir($protocolo, $autor, [
+                'num_sei' => $ultima->num_sei,
+                'obs' => 'Emitida automaticamente: ciclo '.$ciclo.' vencido sem devolutiva.',
+            ], true);
+
+            return true;
+        }
+
+        // Sinaliza uma vez; a decisao (reprovar ou notificar) e da CEDEC (Art. 139).
+        if ($protocolo->ciclos_esgotados_em !== null) {
+            return false;
+        }
+
+        PaeProtocolo::query()->whereKey($protocolo->getKey())->update(['ciclos_esgotados_em' => now()->toDateString()]);
+        TimelinePae::registrar(
+            $protocolo,
+            'ciclos_esgotados',
+            "Notificacao {$ciclo} vencida sem devolutiva. Ciclos automaticos esgotados: aguardando decisao da CEDEC.",
+            $autor
+        );
+        $this->avisarCiclosEsgotados($protocolo, $ciclo);
+
+        return true;
     }
 
     public function listarPorProtocolo(PaeProtocolo $protocolo): array
@@ -412,8 +527,10 @@ class PaeNotificacaoService extends BaseService
                     'prazo_final' => PrazoNotificacao::vencimento($n->dt_notificacao, $dias)->toDateString(),
                     'dias_dilacao' => $dias,
                     'dt_devolutiva' => $n->dt_devolutiva?->toDateString(),
+                    'dt_encerramento' => $n->dt_encerramento?->toDateString(),
                     'vencida' => PrazoNotificacao::vencida($n->dt_notificacao, $dias, $n->dt_devolutiva),
                     'obs' => $n->obs,
+                    'pendencias' => $n->pendencias ?? [],
                     'dilacoes' => $n->dilacoes->map(fn (PaeDilacao $d): array => [
                         'id' => $d->id,
                         'dias_adicionais' => $d->dias_adicionais,
@@ -434,42 +551,45 @@ class PaeNotificacaoService extends BaseService
             ]);
         }
 
-        if ($protocolo->arquivado || $protocolo->status->isTerminal()) {
+        if ($protocolo->arquivado || ! in_array($protocolo->status, self::ETAPAS_QUE_NOTIFICAM, true)) {
             throw ValidationException::withMessages([
-                'notificacao' => 'Protocolo arquivado ou encerrado nao recebe notificacoes.',
+                'notificacao' => 'A notificação é emitida com o protocolo ativo em Gerenciamento, Análise ou Notificação.',
             ]);
         }
     }
 
+    /** O e-mail da identificacao do protocolo vale primeiro; o do cadastro de empreendimentos cobre os antigos. */
     private function enviarEmail(PaeProtocolo $protocolo, PaeNotificacao $notificacao, int $ciclo, User $user): void
     {
         $protocolo->loadMissing('empreendimento');
         $empnto = $protocolo->empreendimento;
+        $destino = $protocolo->coord_pae_email ?? $empnto?->email_coord;
 
-        if (! $empnto?->email_coord) {
+        if (! $destino) {
             TimelinePae::registrar(
                 $protocolo,
                 'notificacao',
-                'Empreendimento sem e-mail de coordenador cadastrado: notificacao registrada apenas no sistema.',
+                'PAE sem e-mail de coordenador: notificacao registrada apenas no sistema.',
                 $user
             );
 
             return;
         }
 
-        $mail = Mail::to($empnto->email_coord);
+        $mail = Mail::to($destino);
 
-        if ($empnto->email_coord_sub) {
+        if ($empnto?->email_coord_sub) {
             $mail->cc($empnto->email_coord_sub);
         }
 
-        $mail->queue(new PaeNotificacaoMail(
+        $mail->queue((new PaeNotificacaoMail(
             protocoloNumero: $protocolo->num_protocolo,
-            empreendimentoNome: $empnto->nome ?? '',
+            barragemNome: $protocolo->barragem_nome ?? $empnto?->nome ?? '',
             ciclo: $ciclo,
             numSei: $notificacao->num_sei,
-            dtNotificacao: $notificacao->dt_notificacao->toDateString(),
-            prazoFinal: PrazoNotificacao::vencimento($notificacao->dt_notificacao)->toDateString(),
-        )->afterCommit());
+            dtNotificacao: $notificacao->dt_notificacao->format('d/m/Y'),
+            prazoFinal: PrazoNotificacao::vencimento($notificacao->dt_notificacao)->format('d/m/Y'),
+            pendencias: $notificacao->pendencias ?? [],
+        ))->afterCommit());
     }
 }

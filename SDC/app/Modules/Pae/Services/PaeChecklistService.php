@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Services;
 
 use App\Models\User;
+use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
 use App\Modules\Pae\Enums\RespostaChecklist;
 use App\Modules\Pae\Models\PaeChecklistItem;
 use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeChecklistResposta;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\Checklist\EdicaoChecklist;
+use App\Modules\Pae\Support\Checklist\LeitorChecklist;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +26,10 @@ use Illuminate\Validation\ValidationException;
  */
 final class PaeChecklistService
 {
+    public function __construct(private readonly PaeProtocoloWorkflow $workflow)
+    {
+    }
+
     /** @return array<string, mixed> */
     public function pasta(PaeProtocolo $protocolo, PaeChecklistPasta $pasta): array
     {
@@ -43,7 +51,8 @@ final class PaeChecklistService
             'nome' => $pasta->nome,
             'titulo' => $pasta->titulo,
             'grupos' => $grupos,
-            'pendencias' => $pasta->consolidaPendencias() ? $this->pendencias($protocolo) : null,
+            'pendencias' => $pasta->consolidaPendencias() ? LeitorChecklist::avaliar($protocolo)->pendencias() : null,
+            'bloqueio' => EdicaoChecklist::bloqueio($protocolo, $pasta),
         ];
     }
 
@@ -59,10 +68,11 @@ final class PaeChecklistService
             ->keyBy('codigo');
         $this->validar($itens, $respostas);
 
-        DB::transaction(static function () use ($protocolo, $pasta, $itens, $respostas, $user): void {
-            $locked = PaeProtocolo::query()->whereKey($protocolo->id)->lockForUpdate()->firstOrFail();
-            if ($locked->arquivado) {
-                throw ValidationException::withMessages(['protocolo' => 'Protocolo arquivado: o checklist está disponível só para consulta.']);
+        DB::transaction(function () use ($protocolo, $pasta, $itens, $respostas, $user): void {
+            $locked = TravaProtocolo::tomar($protocolo);
+            $bloqueio = EdicaoChecklist::bloqueio($locked, $pasta);
+            if ($bloqueio !== null) {
+                throw ValidationException::withMessages(['protocolo' => $bloqueio]);
             }
 
             $preenchidas = [];
@@ -95,31 +105,12 @@ final class PaeChecklistService
                 sprintf('Checklist GMG 83 atualizado: %s (%d item(ns)).', $pasta->nome, count($respostas)),
                 $user,
             );
-        });
-    }
 
-    /**
-     * Itens marcados "Nao" em todas as pastas: base dos apontamentos ao empreendedor.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function pendencias(PaeProtocolo $protocolo): array
-    {
-        return $protocolo->checklistRespostas()
-            ->where('resposta', RespostaChecklist::Nao)
-            ->with('item.pasta')
-            ->get()
-            ->sortBy(static fn (PaeChecklistResposta $r): array => [$r->item->pasta->ordem, $r->item->ordem])
-            ->map(static fn (PaeChecklistResposta $r): array => [
-                'codigo' => $r->item->codigo,
-                'texto' => $r->item->texto,
-                'pasta' => $r->item->pasta->nome,
-                'gravidade' => $r->item->gravidade,
-                'artigos' => $r->item->artigos,
-                'observacao' => $r->observacao,
-            ])
-            ->values()
-            ->all();
+            if ($pasta->ehTriagem() && $locked->status->ehEntrada()) {
+                $locked->registrarMudancaNaTriagem();
+                $this->workflow->iniciarTriagem($locked, $user);
+            }
+        });
     }
 
     /**
@@ -138,6 +129,9 @@ final class PaeChecklistService
 
             if (! $item->tipo->aceita(RespostaChecklist::tryFrom((string) ($resposta['resposta'] ?? '')))) {
                 $erros["respostas.{$indice}.resposta"] = "Resposta inválida para o item {$item->codigo}.";
+            }
+            if (mb_strlen((string) ($resposta['observacao'] ?? '')) > $item->tipo->limiteDaObservacao()) {
+                $erros["respostas.{$indice}.observacao"] = "A observação do item {$item->codigo} passa de {$item->tipo->limiteDaObservacao()} caracteres.";
             }
         }
 
@@ -158,6 +152,8 @@ final class PaeChecklistService
             'gravidade' => $item->gravidade,
             'artigos' => $item->artigos,
             'tipo' => $item->tipo->value,
+            'limite' => $item->tipo->limiteDaObservacao(),
+            'desfavoravel' => $item->resposta_desfavoravel,
             'resposta' => $resposta?->resposta?->value,
             'observacao' => $resposta?->observacao,
             'atualizado_em' => $resposta?->updated_at?->toIso8601String(),

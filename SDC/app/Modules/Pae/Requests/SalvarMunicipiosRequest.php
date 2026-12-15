@@ -8,7 +8,8 @@ use App\Modules\Pae\Services\PaeAdmissibilidadeService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
-final class SalvarTriagemRequest extends FormRequest
+/** Municipios da ZAS e da ZSS: na triagem e na regularizacao dos protocolos anteriores a ela. */
+final class SalvarMunicipiosRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -17,17 +18,12 @@ final class SalvarTriagemRequest extends FormRequest
 
     public function rules(): array
     {
-        return PaeAdmissibilidadeService::regrasTriagem();
+        return PaeAdmissibilidadeService::regrasMunicipios();
     }
 
     public function withValidator(Validator $validator): void
     {
         $municipios = $this->input('municipios', []);
-        $itens = $this->input('itens', []);
-        PaeAdmissibilidadeService::validarComplementos(
-            $validator,
-            is_array($municipios) ? $municipios : [],
-            is_array($itens) ? $itens : [],
-        );
+        PaeAdmissibilidadeService::validarMunicipios($validator, is_array($municipios) ? $municipios : []);
     }
 }

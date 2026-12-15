@@ -7,7 +7,7 @@ namespace App\Modules\Pae\DTOs;
 use App\Modules\Pae\Enums\CategoriaAnexo;
 use Illuminate\Http\UploadedFile;
 
-final readonly class PaeFormAnexoDTO
+final readonly class PaeAnexoDTO
 {
     public function __construct(
         public UploadedFile $arquivo,

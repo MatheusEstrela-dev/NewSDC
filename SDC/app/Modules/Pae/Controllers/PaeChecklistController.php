@@ -9,6 +9,8 @@ use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Requests\SalvarChecklistRequest;
 use App\Modules\Pae\Services\PaeChecklistService;
+use App\Modules\Pae\Support\AcompanhamentoProtocolo;
+use App\Modules\Pae\Support\Checklist\EdicaoChecklist;
 use App\Modules\Pae\Support\PastaProtocolo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +30,10 @@ final class PaeChecklistController extends Controller
             'protocolo' => PastaProtocolo::props($paeProtocolo),
             'checklist' => $this->checklist->pasta($paeProtocolo, $pasta),
             'can_edit' => ($request->user()?->can('pae.protocolos.edit') ?? false)
-                && ! $paeProtocolo->arquivado && ! $request->boolean('readonly'),
+                && EdicaoChecklist::bloqueio($paeProtocolo, $pasta) === null && ! $request->boolean('readonly'),
+            'acompanhamento' => $pasta->consolidaPendencias()
+                ? AcompanhamentoProtocolo::de($paeProtocolo, $request->boolean('readonly') ? null : $request->user())
+                : null,
         ]);
     }
 
@@ -36,7 +41,8 @@ final class PaeChecklistController extends Controller
     {
         $this->checklist->salvar($paeProtocolo, $pasta, $request->validated('respostas'), $request->user());
 
-        return redirect()->route('pae.protocolo.checklist.show', [$paeProtocolo, $pasta])
+        // Volta ao endereco de origem: ele traz os itens indicados pela proxima etapa (?itens=).
+        return back(fallback: route('pae.protocolo.checklist.show', [$paeProtocolo, $pasta]))
             ->with('success', 'Checklist salvo.');
     }
 }

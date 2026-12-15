@@ -21,4 +21,14 @@ final class RegistrarComunicacaoRequest extends FormRequest
             'comprovante' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg', 'max:20480'],
         ];
     }
+
+    public function messages(): array
+    {
+        return ['dt_envio.before_or_equal' => 'A data do envio não pode ser futura.'];
+    }
+
+    public function attributes(): array
+    {
+        return ['dt_envio' => 'data do envio', 'num_sei' => 'número SEI'];
+    }
 }

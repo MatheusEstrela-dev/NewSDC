@@ -28,6 +28,7 @@ class VueEmailRenderer
         'EmailChangeVerification' => 'emails.email_change_verification',
         'EmailChangeNotice'       => 'emails.email_change_notice',
         'RemanejamentoSeplag'     => 'emails.inventario_remanejamento_seplag',
+        'PaeNotificacao'          => 'emails.pae_notificacao',
     ];
 
     public function render(string $component, array $props): string
