@@ -46,7 +46,7 @@ const categories = [
         title: "Principal",
         modules: [
             { id: 'visao-geral', label: 'Visão Geral', icon: Squares2X2Icon, desc: 'Painel de controle com indicadores estratégicos e resumo de atividades em tempo real.' },
-            { id: 'rat', label: 'RAT', icon: DocumentTextIcon, desc: 'Relatório de Assistência Técnica. Utilizado para documentar vistorias, pareceres e atendimentos de campo.' },
+            { id: 'rat', label: 'RAT', icon: DocumentTextIcon, desc: 'Relatório de Assistência Técnica. Utilizado para documentar vistorias (na aba Vistoria do próprio RAT), pareceres e atendimentos de campo.' },
             { id: 'demandas', label: 'Demandas', icon: ClipboardDocumentCheckIcon, desc: 'Gestão de tarefas e solicitações internas ou externas que requerem acompanhamento.' },
             { id: 'pae', label: 'PAE', icon: DocumentIcon, desc: 'Plano de Ação de Emergência. Estruturação de respostas para cenários de risco iminente.' },
         ]
@@ -60,7 +60,6 @@ const categories = [
             { id: 'tdap', label: 'TDAP', icon: FolderIcon, desc: 'Transferência de Dados de Apoio. Repositório de documentos técnicos e normativos.' },
             { id: 'treinamento', label: 'Capacitações', icon: AcademicCapIcon, desc: 'Gestão de cursos, capacitações e simulados para as equipas de defesa civil.' },
             { id: 'meteorologia', label: 'Meteorologia', icon: CloudIcon, desc: 'Monitoramento de condições climáticas, alertas de chuva e riscos geo-hidrológicos.' },
-            { id: 'vistoria', label: 'Vistoria', icon: ClipboardDocumentCheckIcon, desc: 'Módulo específico para inspeções técnicas de engenharia e avaliação de danos.' },
         ]
     },
     {

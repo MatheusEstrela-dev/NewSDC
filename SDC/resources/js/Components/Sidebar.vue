@@ -467,17 +467,6 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>
         </button>
-
-        <!-- Vistoria -->
-        <NavItem
-          v-if="canSeeVistoria"
-          :href="route('dashboard')"
-          :active="false"
-          icon="book"
-          :collapsed="isCollapsed"
-        >
-          Vistoria
-        </NavItem>
         </div>
         </div>
       </div>
@@ -1543,11 +1532,6 @@ const canSeeSismos = computed(() => {
   // Mesmo tratamento de Meteorologia: modulo de consulta, sem permissao propria
   // por enquanto. A rota ja exige autenticacao (grupo auth em routes/web.php).
   return true;
-});
-
-const canSeeVistoria = computed(() => {
-  // TODO: Adicionar permissao vistoria.registros.view no config
-  return true; // Liberado - modulo em desenvolvimento
 });
 
 // ADMINISTRACAO

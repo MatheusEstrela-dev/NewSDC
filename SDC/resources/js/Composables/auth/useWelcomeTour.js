@@ -559,7 +559,7 @@ export function useWelcomeTour({ userName = '', skipPersist = false } = {}) {
             <p>A barra a esquerda organiza tudo o que voce pode acessar no sistema, agrupado em tres secoes:</p>
             <ul>
               <li><strong>Principal</strong> - Visao Geral, Demandas, RAT, PAE e Plantao Diario.</li>
-              <li><strong>Modulos de Gestao</strong> - Decretacoes, Ajuda Humanitaria, TDAP, Estoque, Cisternas, Treinamento, Plancon, Meteorologia e Vistoria.</li>
+              <li><strong>Modulos de Gestao</strong> - Decretacoes, Ajuda Humanitaria, TDAP, Estoque, Cisternas, Treinamento, Plancon e Meteorologia.</li>
               <li><strong>Administracao</strong> - Permissionamento, Inventario e Logs (somente para perfis autorizados).</li>
             </ul>
           </div>
