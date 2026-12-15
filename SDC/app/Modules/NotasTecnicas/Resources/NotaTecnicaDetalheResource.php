@@ -9,6 +9,9 @@ use App\Modules\NotasTecnicas\Models\NotaTecnicaVersao;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Nota aberta no leitor. O `resource` e o array devolvido por
@@ -48,6 +51,7 @@ final class NotaTecnicaDetalheResource extends JsonResource
             'versao' => $versao === null ? null : [
                 ...$this->versao($versao),
                 'atual' => $versao->id === $atual?->id,
+                'arquivo_disponivel' => $this->arquivoDisponivel($versao),
                 'pdf_url' => route('notas-tecnicas.versoes.pdf', $versao->id),
                 'download_url' => route('notas-tecnicas.versoes.pdf', ['versao' => $versao->id, 'download' => 1]),
                 'lida_em' => $lidaEm?->toIso8601String(),
@@ -60,6 +64,26 @@ final class NotaTecnicaDetalheResource extends JsonResource
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * O registro da versao pode existir sem o binario no disk (storage restaurado
+     * sem os arquivos, banco copiado de outro ambiente). O leitor usa isto para
+     * avisar em vez de embutir o 404 do app no iframe. Falha ao consultar o disk
+     * (ex.: Azure fora) nao derruba a tela: assume disponivel e deixa o iframe tentar.
+     */
+    private function arquivoDisponivel(NotaTecnicaVersao $versao): bool
+    {
+        try {
+            return Storage::disk(NotaTecnicaVersao::DISK)->exists($versao->arquivo_path);
+        } catch (Throwable $e) {
+            Log::warning('Notas Tecnicas: nao foi possivel verificar o PDF da versao', [
+                'versao_id' => $versao->id,
+                'erro' => $e->getMessage(),
+            ]);
+
+            return true;
+        }
     }
 
     /** @return array<string, mixed> */

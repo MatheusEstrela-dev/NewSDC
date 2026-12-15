@@ -26,6 +26,7 @@
           <component :is="nota.favorita ? StarSolidIcon : StarIcon" class="h-5 w-5" />
         </button>
         <a
+          v-if="arquivoDisponivel"
           :href="nota.versao.pdf_url"
           target="_blank"
           rel="noopener"
@@ -36,6 +37,7 @@
           <ArrowTopRightOnSquareIcon class="h-5 w-5" />
         </a>
         <a
+          v-if="arquivoDisponivel"
           :href="nota.versao.download_url"
           class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           title="Baixar PDF"
@@ -60,12 +62,24 @@
     </p>
 
     <!--
+      Versao registrada sem o PDF no servidor: avisa aqui em vez de embutir no
+      iframe o 404 do app (que aparecia com menu e tudo dentro do leitor).
+    -->
+    <div v-if="nota?.versao && !arquivoDisponivel" class="flex flex-1 items-center justify-center p-6">
+      <ListEmptyState
+        :icon="ExclamationTriangleIcon"
+        title="PDF não encontrado no servidor"
+        helper="O registro desta versão existe, mas o arquivo não está no armazenamento. Envie o PDF novamente em uma nova versão da nota."
+      />
+    </div>
+
+    <!--
       Leitor nativo do navegador (sumario, zoom, busca, impressao). :key na URL:
       trocar de versao recria o iframe em vez de deixar o PDF anterior na tela
       enquanto o novo carrega.
     -->
     <iframe
-      v-if="nota?.versao && embutir"
+      v-else-if="nota?.versao && embutir"
       :key="nota.versao.pdf_url"
       :src="nota.versao.pdf_url"
       :title="`PDF de ${nota.codigo}`"
@@ -111,12 +125,16 @@
  */
 import { ArrowDownTrayIcon, ArrowTopRightOnSquareIcon, DocumentTextIcon, ExclamationTriangleIcon, StarIcon } from '@heroicons/vue/24/outline';
 import { StarIcon as StarSolidIcon } from '@heroicons/vue/24/solid';
+import { computed } from 'vue';
 import ListEmptyState from '@/Components/Molecules/ListEmptyState.vue';
 
-defineProps({
+const props = defineProps({
   nota: { type: Object, default: null },
   embutir: { type: Boolean, default: true },
 });
+
+// Ausente do payload (resposta antiga) conta como disponivel.
+const arquivoDisponivel = computed(() => props.nota?.versao?.arquivo_disponivel !== false);
 
 // A pagina faz o POST; o organismo so avisa a intencao.
 defineEmits(['alternar-favorito']);
