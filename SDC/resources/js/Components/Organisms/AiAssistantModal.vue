@@ -29,7 +29,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
-const { ask, isThinking, isReady, error } = useHybridAI();
+const { start, ask, isThinking, isReady, isLocalUnavailable, error } = useHybridAI();
 const { isMobile } = useMobile();
 
 // No celular o historico (w-80) ocupava quase todo o modal e o chat ficava com
@@ -142,6 +142,7 @@ watch(() => isThinking.value, (val) => {
 });
 watch(() => props.show, async (val) => {
     if (val) {
+        start();
         scrollToBottom();
         await loadConversations();
     }
@@ -265,7 +266,7 @@ const close = () => {
                     <div class="mt-4 p-4 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-lg shadow-blue-500/20">
                         <p class="text-xs font-bold uppercase tracking-wider mb-1">Status do Sistema</p>
                         <p class="text-[10px] opacity-80 mb-3 font-medium">
-                            {{ isReady ? 'IA Hibrida Ativa (WASM + Cloud)' : 'Carregando Modulos IA...' }}
+                            {{ isReady ? 'IA Híbrida Ativa (WASM + Cloud)' : isLocalUnavailable ? 'Respondendo pelo servidor' : 'Carregando Módulos IA...' }}
                         </p>
                         <button class="w-full py-2 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-lg text-xs font-bold transition-all">
                             Ver Painel Geral

@@ -66,6 +66,9 @@ class SecurityHeaders
         $scriptSrc = [
             "'self'",
             "'unsafe-inline'",
+            // Assistente de IA: o Python que roda no navegador (Pyodide) e
+            // WebAssembly. Libera so compilar WASM; eval() segue proibido.
+            "'wasm-unsafe-eval'",
             "blob:",
             "https://cdn.jsdelivr.net",
         ];

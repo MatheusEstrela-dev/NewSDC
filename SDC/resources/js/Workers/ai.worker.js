@@ -53,7 +53,6 @@ loadPyodideAndPackages();
 const INTENT_PATTERNS = {
     "local_greeting": ["oi", "olá", "bom dia", "boa tarde", "quem é você", "tudo bem"],
     "local_help":     ["ajuda", "como usar", "suporte", "preciso de ajuda", "o que você faz"],
-    "local_clear":    ["limpar conversa", "apagar historico", "reiniciar chat"],
     "complex_task":   ["analisar", "relatório", "cálculo", "previsão", "alerta", "chuva", "protocolo", "rat", "abrigo", "enchente", "danos"]
 };
 
