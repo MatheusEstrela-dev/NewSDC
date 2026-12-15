@@ -16,9 +16,12 @@ return [
     */
 
     'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
-        '%s%s',
+        '%s%s%s',
         'localhost,localhost:18001,localhost:3000,127.0.0.1,127.0.0.1:8000,127.0.0.1:18001,::1',
-        Sanctum::currentApplicationUrlWithPort()
+        Sanctum::currentApplicationUrlWithPort(),
+        // O proprio endereco em que a tela foi aberta. Sem isto, quem entra pelo
+        // IP da rede recebia 401 no assistente de IA e nas movimentacoes do painel.
+        Sanctum::currentRequestHost()
     ))),
 
     /*
