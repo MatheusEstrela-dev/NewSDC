@@ -176,7 +176,7 @@ final class NotaTecnicaConsultaService
             'categoria.pai:id,nome',
             'elaboradoPor:id,name',
             'aprovadoPor:id,name',
-            'versoes:id,nota_tecnica_id,numero,arquivo_nome,arquivo_tamanho,changelog,publicada_em,publicada_por,created_at',
+            'versoes:id,nota_tecnica_id,numero,arquivo_path,arquivo_nome,arquivo_tamanho,changelog,publicada_em,publicada_por,created_at',
             'versoes.publicadaPor:id,name',
         ]);
 
