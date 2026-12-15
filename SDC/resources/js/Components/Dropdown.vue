@@ -71,6 +71,7 @@ const widthClass = computed(() => {
 
 // ===== Teleport: posicao fixa ancorada no gatilho =====
 const triggerWrap = ref(null);
+const menu = ref(null);
 const floatStyle = ref({});
 
 const widthPx = computed(() => ({ 48: 192, 80: 320, 96: 384 }[props.width.toString()] ?? 192));
@@ -82,9 +83,13 @@ function computePosition() {
     const left = props.align === 'left'
         ? rect.left
         : rect.right - widthPx.value;
+    // Sem espaco embaixo (fim da tabela, janela baixa) o menu abre para cima.
+    const altura = menu.value?.offsetHeight ?? 0;
+    const cabeEmbaixo = rect.bottom + 8 + altura <= window.innerHeight - 8;
+    const top = cabeEmbaixo ? rect.bottom + 8 : Math.max(8, rect.top - 8 - altura);
     floatStyle.value = {
         position: 'fixed',
-        top: `${rect.bottom + 8}px`,
+        top: `${top}px`,
         left: `${Math.max(8, left)}px`,
         zIndex: 9999,
     };
@@ -141,6 +146,7 @@ const alignmentClasses = computed(() => {
                 leave-to-class="opacity-0 scale-95"
             >
                 <div
+                    ref="menu"
                     v-show="open"
                     :style="floatStyle"
                     class="rounded-md shadow-lg"

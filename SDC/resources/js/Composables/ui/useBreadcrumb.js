@@ -44,16 +44,6 @@ export function useBreadcrumb() {
             { label: 'Visualizar', route: null }
         ],
 
-        'Pae/Pae': [
-            { label: 'Início', route: 'dashboard' },
-            { label: 'PAE', route: null }
-        ],
-        'Pae/Create': [
-            { label: 'Início', route: 'dashboard' },
-            { label: 'PAE', route: 'pae.index' },
-            { label: 'Novo PAE', route: null }
-        ],
-
         // Ajuda Humanitaria. Mapeado explicitamente porque o construtor
         // automatico deixa route: null em todo item intermediario, e o botao
         // Voltar percorre o breadcrumb procurando o primeiro item com rota:
@@ -441,8 +431,8 @@ export function useBreadcrumb() {
     /**
      * Trilha das telas do PAE.
      *
-     * Pelo fallback automatico o rotulo vinha do nome do componente ("Pae Dco",
-     * "Pae Evacuacao") e nada dizia de QUAL protocolo estava aberto. O degrau
+     * Pelo fallback automatico o rotulo vinha do nome do componente ("Pae
+     * Checklist") e nada dizia de QUAL protocolo estava aberto. O degrau
      * do protocolo nao tem pagina propria, entao nao vira link; o degrau PAE
      * leva a listagem, que e para onde o Voltar deve ir.
      */
@@ -456,10 +446,7 @@ export function useBreadcrumb() {
         const trilhas = {
             PaeProtocolosIndex: [inicio, aqui('PAE')],
             PaeChecklist: [inicio, pae, protocolo, aqui(props?.checklist?.nome ?? 'Checklist')],
-            PaeDco: [inicio, pae, protocolo, aqui('DCO')],
-            PaeEvacuacao: [inicio, pae, protocolo, aqui('Evacuação')],
-            PaeFichaAnexoB: [inicio, pae, protocolo, aqui('Ficha cadastral')],
-            PaeSimulados: [inicio, pae, protocolo, aqui('Simulados')],
+            PaeAnexos: [inicio, pae, protocolo, aqui('Anexos')],
         };
 
         return trilhas[componentName] ?? null;

@@ -1,5 +1,5 @@
 <template>
-  <Modal :show="open" max-width="2xl" @close="$emit('close')">
+  <Modal :show="open" max-width="4xl" :alteracoes-pendentes="temPendencia" @close="$emit('close')">
     <div class="flex max-h-full min-h-0 flex-col modal-serie-corpo">
       <div class="shrink-0 px-4 py-4 md:px-6 md:py-5 modal-serie-header">
         <div class="flex items-start justify-between gap-4">
@@ -12,6 +12,7 @@
               <p class="text-sm text-slate-200/80 truncate">
                 Protocolo
                 <span class="font-mono">{{ protocolo?.protocoloNumero || '—' }}</span>
+                <template v-if="dados.acompanhamento"> · {{ dados.acompanhamento.status_label }}</template>
               </p>
             </div>
           </div>
@@ -35,71 +36,38 @@
           </div>
         </div>
 
-        <div class="tira-rolavel mt-4 items-center gap-4 border-b border-slate-700/40 sm:gap-6">
+        <div ref="tiraDeAbas" class="tira-rolavel mt-4 items-center gap-4 border-b border-slate-700/40 sm:gap-6">
           <button
-            v-if="showTimelineTab"
+            v-for="aba in abas"
+            :key="aba.id"
             type="button"
             class="modal-serie-aba pb-3 text-sm font-semibold flex items-center gap-2"
-            :class="{ 'is-ativa': activeTab === 'timeline' }"
-            @click="activeTab = 'timeline'"
+            :class="{ 'is-ativa': activeTab === aba.id }"
+            :aria-current="activeTab === aba.id ? 'true' : undefined"
+            @click="activeTab = aba.id"
           >
-            Acompanhamento
-            <Badge v-if="timelineCount" variant="info" size="sm">{{ timelineCount }}</Badge>
-          </button>
-          <button
-            type="button"
-            class="modal-serie-aba pb-3 text-sm font-semibold flex items-center gap-2"
-            :class="{ 'is-ativa': activeTab === 'prazos' }"
-            @click="activeTab = 'prazos'"
-          >
-            Prazos
-            <Badge v-if="historico?.prazos?.situacao === 'vencido'" variant="danger" size="sm">!</Badge>
-          </button>
-          <button
-            type="button"
-            class="modal-serie-aba pb-3 text-sm font-semibold flex items-center gap-2"
-            :class="{ 'is-ativa': activeTab === 'admissibilidade' }"
-            @click="activeTab = 'admissibilidade'"
-          >
-            Admissibilidade
-          </button>
-          <button
-            type="button"
-            class="modal-serie-aba pb-3 text-sm font-semibold flex items-center gap-2"
-            :class="{ 'is-ativa': activeTab === 'analises' }"
-            @click="activeTab = 'analises'"
-          >
-            Análises
-            <Badge v-if="analisesCount" variant="info" size="sm">{{ analisesCount }}</Badge>
-          </button>
-          <button
-            type="button"
-            class="modal-serie-aba pb-3 text-sm font-semibold flex items-center gap-2"
-            :class="{ 'is-ativa': activeTab === 'comunicacoes' }"
-            @click="activeTab = 'comunicacoes'"
-          >
-            Comunicações
-            <Badge v-if="historico?.comunicacoes?.pendentes" variant="warning" size="sm">{{ historico.comunicacoes.pendentes }}</Badge>
-          </button>
-          <button
-            type="button"
-            class="modal-serie-aba pb-3 text-sm font-semibold flex items-center gap-2"
-            :class="{ 'is-ativa': activeTab === 'notificacoes' }"
-            @click="activeTab = 'notificacoes'"
-          >
-            Notificações
-            <Badge v-if="notificacoesCount" variant="warning" size="sm">{{ notificacoesCount }}</Badge>
+            {{ aba.rotulo }}
+            <Badge v-if="aba.selo" :variant="aba.variante" size="sm">{{ aba.selo }}</Badge>
           </button>
         </div>
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto p-4 pb-8 md:p-6">
-        <!-- Timeline -->
-        <div v-if="activeTab === 'timeline'" class="space-y-6">
+        <!-- v-show e nao v-if: trocar de aba nao pode apagar o que ainda nao foi salvo. -->
+        <div v-show="activeTab === 'timeline'" class="space-y-6">
           <PaeAcompanhamentoPainel
             :acompanhamento="historico?.acompanhamento"
             :notificacoes="historico?.notificacoes || []"
             :prazos="historico?.prazos"
+          />
+
+          <PaeProximaEtapa
+            v-if="protocolo?.id"
+            :acompanhamento="historico?.acompanhamento"
+            :protocolo-id="protocolo.id"
+            @abrir="abrirEtapa"
+            @atualizado="$emit('atualizado')"
+            @pendente="pendentes.etapa = $event"
           />
 
           <h4 v-if="timelineCount" class="text-sm font-semibold modal-serie-titulo -mb-2">
@@ -142,50 +110,48 @@
           </div>
         </div>
 
-        <div v-else-if="activeTab === 'prazos'">
+        <div v-show="activeTab === 'prazos'">
           <PaePrazosPainel
             :prazos="historico?.prazos"
             :protocolo-id="protocolo?.id"
-            :can-edit="canEdit"
+            :can-edit="podeEditar"
             @atualizado="$emit('atualizado')"
           />
         </div>
 
-        <div v-else-if="activeTab === 'admissibilidade'">
+        <div v-show="activeTab === 'admissibilidade'">
           <PaeAdmissibilidadePainel
             :protocolo-id="protocolo?.id"
-            :can-edit="canEdit"
+            :can-edit="podeEditar"
             :admissibilidade="historico?.admissibilidade"
             :municipios-disponiveis="historico?.municipios_disponiveis || []"
             @atualizado="$emit('atualizado')"
+            @pendente="pendentes.admissibilidade = $event"
           />
         </div>
 
-        <div v-else-if="activeTab === 'comunicacoes'">
+        <div v-show="activeTab === 'comunicacoes'">
           <PaeComunicacoesPainel
             :comunicacoes="historico?.comunicacoes"
-            :can-edit="canEdit"
+            :can-edit="podeEditar"
             @atualizado="$emit('atualizado')"
+            @pendente="pendentes.comunicacoes = $event"
           />
         </div>
 
         <!-- Análises -->
-        <div v-else-if="activeTab === 'analises'">
+        <div v-show="activeTab === 'analises'">
           <div v-if="analisesCount" class="space-y-3">
             <div
               v-for="a in historico.analises"
               :key="a.id"
               class="modal-serie-cartao rounded-xl p-4"
             >
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <h4 class="text-base font-semibold modal-serie-titulo">{{ a.titulo }}</h4>
-                  <p class="text-sm modal-serie-apoio mt-1">
-                    {{ a.data }} • <span class="modal-serie-valor">{{ a.responsavel }}</span>
-                  </p>
-                </div>
-                <Badge variant="success" size="sm">Concluída</Badge>
-              </div>
+              <h4 class="text-base font-semibold modal-serie-titulo">{{ a.titulo }}</h4>
+              <p class="mt-1 text-sm modal-serie-apoio">
+                {{ a.data }} • <span class="modal-serie-valor">{{ a.responsavel }}</span>
+              </p>
+              <p v-if="a.descricao" class="mt-2 whitespace-pre-line break-words text-sm modal-serie-texto">{{ a.descricao }}</p>
             </div>
           </div>
           <div v-else class="text-center py-10 modal-serie-apoio">
@@ -194,23 +160,29 @@
         </div>
 
         <!-- Notificações -->
-        <div v-else>
+        <div v-show="activeTab === 'notificacoes'">
           <PaeNotificacoesPainel
             :notificacoes="historico?.notificacoes || []"
             :protocolo-id="protocolo?.id"
-            :can-edit="canEdit"
+            :can-edit="podeEditar"
             :ciclos-esgotados-em="historico?.prazos?.ciclos_esgotados_em || null"
+            :emissao="emissaoDeNotificacao"
+            :coordenador-email="historico?.admissibilidade?.identificacao?.coord_pae_email || null"
             @atualizado="$emit('atualizado')"
+            @pendente="pendentes.notificacoes = $event"
           />
         </div>
       </div>
     </div>
   </Modal>
+
+  <ConfirmDialog :is-open="confirmacao.aberto" v-bind="confirmacao.opcoes" @confirm="confirmar" @cancel="cancelar" />
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import Modal from '@/Components/Modal.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
@@ -225,7 +197,10 @@ import PaeAcompanhamentoPainel from '@/Components/Organisms/Pae/Protocolos/PaeAc
 import PaePrazosPainel from '@/Components/Organisms/Pae/Protocolos/PaePrazosPainel.vue';
 import PaeAdmissibilidadePainel from '@/Components/Organisms/Pae/Protocolos/PaeAdmissibilidadePainel.vue';
 import PaeComunicacoesPainel from '@/Components/Organisms/Pae/Protocolos/PaeComunicacoesPainel.vue';
+import PaeProximaEtapa from '@/Components/Organisms/Pae/Protocolos/PaeProximaEtapa.vue';
 import PaeNotificacoesPainel from '@/Components/Organisms/Pae/Protocolos/PaeNotificacoesPainel.vue';
+import { useAlteracoesNaoSalvas } from '@/Composables/core/useAlteracoesNaoSalvas';
+import { useConfirmacao } from '@/Composables/core/useConfirmacao';
 
 const props = defineProps({
   open: {
@@ -254,31 +229,54 @@ const props = defineProps({
   },
 });
 
-defineEmits(['close', 'atualizado']);
+// `atribuir` e `ccpae` abrem modais da listagem, que substituem este.
+const emit = defineEmits(['close', 'atualizado', 'atribuir', 'ccpae']);
 
-const activeTab = ref('timeline');
-const showTimelineTab = computed(() => !props.externalView);
-const defaultTab = computed(() => (props.externalView ? 'analises' : 'timeline'));
+const dados = computed(() => props.historico ?? {});
+const timelineCount = computed(() => dados.value.timeline?.length || 0);
+const analisesCount = computed(() => dados.value.analises?.length || 0);
 
-watch(
-  () => props.open,
-  (v) => {
-    if (v) activeTab.value = props.initialTab || defaultTab.value;
-  }
-);
+const abas = computed(() => [
+  ...(props.externalView ? [] : [{ id: 'timeline', rotulo: 'Acompanhamento', selo: timelineCount.value, variante: 'info' }]),
+  { id: 'prazos', rotulo: 'Prazos', selo: dados.value.prazos?.situacao === 'vencido' ? '!' : '', variante: 'danger' },
+  { id: 'admissibilidade', rotulo: 'Admissibilidade' },
+  { id: 'analises', rotulo: 'Análises', selo: analisesCount.value, variante: 'info' },
+  { id: 'comunicacoes', rotulo: 'Comunicações', selo: dados.value.comunicacoes?.pendentes, variante: 'warning' },
+  { id: 'notificacoes', rotulo: 'Notificações', selo: dados.value.notificacoes?.length, variante: 'warning' },
+]);
 
-watch(
-  () => props.externalView,
-  () => {
-    if (props.open && !showTimelineTab.value && activeTab.value === 'timeline') {
-      activeTab.value = defaultTab.value;
-    }
-  }
-);
+const abaPadrao = () => (props.externalView ? 'analises' : 'timeline');
+const activeTab = ref(abaPadrao());
+const tiraDeAbas = ref(null);
 
-const timelineCount = computed(() => props.historico?.timeline?.length || 0);
-const analisesCount = computed(() => props.historico?.analises?.length || 0);
-const notificacoesCount = computed(() => props.historico?.notificacoes?.length || 0);
+// O que cada aba ainda nao salvou: fechar, sair da tela ou seguir um link pede confirmacao.
+const pendentes = reactive({});
+const temPendencia = computed(() => props.open && Object.values(pendentes).some(Boolean));
+const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
+useAlteracoesNaoSalvas(temPendencia, pedirConfirmacao);
+
+watch(() => props.open, (aberto) => {
+  Object.keys(pendentes).forEach((aba) => { pendentes[aba] = false; });
+  if (aberto) activeTab.value = abas.value.some(({ id }) => id === props.initialTab) ? props.initialTab : abaPadrao();
+});
+
+// Em tela estreita a faixa rola: a aba aberta nunca fica fora dela.
+watch([activeTab, () => props.open], async () => {
+  await nextTick();
+  tiraDeAbas.value?.querySelector('.is-ativa')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+});
+
+function abrirEtapa({ tipo, alvo }) {
+  if (tipo === 'aba') activeTab.value = alvo;
+  else emit(tipo);
+}
+
+// A acao "notificar" da proxima etapa diz se ha o que cobrar do empreendedor.
+const emissaoDeNotificacao = computed(() => (dados.value.acompanhamento?.proximas_etapas ?? [])
+  .find((etapa) => etapa.notifica) ?? null);
+
+// Arquivado fica so para consulta em todas as abas.
+const podeEditar = computed(() => props.canEdit && !dados.value.acompanhamento?.arquivado);
 
 function eventLabel(tipo) {
   const map = {

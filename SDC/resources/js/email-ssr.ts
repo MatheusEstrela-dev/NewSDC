@@ -4,17 +4,20 @@ import EmailShell from './Components/Emails/Templates/EmailShell.vue';
 import EmailChangeVerificationBody from './Components/Emails/Organisms/EmailChangeVerificationBody.vue';
 import EmailChangeNoticeBody from './Components/Emails/Organisms/EmailChangeNoticeBody.vue';
 import RemanejamentoSeplagBody from './Components/Emails/Organisms/RemanejamentoSeplagBody.vue';
+import PaeNotificacaoBody from './Components/Emails/Organisms/PaeNotificacaoBody.vue';
 
 const COMPONENTS: Record<string, any> = {
     EmailChangeVerification: EmailChangeVerificationBody,
     EmailChangeNotice: EmailChangeNoticeBody,
     RemanejamentoSeplag: RemanejamentoSeplagBody,
+    PaeNotificacao: PaeNotificacaoBody,
 };
 
 const TITLES: Record<string, string> = {
     EmailChangeVerification: 'Codigo de verificacao',
     EmailChangeNotice: 'Pedido de troca de e-mail',
     RemanejamentoSeplag: 'Remanejamento de estacoes de trabalho',
+    PaeNotificacao: 'Notificacao do PAE',
 };
 
 export async function renderEmail(

@@ -82,6 +82,8 @@ const props = defineProps({
    * componente contam com secoes independentes.
    */
   sanfonaNoMobile: { type: Boolean, default: false },
+  /** Sem preferencia salva, comeca recolhida no celular. Desligue quando o conteudo e o que a pessoa veio ver. */
+  recolherNoMobile: { type: Boolean, default: true },
 });
 
 const TONS = {
@@ -98,6 +100,7 @@ const { estaExpandido, alternar } = useCollapsibleSection(
   {
     expandidoPorPadrao: props.expandidoPorPadrao,
     sanfonaNoMobile: props.sanfonaNoMobile,
+    recolherNoMobile: props.recolherNoMobile,
   },
 );
 </script>

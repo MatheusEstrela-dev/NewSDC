@@ -19,7 +19,7 @@
           :aria-checked="modelValue.resposta === opcao.valor"
           :disabled="somenteLeitura"
           class="px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed [&:not(:first-child)]:border-l [&:not(:first-child)]:border-slate-300 dark:[&:not(:first-child)]:border-slate-600"
-          :class="modelValue.resposta === opcao.valor ? opcao.ativo : 'bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
+          :class="modelValue.resposta === opcao.valor ? corDaOpcao(opcao.valor) : 'bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'"
           @click="alternarResposta(opcao.valor)"
         >{{ opcao.rotulo }}</button>
       </div>
@@ -29,7 +29,7 @@
       </label>
 
       <button v-if="!observacaoAberta && !somenteLeitura" type="button" class="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300" @click="abrirObservacao = true">
-        {{ modelValue.resposta === 'nao' ? 'Descrever pendência' : 'Adicionar observação' }}
+        Adicionar observação
       </button>
     </div>
 
@@ -38,9 +38,10 @@
       :model-value="modelValue.observacao"
       :label="rotuloObservacao"
       :rows="item.tipo === 'texto' ? 5 : 2"
-      :maxlength="5000"
+      :maxlength="item.limite"
       :disabled="somenteLeitura"
-      :placeholder="modelValue.resposta === 'nao' ? 'O que precisa ser corrigido ou complementado pelo empreendedor' : ''"
+      :placeholder="pendente ? 'O que precisa ser corrigido ou complementado pelo empreendedor' : ''"
+      :hint="semDescricao ? 'Obrigatório para o protocolo avançar de etapa.' : ''"
       @update:model-value="emitir({ observacao: $event })"
     />
 
@@ -52,6 +53,7 @@
 <script setup>
 import FormTextarea from '@/Components/Molecules/Form/FormTextarea.vue';
 import { computed, ref } from 'vue';
+import { ehPendencia, faltaDescricao } from '@/Composables/pae/usePaeChecklist';
 import { formatarDataHora } from '@/utils/paeTela';
 
 const props = defineProps({
@@ -64,21 +66,32 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const OPCOES = [
-  { valor: 'sim', rotulo: 'Sim', ativo: 'bg-green-600 text-white dark:bg-green-600' },
-  { valor: 'nao', rotulo: 'Não', ativo: 'bg-red-600 text-white dark:bg-red-600' },
-  { valor: 'nao_aplicavel', rotulo: 'Não se aplica', ativo: 'bg-slate-600 text-white dark:bg-slate-500' },
+  { valor: 'sim', rotulo: 'Sim' },
+  { valor: 'nao', rotulo: 'Não' },
+  { valor: 'nao_aplicavel', rotulo: 'Não se aplica' },
 ];
 
+// Vermelho e a resposta que gera pendencia neste item, seja "Nao" ou "Sim".
+function corDaOpcao(valor) {
+  if (valor === 'nao_aplicavel') return 'bg-slate-600 text-white dark:bg-slate-500';
+  if (!props.item.desfavoravel) return 'bg-blue-600 text-white';
+  return valor === props.item.desfavoravel ? 'bg-red-600 text-white' : 'bg-green-600 text-white';
+}
+
+const pendente = computed(() => ehPendencia(props.item, props.modelValue));
+const semDescricao = computed(() => faltaDescricao(props.item, props.modelValue));
 const abrirObservacao = ref(false);
 const observacaoAberta = computed(() => props.item.tipo === 'texto'
   || abrirObservacao.value
-  || props.modelValue.resposta === 'nao'
+  || pendente.value
+  || props.modelValue.resposta === 'nao_aplicavel'
   || !!props.modelValue.observacao);
 const rotuloObservacao = computed(() => {
   if (props.item.tipo === 'texto') return props.item.texto;
-  return props.modelValue.resposta === 'nao' ? 'Pendência' : 'Observação';
+  if (pendente.value) return 'Pendência';
+  return props.modelValue.resposta === 'nao_aplicavel' ? 'Justificativa' : 'Observação';
 });
-const destaque = computed(() => (props.modelValue.resposta === 'nao' ? 'bg-red-50/60 -mx-4 px-4 dark:bg-red-500/5' : ''));
+const destaque = computed(() => (pendente.value ? 'bg-red-50/60 -mx-4 px-4 dark:bg-red-500/5' : ''));
 
 function emitir(parcial) {
   emit('update:modelValue', { ...props.modelValue, ...parcial });

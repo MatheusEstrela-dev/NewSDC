@@ -1,21 +1,12 @@
 <template>
   <CardBase variant="default" padding="lg">
-    <div class="flex items-start justify-between gap-3 mb-4">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2">
-          <Heading :level="5" color="default" class="mb-0 truncate">
-            Protocolo #
-          </Heading>
-          <Text class="font-mono text-slate-700 dark:text-slate-200 truncate">{{ protocolo.protocoloNumero }}</Text>
-        </div>
-        <Text size="sm" color="muted" class="mt-1">
-          {{ protocolo.estrutura }}
-        </Text>
-      </div>
-
-      <div class="flex items-center gap-2">
+    <div class="mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <Heading :level="5" color="default" class="mb-0">Protocolo</Heading>
         <StatusPill :situacao="protocolo.situacao" />
       </div>
+      <Text class="mt-1 font-mono">{{ protocolo.protocoloNumero }}</Text>
+      <Text v-if="protocolo.estrutura" size="sm" color="muted" class="mt-1">{{ protocolo.estrutura }}</Text>
     </div>
 
     <div class="space-y-2 text-sm">
@@ -36,7 +27,7 @@
       </div>
       <div class="flex items-center gap-2 text-slate-700 dark:text-slate-200">
         <ClockIcon class="w-4 h-4 text-slate-500 dark:text-slate-400" />
-        <span class="font-semibold text-slate-600 dark:text-slate-300">Limite Analise:</span>
+        <span class="font-semibold text-slate-600 dark:text-slate-300">Limite de análise:</span>
         <span>{{ protocolo.limiteAnalise }}</span>
         <PrazosPill :prazo="protocolo.prazo" :estimado="protocolo.prazoEstimado" class="ml-2" />
       </div>
@@ -48,9 +39,9 @@
       </div>
     </div>
 
-    <div v-if="protocolo.dcoSituacao || protocolo.evacuacaoSituacao || protocolo.simuladoSituacao" class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
-      <div class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Histórico</div>
-      <PaeHistoricoSituacoes :protocolo="protocolo" />
+    <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
+      <div class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Checklist GMG 83</div>
+      <PaeProgressoChecklist :checklist="protocolo.checklist" />
     </div>
 
     <div class="mt-5 flex items-center justify-between gap-2">
@@ -64,9 +55,9 @@
           { action: 'history',       aliasOverride: 'view', handler: () => $emit('history', protocolo.id) },
           { action: 'notifications', handler: () => $emit('notifications', protocolo.id) },
           { action: 'archive',       handler: () => $emit('archive', protocolo.id),       allowed: canDelete },
-          { action: 'check',  placement: 'menu', handler: () => $emit('check', protocolo.id),  allowed: canCheck },
+          { action: 'assign', placement: 'menu', handler: () => $emit('assign', protocolo.id), allowed: canAtribuir, oculto: !protocolo.podeAtribuir },
+          { action: 'check',  placement: 'menu', aliasOverride: 'edit', label: 'Emitir CCPAE', handler: () => $emit('check', protocolo.id), allowed: canCheck, oculto: !protocolo.podeEmitirCcpae },
           { action: 'pdf',    placement: 'menu', handler: () => $emit('pdf', protocolo.id),    allowed: canPdf },
-          { action: 'assign', placement: 'menu', handler: () => $emit('assign', protocolo.id), allowed: canAtribuir && isAssignableStatus(protocolo.situacao) },
           { action: 'relate', placement: 'menu', handler: () => $emit('relate', protocolo.id), allowed: canCreate },
         ]"
       />
@@ -86,8 +77,7 @@ import UsersIcon from '@/Components/Icons/UsersIcon.vue';
 
 import PrazosPill from './PrazosPill.vue';
 import StatusPill from './StatusPill.vue';
-import PaeHistoricoSituacoes from './PaeHistoricoSituacoes.vue';
-import { isAssignableStatus } from '@/Composables/usePaeAssignableStatus';
+import PaeProgressoChecklist from './PaeProgressoChecklist.vue';
 
 defineProps({
   protocolo: {
@@ -120,5 +110,5 @@ defineProps({
   },
 });
 
-defineEmits(['view', 'print', 'edit', 'history', 'notifications', 'check', 'pdf', 'archive', 'options', 'assign', 'relate']);
+defineEmits(['view', 'print', 'edit', 'history', 'notifications', 'check', 'pdf', 'archive', 'assign', 'relate']);
 </script>

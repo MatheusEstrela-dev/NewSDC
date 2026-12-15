@@ -82,7 +82,7 @@
 
     <div v-if="pendentes.length || enviando" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <p class="text-xs text-slate-500 dark:text-slate-400">
-        {{ enviados }} de {{ fila.length }} enviado(s)
+        {{ enviando ? `${enviados} de ${fila.length} enviado(s)` : `${pendentes.length} arquivo(s) aguardando envio` }}
       </p>
       <Button class="w-full sm:w-auto" variant="primary" size="md" :loading="enviando" :disabled="disabled || enviando || !pendentes.length" @click="enviarProximo">
         {{ enviando ? 'Enviando...' : `Enviar ${pendentes.length} arquivo(s)` }}

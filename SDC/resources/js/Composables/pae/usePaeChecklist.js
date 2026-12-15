@@ -1,6 +1,16 @@
 import { router } from '@inertiajs/vue3';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 
+/** A resposta ruim varia: quase sempre "Nao", mas em alguns itens e "Sim" (vem do servidor). */
+export function ehPendencia(item, valor) {
+  return !!item.desfavoravel && valor?.resposta === item.desfavoravel;
+}
+
+/** Cobrado ao avancar de etapa, nao ao salvar. */
+export function faltaDescricao(item, valor) {
+  return (ehPendencia(item, valor) || valor?.resposta === 'nao_aplicavel') && !valor.observacao?.trim();
+}
+
 // Checklist GMG 83 de uma pasta: guarda o rascunho local e envia so os itens
 // alterados. `checklist` e um getter da prop do Inertia.
 export function usePaeChecklist(protocoloId, checklist) {
@@ -37,7 +47,8 @@ export function usePaeChecklist(protocoloId, checklist) {
     return {
       total: avaliaveis.length,
       respondidos: respondidos.length,
-      nao: respondidos.filter((item) => rascunho[item.codigo].resposta === 'nao').length,
+      pendencias: itens.value.filter((item) => ehPendencia(item, rascunho[item.codigo])).length,
+      semDescricao: itens.value.filter((item) => faltaDescricao(item, rascunho[item.codigo])).length,
     };
   });
 

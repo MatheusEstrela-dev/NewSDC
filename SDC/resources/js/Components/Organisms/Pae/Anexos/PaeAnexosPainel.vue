@@ -1,20 +1,13 @@
 <template>
-  <PaeCard :title="titulo">
-    <div class="space-y-6">
-      <div
-        v-if="!canUpload"
-        class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-200"
-      >
-        Salve as Informacoes Gerais ou abra um protocolo antes de adicionar anexos.
-      </div>
-
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700/50 dark:bg-slate-900/40">
+    <h3 class="border-b border-slate-200 px-4 py-3 text-base font-semibold text-slate-900 dark:border-slate-700 dark:text-white sm:px-6">{{ titulo }}</h3>
+    <div class="space-y-6 p-4 sm:p-6">
       <PaeAnexosDropzone
-        v-if="!readOnly"
+        v-if="podeEnviar"
         :categorias="categorias"
         :categoria-padrao="categoriaAtiva"
-        :disabled="!canUpload"
-        :progress="progress"
-        @upload="$emit('upload', $event)"
+        :progress="progresso"
+        @upload="enviar"
         @concluido="aoConcluirEnvio"
       />
 
@@ -37,20 +30,20 @@
               <dd class="break-words text-slate-900 dark:text-slate-100">{{ linha.valor }}</dd>
             </div>
           </dl>
-          <div v-if="!readOnly && leitura.aplicaveis" class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div v-if="podeEnviar && sugestao" class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p class="text-xs text-slate-500 dark:text-slate-400">
-              Os dados já foram levados para os campos vazios das Informações Gerais e da Ficha cadastral (Anexo B). Abra cada uma, confira e salve.
+              Barragem, empreendedor e município podem preencher a identificação do protocolo. Só os campos vazios mudam.
             </p>
-            <Button class="w-full sm:w-auto" variant="primary" size="sm" @click="usarNasInformacoesGerais">Abrir Informações Gerais</Button>
+            <Button class="w-full sm:w-auto" variant="primary" size="sm" :loading="identificando" @click="usarNaIdentificacao">Usar na identificação</Button>
           </div>
         </template>
       </div>
 
       <div
-        v-if="visibleBackendError"
+        v-if="erro"
         class="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-600 dark:text-red-300"
       >
-        {{ errorMessage }}
+        {{ erro }}
       </div>
 
       <div class="border-t border-slate-200 pt-5 dark:border-slate-700">
@@ -58,7 +51,7 @@
           <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
             {{ categoriaAtiva ? `Nenhum anexo em ${rotuloCategoria(categoriaAtiva)}.` : 'Nenhum anexo cadastrado.' }}
           </p>
-          <p class="mt-1 text-xs text-slate-500 dark:text-slate-500">Os arquivos enviados aparecerao aqui.</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-500">Os arquivos enviados aparecem aqui.</p>
         </div>
 
         <div v-else class="space-y-5">
@@ -85,7 +78,7 @@
   
               <div class="flex flex-shrink-0 gap-2">
                 <button
-                  v-if="anexo.mime_type === 'application/pdf' && formularioId"
+                  v-if="anexo.mime_type === 'application/pdf'"
                   type="button"
                   class="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-semibold text-emerald-600 transition-colors hover:bg-emerald-500/10 dark:text-emerald-300"
                   title="Ler os dados do PAE deste PDF"
@@ -94,28 +87,28 @@
                   Ler PDF
                 </button>
                 <button
-                  v-if="visualizavel(anexo)"
+                  v-if="anexo.visualizavel"
                   type="button"
                   class="rounded-lg border border-blue-500/40 px-3 py-2 text-xs font-semibold text-blue-600 transition-colors hover:bg-blue-500/10 dark:text-blue-300"
-                  @click="$emit('view', anexo.id)"
+                  @click="visualizar(anexo.id)"
                 >
                   Visualizar
                 </button>
                 <button
                   type="button"
                   class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
-                  @click="$emit('download', anexo.id)"
+                  @click="baixar(anexo.id)"
                 >
                   Baixar
                 </button>
                 <button
-                  v-if="!readOnly"
+                  v-if="podeRemover"
                   type="button"
-                  :disabled="saving"
+                  :disabled="ocupado"
                   class="rounded-lg border border-red-500/40 px-3 py-2 text-xs font-semibold text-red-500 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60"
-                  @click="$emit('remove', anexo.id)"
+                  @click="aRemover = anexo"
                 >
-                  {{ saving ? 'Aguarde...' : 'Remover' }}
+                  Remover
                 </button>
               </div>
             </div>
@@ -125,7 +118,7 @@
 
       <div v-if="historico.length" class="border-t border-slate-200 pt-5 dark:border-slate-700">
         <h4 class="mb-3 text-sm font-semibold text-slate-900 dark:text-white">
-          Historico de arquivos anexados
+          Histórico de arquivos anexados
         </h4>
         <ul class="space-y-2">
           <li
@@ -145,82 +138,60 @@
                 v-if="item.removido"
                 class="rounded-full bg-red-500/10 px-2 py-0.5 font-semibold text-red-500 dark:text-red-400"
               >
-                Removido {{ item.deleted_at ? `em ${item.deleted_at}` : '' }}
+                Removido em {{ item.deleted_at }}<template v-if="item.removido_por"> por {{ item.removido_por }}</template>
               </span>
             </div>
           </li>
         </ul>
       </div>
     </div>
-  </PaeCard>
+
+    <ConfirmDialog
+      :is-open="aRemover !== null"
+      title="Remover anexo"
+      :message="`Remover ${aRemover?.nome_original ?? 'este anexo'}?`"
+      description="O arquivo é apagado do servidor. O nome continua no histórico, com quem removeu e quando."
+      variant="danger"
+      confirm-text="Remover"
+      cancel-text="Cancelar"
+      :loading="ocupado"
+      @confirm="confirmarRemocao"
+      @cancel="aRemover = null"
+    />
+  </section>
 </template>
 
 <script setup>
+import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
-import { guardarLeitura, leituraParaFicha, leituraParaInfoGerais, ROTULOS_LEITURA } from '@/utils/paeAnexos';
+import { usePaeAnexos } from '@/Composables/pae/usePaeAnexos';
+import { leituraParaIdentificacao, ROTULOS_LEITURA } from '@/utils/paeAnexos';
 import { router } from '@inertiajs/vue3';
-import { computed, nextTick, reactive } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import PaeAnexosDropzone from './PaeAnexosDropzone.vue';
-import PaeCard from './PaeCard.vue';
 
 const props = defineProps({
-  items: {
-    type: Array,
-    default: () => [],
-  },
-  historico: {
-    type: Array,
-    default: () => [],
-  },
-  formularioId: {
-    type: [Number, String],
-    default: null,
-  },
-  protocoloId: {
-    type: [Number, String],
-    default: null,
-  },
-  saving: {
-    type: Boolean,
-    default: false,
-  },
-  progress: {
-    type: Number,
-    default: 0,
-  },
-  statusMessage: {
-    type: String,
-    default: '',
-  },
-  errorMessage: {
-    type: String,
-    default: '',
-  },
-  readOnly: {
-    type: Boolean,
-    default: false,
-  },
-  // Lista {value, label} das categorias (Anexo A..J e Outros); vazia mantem a lista simples.
-  categorias: {
-    type: Array,
-    default: () => [],
-  },
+  protocoloId: { type: Number, required: true },
+  items: { type: Array, default: () => [] },
+  historico: { type: Array, default: () => [] },
+  podeEnviar: { type: Boolean, default: false },
+  podeRemover: { type: Boolean, default: false },
+  // Lista {value, label, pai} das categorias (Anexo A..J, Mapas e Outros).
+  categorias: { type: Array, default: () => [] },
   // Categoria aberta na pasta; null mostra todas, agrupadas.
-  categoriaAtiva: {
-    type: String,
-    default: null,
-  },
+  categoriaAtiva: { type: String, default: null },
 });
 
-const emit = defineEmits(['upload', 'remove', 'download', 'view']);
+const { ocupado, progresso, erro, enviar, remover, baixar, visualizar } = usePaeAnexos(props.protocoloId);
+
+const aRemover = ref(null);
+
+function confirmarRemocao() {
+  remover(aRemover.value.id);
+  aRemover.value = null;
+}
 
 const CATEGORIA_PADRAO = 'outros';
-
-// O navegador so abre PDF e imagem; os demais formatos vao direto para download.
-function visualizavel(anexo) {
-  const mime = anexo.mime_type ?? '';
-  return mime === 'application/pdf' || mime.startsWith('image/');
-}
 
 const titulo = computed(() => (props.categoriaAtiva ? `Anexos · ${rotuloCategoria(props.categoriaAtiva)}` : 'Anexos'));
 
@@ -246,9 +217,6 @@ function rotuloCategoria(valor) {
   return props.categorias.find((opcao) => opcao.value === (valor ?? CATEGORIA_PADRAO))?.label ?? 'Outros';
 }
 
-const canUpload = computed(() => !!props.formularioId || !!props.protocoloId);
-const visibleBackendError = computed(() => !!props.errorMessage);
-
 // Leitura do PDF (PaeLeituraPdfService): sugestoes para conferencia.
 const MOTIVOS_SEM_LEITURA = {
   nao_pdf: 'Só é possível ler arquivos PDF.',
@@ -257,11 +225,13 @@ const MOTIVOS_SEM_LEITURA = {
   indisponivel: 'Não foi possível ler o arquivo agora.',
 };
 
-const leitura = reactive({ estado: 'ocioso', nome: '', mensagem: '', linhas: [], aplicaveis: 0, valores: {} });
+const leitura = reactive({ estado: 'ocioso', nome: '', mensagem: '', linhas: [], valores: {} });
+const sugestao = computed(() => Object.keys(leitura.valores).length > 0);
+const identificando = ref(false);
 
 async function buscarLeitura(anexo) {
   try {
-    const resposta = await fetch(route('pae.formulario.anexos.leitura', [props.formularioId, anexo.id]), {
+    const resposta = await fetch(route('pae.protocolo.anexos.leitura', [props.protocoloId, anexo.id]), {
       headers: { Accept: 'application/json' },
     });
     return resposta.ok ? await resposta.json() : { lido: false, motivo: 'indisponivel' };
@@ -272,14 +242,13 @@ async function buscarLeitura(anexo) {
 
 /**
  * Le um ou mais PDFs e junta o que encontrou (o primeiro valor de cada campo
- * vence, entao o PAE principal deve vir na frente). O que couber nas
- * Informacoes Gerais ja fica separado para o relatorio abrir preenchido.
+ * vence, entao o PAE principal deve vir na frente).
  */
 async function lerPdfs(anexos) {
-  if (!anexos.length || !props.formularioId) return;
+  if (!anexos.length) return;
 
   const nome = anexos.length === 1 ? anexos[0].nome_original : `${anexos.length} PDFs enviados`;
-  Object.assign(leitura, { estado: 'lendo', nome, mensagem: '', linhas: [], aplicaveis: 0, valores: {} });
+  Object.assign(leitura, { estado: 'lendo', nome, mensagem: '', linhas: [], valores: {} });
 
   const junto = { campos: {}, municipio_id: null };
   let motivo = 'sem_campos';
@@ -298,20 +267,12 @@ async function lerPdfs(anexos) {
     return;
   }
 
-  const valores = leituraParaInfoGerais(junto);
-  const ficha = leituraParaFicha(junto);
-  if (!props.readOnly && props.protocoloId) {
-    guardarLeitura(props.protocoloId, 'relatorio', valores);
-    guardarLeitura(props.protocoloId, 'ficha', ficha);
-  }
-
   Object.assign(leitura, {
     estado: 'lido',
     linhas: Object.entries(ROTULOS_LEITURA)
       .filter(([campo]) => junto.campos[campo])
       .map(([campo, rotulo]) => ({ campo, rotulo, valor: junto.campos[campo] })),
-    aplicaveis: Object.keys(valores).length + Object.keys(ficha).length,
-    valores,
+    valores: leituraParaIdentificacao(junto),
   });
 }
 
@@ -332,9 +293,14 @@ async function aoConcluirEnvio(enviados) {
   lerPdfs(pdfs);
 }
 
-// A sugestao ja foi guardada na leitura; aqui so abre o relatorio para conferir.
-function usarNasInformacoesGerais() {
-  if (!props.protocoloId) return;
-  router.visit(route('pae.index', { protocolo_id: props.protocoloId }));
+// O servidor completa so os campos vazios da identificacao; o que ja foi preenchido prevalece.
+function usarNaIdentificacao() {
+  router.put(route('pae.protocolo.identificacao.completar', props.protocoloId), leitura.valores, {
+    preserveScroll: true,
+    preserveState: true,
+    onStart: () => { identificando.value = true; },
+    onSuccess: () => { leitura.valores = {}; },
+    onFinish: () => { identificando.value = false; },
+  });
 }
 </script>

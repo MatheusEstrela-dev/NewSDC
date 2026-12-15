@@ -1,5 +1,5 @@
 <template>
-  <Modal :show="show" max-width="md" align="center" @close="close">
+  <Modal :show="show" max-width="md" centralizado @close="close">
     <div class="relative transform overflow-hidden rounded-lg bg-white dark:bg-slate-900 text-left shadow-2xl transition-all border border-slate-200 dark:border-slate-800">
       
       <!-- Header -->
@@ -45,7 +45,7 @@
               class="block w-full rounded-xl border-0 py-3 pl-4 pr-10 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 ring-1 ring-inset ring-slate-300 dark:ring-slate-700 focus:ring-2 focus:ring-inset focus:ring-primary-600 sm:text-sm sm:leading-6 shadow-sm transition-all"
             >
               <option value="" disabled selected>Selecione um analista...</option>
-              <option v-for="analista in filteredAnalistas" :key="analista.value" :value="analista.value">
+              <option v-for="analista in aptos" :key="analista.value" :value="analista.value">
                 {{ analista.label }}
               </option>
             </select>
@@ -55,7 +55,7 @@
             Selecione o analista que será responsável pelo protocolo
           </p>
           
-          <InputError v-if="form.errors.analista_id" :message="form.errors.analista_id" class="mt-2" />
+          <InputError v-if="erro" :message="erro" class="mt-2" />
         </div>
       </div>
 
@@ -93,7 +93,6 @@ import XMarkIcon from '@/Components/Icons/XMarkIcon.vue';
 import ExclamationTriangleIcon from '@/Components/Icons/ExclamationTriangleIcon.vue';
 import InputError from '@/Components/InputError.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
-import { useToast } from '@/Composables/useToast';
 
 const props = defineProps({
   show: {
@@ -110,26 +109,23 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['close', 'assigned']);
+const emit = defineEmits(['close']);
 
-// Filter empty generic options like "Todos os analistas"
-const filteredAnalistas = computed(() => {
-  return (props.analistas || []).filter(a => a.value !== '');
-});
+// So quem pode analisar; o filtro da lista recebe tambem quem ja teve protocolo.
+const aptos = computed(() => props.analistas.filter((analista) => analista.apto));
 
 const form = useForm({
   analista_id: '',
 });
 
-const { show: toast } = useToast();
+const erro = computed(() => form.errors.analista_id || form.errors.status || form.errors.protocolo);
 
 watch(() => props.show, (isVisible) => {
   if (isVisible) {
     form.reset();
     form.clearErrors();
-    if (props.protocolo && props.protocolo.analista_atual_id) {
-      form.analista_id = props.protocolo.analista_atual_id.toString();
-    }
+    const atual = String(props.protocolo?.analista_atual_id ?? '');
+    if (aptos.value.some((analista) => analista.value === atual)) form.analista_id = atual;
   }
 });
 
@@ -146,8 +142,6 @@ function assign() {
     preserveScroll: true,
     onSuccess: () => {
       close();
-      toast('Analista atribuído com sucesso!', 'success');
-      emit('assigned');
     },
   });
 }

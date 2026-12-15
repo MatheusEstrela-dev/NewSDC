@@ -48,6 +48,7 @@ const config = {
   aguardando_analise: { label: 'Aguardando Análise', cor: 'amber' },
   em_edicao: { label: 'Em edição', cor: 'red' },
   finalizado: { label: 'Finalizado', cor: 'emerald' },
+  arquivado: { label: 'Arquivado', cor: 'slate' },
 };
 
 const label = computed(() => config[props.situacao]?.label || props.situacao || '—');

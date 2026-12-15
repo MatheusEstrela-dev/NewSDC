@@ -33,7 +33,7 @@
           </Button>
 
           <!-- Botao Novo Protocolo - Responsivo -->
-          <Button v-if="canCreate" variant="primary" size="md" :icon="PlusIcon" icon-position="left" @click="openNovoProtocolo">
+          <Button v-if="canCreate" variant="primary" size="md" :icon="PlusIcon" icon-position="left" :disabled="novoForm.processing" @click="openNovoProtocolo">
             <span>Novo Protocolo</span>
           </Button>
         </div>
@@ -54,7 +54,6 @@
       :protocolo="selectedProtocoloAssign"
       :analistas="analistas"
       @close="closeAssignModal"
-      @assigned="handleAssignedAction"
     />
 
     <PaeProtocolosStatsCards
@@ -80,10 +79,9 @@
       v-if="viewMode === 'grid' || isMobile"
       :protocolos="paginatedProtocolos"
       :loading="loading"
-      :pagination="paginationToUse"
+      :ajuda-vazia="ajudaVazia"
       :can-edit="canEdit"
       :can-delete="canDelete"
-      :can-archive="canArchive"
       :can-atribuir="canAtribuirComputed"
       :can-check="canCheck"
       :can-pdf="canPdf"
@@ -96,7 +94,6 @@
       @pdf="handlePdf"
       @archive="handleArchive"
       @delete="handleDelete"
-      @options="handleOptions"
       @assign="handleAssign"
       @relate="handleRelate"
     />
@@ -105,9 +102,9 @@
     <PaeProtocolosTable
       v-else-if="viewMode === 'table' && !isMobile"
       :protocolos="paginatedProtocolos"
+      :ajuda-vazia="ajudaVazia"
       :can-edit="canEdit"
       :can-delete="canDelete"
-      :can-archive="canArchive"
       :can-atribuir="canAtribuirComputed"
       :can-check="canCheck"
       :can-pdf="canPdf"
@@ -120,7 +117,6 @@
       @pdf="handlePdf"
       @archive="handleArchive"
       @delete="handleDelete"
-      @options="handleOptions"
       @assign="handleAssign"
       @relate="handleRelate"
     />
@@ -142,6 +138,8 @@
       :initial-tab="historicoInitialTab"
       @close="closeHistorico"
       @atualizado="recarregarHistorico"
+      @atribuir="trocarHistoricoPor('atribuir')"
+      @ccpae="trocarHistoricoPor('ccpae')"
     />
 
     <PrintPaeProtocoloModal
@@ -155,7 +153,7 @@
       :is-open="showDeleteConfirm"
       title="Excluir Protocolo"
       message="Tem certeza que deseja excluir este protocolo?"
-      description="Esta acao marcara o protocolo como excluido. Os dados serao preservados para auditoria."
+      description="O protocolo sai da lista e os dados ficam preservados para auditoria."
       variant="danger"
       confirm-text="Excluir"
       cancel-text="Cancelar"
@@ -169,7 +167,7 @@
       :is-open="relateId !== null"
       title="Relacionar Protocolo"
       :message="`Criar uma nova versão relacionada${relateNumero ? ` do protocolo ${relateNumero}` : ' deste protocolo'}?`"
-      description="Um novo protocolo do mesmo processo sera aberto com o proximo sufixo de versao (-002, -003...). O protocolo atual nao e alterado."
+      description="Um novo protocolo do mesmo processo será aberto com o próximo sufixo de versão (-002, -003...). O protocolo atual não é alterado."
       variant="info"
       confirm-text="Criar versão"
       cancel-text="Cancelar"
@@ -184,8 +182,8 @@
       :title="protocoloJaArquivado ? 'Desarquivar Protocolo' : 'Arquivar Protocolo'"
       :message="protocoloJaArquivado ? 'Deseja desarquivar este protocolo?' : 'Deseja arquivar este protocolo?'"
       :description="protocoloJaArquivado
-        ? 'O protocolo voltara a aparecer na lista ativa. Nenhum dado e perdido nesta acao.'
-        : 'O protocolo saira da lista ativa, mas continuara disponivel no historico e podera ser desarquivado a qualquer momento.'"
+        ? 'O protocolo volta a aparecer na lista ativa e pode ser alterado de novo.'
+        : 'O protocolo sai da lista ativa e fica só para consulta, até ser desarquivado.'"
       variant="warning"
       :confirm-text="protocoloJaArquivado ? 'Desarquivar' : 'Arquivar'"
       cancel-text="Cancelar"
@@ -249,10 +247,6 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  canArchive: {
-    type: Boolean,
-    default: false,
-  },
   canExport: {
     type: Boolean,
     default: false,
@@ -264,7 +258,6 @@ const props = defineProps({
   statusOptions: { type: Object, default: null },
   analistas: { type: Array, default: null },
   empreendedores: { type: Array, default: null },
-  empreendimentos: { type: Array, default: () => [] },
   canAtribuir: { type: Boolean, default: false },
   canCheck: { type: Boolean, default: false },
   canPdf: { type: Boolean, default: false },
@@ -297,29 +290,30 @@ function normalizeDateBR(dateStr) {
 }
 
 function mapProtocolo(p) {
-  const limiteISO = p.limite_analise ?? null;
   const arquivado = !!p.arquivado;
   return {
     id: p.id,
     protocoloNumero: p.num_protocolo ?? '',
-    empreendedor: p.empreendimento?.empdor?.nome ?? 'N/A',
-    estrutura: p.empreendimento?.nome ?? '',
+    empreendedor: p.empreendedor_nome ?? p.empreendimento?.empdor?.nome ?? 'Não informado',
+    estrutura: p.barragem_nome ?? p.empreendimento?.nome ?? '',
+    municipio: p.municipio?.nome ?? '',
+    coordenador: p.coord_pae_nome ?? '',
+    email: p.coord_pae_email ?? '',
     analista: p.analista_atual?.name ?? 'Não atribuído',
     analista_atual_id: p.analista_atual_id ?? null,
     situacao: arquivado ? 'arquivado' : (p.status ?? ''),
+    situacaoRotulo: `${props.statusOptions?.[p.status] ?? ''}${arquivado ? ' (arquivado)' : ''}`,
     dataEntrada: normalizeDateBR(p.dt_entrada),
-    limiteAnalise: normalizeDateBR(limiteISO),
-    limiteAnaliseISO: limiteISO,
+    criadoEm: p.created_at ?? null,
+    limiteAnalise: normalizeDateBR(p.limite_analise),
     prazo: p.prazo_situacao ?? 'ok',
     prazoEstimado: !!p.dt_notificacao_feam_estimada,
-    foraDoPrazo: !!p.fora_do_prazo,
     ccpae: !!p.ccpae,
     comunicacoesPendentes: Number(p.comunicacoes_pendentes_count || 0),
     correcaoPrazoVencido: !!p.correcao_prazo_vencido,
-    dcoSituacao: p.dco_situacao ?? null,
-    dcoEmissaoPronta: !!p.dco_emissao_pronta,
-    evacuacaoSituacao: p.evacuacao_situacao ?? null,
-    simuladoSituacao: p.simulado_situacao ?? null,
+    checklist: p.checklist ?? { total: 0, respondidos: 0, pendencias: 0 },
+    podeAtribuir: !!p.pode_atribuir,
+    podeEmitirCcpae: !!p.pode_emitir_ccpae,
     arquivado,
   };
 }
@@ -331,6 +325,9 @@ const situacoes = computed(() => [
 const analistas = computed(() => props.analistas ?? []);
 const empreendedores = computed(() => props.empreendedores ?? []);
 const filters = computed(() => props.filters ?? {});
+const ajudaVazia = computed(() => (props.podeVerTodos
+  ? 'Tente ajustar os filtros de busca.'
+  : 'Aqui aparecem os protocolos que você criou ou que foram atribuídos a você.'));
 const filteredProtocolos = computed(() => (props.protocolos?.data ?? []).map(mapProtocolo));
 const paginatedProtocolos = filteredProtocolos;
 
@@ -356,7 +353,8 @@ const paginationToUse = computed(() => (props.protocolos
   : null));
 
 function visitar(params, preserveState = false) {
-  router.get(route('pae.protocolos.index'), params, { preserveState, replace: true });
+  const preenchidos = Object.fromEntries(Object.entries(params).filter(([, valor]) => valor !== '' && valor != null));
+  router.get(route('pae.protocolos.index'), preenchidos, { preserveState, replace: true });
 }
 
 function handleFilterChange(next) {
@@ -457,7 +455,7 @@ function confirmArchive() {
       protocoloJaArquivado.value = false;
     },
     onError: () => {
-      alert(`Erro ao ${acao} protocolo. Tente novamente.`);
+      toast(`Não foi possível ${acao} o protocolo. Tente novamente.`, 'error');
     },
     onFinish: () => {
       archiveLoading.value = false;
@@ -489,7 +487,7 @@ function confirmDelete() {
         protocoloIdToDelete.value = null;
       },
       onError: () => {
-        alert('Erro ao excluir protocolo. Tente novamente.');
+        toast('Não foi possível excluir o protocolo. Tente novamente.', 'error');
       },
       onFinish: () => {
         deleteLoading.value = false;
@@ -503,12 +501,13 @@ function cancelDelete() {
   protocoloIdToDelete.value = null;
 }
 
-function handleOptions(_id) {
+function handleCheck(id) {
+  abrirCcpae((filteredProtocolos.value || []).find((p) => p.id === id) || null);
 }
 
-function handleCheck(id) {
-  protocoloCcpae.value = (filteredProtocolos.value || []).find((p) => p.id === id) || null;
-  showCcpaeModal.value = !!protocoloCcpae.value;
+function abrirCcpae(protocolo) {
+  protocoloCcpae.value = protocolo;
+  showCcpaeModal.value = !!protocolo;
 }
 
 function fecharCcpae() {
@@ -525,11 +524,13 @@ const showAssignModal = ref(false);
 const selectedProtocoloAssign = ref(null);
 
 function handleAssign(id) {
-  const protocolo = (filteredProtocolos.value || []).find((p) => p.id === id);
-  if (protocolo) {
-    selectedProtocoloAssign.value = protocolo;
-    showAssignModal.value = true;
-  }
+  abrirAtribuicao((filteredProtocolos.value || []).find((p) => p.id === id));
+}
+
+function abrirAtribuicao(protocolo) {
+  if (!protocolo) return;
+  selectedProtocoloAssign.value = protocolo;
+  showAssignModal.value = true;
 }
 
 function closeAssignModal() {
@@ -537,10 +538,6 @@ function closeAssignModal() {
   setTimeout(() => {
     selectedProtocoloAssign.value = null;
   }, 300);
-}
-
-function handleAssignedAction() {
-  // O Inertia redireciona e reflete o banco automaticamente com success.
 }
 
 // Modal de historico
@@ -561,17 +558,30 @@ async function handleHistory(id, initialTab = null) {
   }
 }
 
+// ?acompanhar=ID&aba=...: a pasta do protocolo manda para ca o que se faz no acompanhamento.
 onMounted(() => {
-  const parametro = new URLSearchParams(window.location.search).get('triagem');
-  const id = Number(parametro);
-  if (parametro && /^\d+$/.test(parametro) && Number.isSafeInteger(id) && id > 0) {
-    void handleHistory(id, 'admissibilidade');
-  }
+  const consulta = new URLSearchParams(window.location.search);
+  const id = Number(consulta.get('acompanhar'));
+  if (Number.isSafeInteger(id) && id > 0) void handleHistory(id, consulta.get('aba'));
 });
 
+// O acompanhamento da lugar ao modal da acao escolhida, para o mesmo protocolo.
+function trocarHistoricoPor(acao) {
+  const protocolo = selectedProtocolo.value;
+  closeHistorico();
+  if (acao === 'atribuir') abrirAtribuicao(protocolo);
+  else abrirCcpae(protocolo);
+}
+
 async function recarregarHistorico() {
-  if (!selectedProtocolo.value) return;
-  historicoPayload.value = await historicoUsecase.execute(selectedProtocolo.value.id);
+  const id = selectedProtocolo.value?.id;
+  if (!id) return;
+  try {
+    const recente = await historicoUsecase.execute(id);
+    if (selectedProtocolo.value?.id === id) historicoPayload.value = recente;
+  } catch {
+    toast('Não foi possível atualizar o acompanhamento. Feche e abra de novo.', 'error');
+  }
 }
 
 function closeHistorico() {
@@ -605,6 +615,8 @@ const novoForm = useForm({
 });
 
 function openNovoProtocolo() {
+    // Dois cliques seguidos abririam dois protocolos e gastariam dois numeros oficiais.
+    if (novoForm.processing) return;
     novoForm.post(route('pae.protocolos.store'), {
         onError: (errors) => {
             console.error('Validation errors:', errors);
