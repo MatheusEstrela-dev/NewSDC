@@ -1,4 +1,10 @@
 // Apoio comum das telas do PAE.
+import { router } from '@inertiajs/vue3';
+
+/** Da pasta para a lista, no acompanhamento do protocolo: e la que se decide, notifica, atribui e emite o CCPAE. */
+export function abrirNaLista(protocoloId, { tipo, alvo }) {
+  router.visit(route('pae.protocolos.index', { acompanhar: protocoloId, ...(tipo === 'aba' ? { aba: alvo } : {}) }));
+}
 
 // Meia-noite UTC e como o Laravel serializa colunas `date` com cast (Carbon).
 const MEIA_NOITE_UTC = /^\d{4}-\d{2}-\d{2}T00:00:00(\.\d+)?Z?$/;

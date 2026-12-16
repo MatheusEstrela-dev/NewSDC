@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\Municipio;
 use App\Modules\Pae\DTOs\IdentificacaoPaeDTO;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Requests\DecidirAdmissibilidadeRequest;
 use App\Modules\Pae\Requests\IdentificarPaeRequest;
-use App\Modules\Pae\Requests\SalvarMunicipiosRequest;
 use App\Modules\Pae\Services\PaeAdmissibilidadeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,15 +21,15 @@ final class PaeAdmissibilidadeController extends Controller
 
     public function show(PaeProtocolo $paeProtocolo): JsonResponse
     {
-        return response()->json([
-            'admissibilidade' => $this->admissibilidade->resumo($paeProtocolo),
-            'municipios_disponiveis' => Municipio::catalogo(),
-        ]);
+        return response()->json(['admissibilidade' => $this->admissibilidade->resumo($paeProtocolo)]);
     }
 
     public function identificar(IdentificarPaeRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse
     {
-        $this->admissibilidade->identificar($paeProtocolo, IdentificacaoPaeDTO::fromArray($request->validated()), $request->user());
+        $dados = $request->safe()->except('municipios');
+        $this->admissibilidade->identificar(
+            $paeProtocolo, $dados === [] ? null : IdentificacaoPaeDTO::fromArray($dados), $request->user(), $request->validated('municipios'),
+        );
 
         return back()->with('success', 'Informações básicas salvas.');
     }
@@ -45,26 +43,15 @@ final class PaeAdmissibilidadeController extends Controller
             : back()->with('info', 'As informações básicas já estavam preenchidas: nada mudou.');
     }
 
-    public function salvar(SalvarMunicipiosRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse
-    {
-        $this->admissibilidade->salvarTriagem($paeProtocolo, $request->validated('municipios'), $request->user());
-
-        return back()->with('success', 'Municípios da ZAS e da ZSS atualizados.');
-    }
-
-    public function salvarMunicipiosLegados(SalvarMunicipiosRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse
-    {
-        $this->admissibilidade->salvarMunicipiosLegados(
-            $paeProtocolo, $request->validated('municipios'), $request->user(),
-        );
-
-        return back()->with('success', 'Municípios ZAS/ZSS confirmados e pendências conciliadas.');
-    }
-
     public function decidir(DecidirAdmissibilidadeRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse
     {
-        $this->admissibilidade->decidir($paeProtocolo, $request->validated(), $request->user());
+        $decisao = $this->admissibilidade->decidir($paeProtocolo, $request->validated(), $request->user());
+        $analista = $paeProtocolo->fresh()->analistaAtual?->name;
 
-        return back()->with('success', 'Decisão de admissibilidade registrada.');
+        return back()->with('success', match ($decisao->tipo) {
+            'admitido' => $analista ? "Protocolo admitido e atribuído a {$analista}." : 'Protocolo admitido.',
+            'correcao_solicitada' => 'Correção solicitada.',
+            default => 'Protocolo reprovado sumariamente.',
+        });
     }
 }

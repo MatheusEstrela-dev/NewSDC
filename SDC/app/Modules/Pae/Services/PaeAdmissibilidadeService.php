@@ -13,7 +13,6 @@ use App\Modules\Pae\Models\PaeAdmissibilidadeDecisao;
 use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
-use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\EdicaoInformacoes;
 use App\Modules\Pae\Support\PaeFundamentosSumarios;
 use App\Modules\Pae\Support\TimelinePae;
@@ -37,35 +36,27 @@ final class PaeAdmissibilidadeService
     public function __construct(
         private readonly PaeProtocoloWorkflow $workflow,
         private readonly PaeComunicacaoService $comunicacoes,
+        private readonly PaeProtocoloService $protocolos,
     )
     {
     }
 
-    public static function regrasMunicipios(): array
+    /**
+     * Informacoes basicas e municipios da ZAS e da ZSS, um ou os dois. Quem muda fica na
+     * timeline. Quando cada parte pode mudar: EdicaoInformacoes.
+     *
+     * @param  list<array{municipio_id: int, na_zas: bool, na_zss: bool}>|null  $municipios
+     */
+    public function identificar(PaeProtocolo $protocolo, ?IdentificacaoPaeDTO $dados, User $user, ?array $municipios = null): void
     {
-        return [
-            'municipios' => ['present', 'array'],
-            'municipios.*.municipio_id' => ['required', 'integer', 'distinct', 'exists:municipios,id'],
-            'municipios.*.na_zas' => ['required', 'boolean'],
-            'municipios.*.na_zss' => ['required', 'boolean'],
-        ];
-    }
-
-    public static function validarMunicipios(LaravelValidator $validator, array $municipios): void
-    {
-        $validator->after(static function (LaravelValidator $validator) use ($municipios): void {
-            foreach ($municipios as $indice => $municipio) {
-                if (! ($municipio['na_zas'] ?? false) && ! ($municipio['na_zss'] ?? false)) {
-                    $validator->errors()->add("municipios.{$indice}.na_zas", 'Informe ZAS, ZSS ou ambas.');
-                }
+        DB::transaction(function () use ($protocolo, $dados, $user, $municipios): void {
+            if ($dados !== null) {
+                $this->gravarIdentificacao($protocolo, static fn (): IdentificacaoPaeDTO => $dados, $user);
+            }
+            if ($municipios !== null) {
+                $this->gravarMunicipios($protocolo, $municipios, $user);
             }
         });
-    }
-
-    /** Quem muda as informacoes basicas fica na timeline. Quando pode mudar: EdicaoInformacoes. */
-    public function identificar(PaeProtocolo $protocolo, IdentificacaoPaeDTO $dados, User $user): void
-    {
-        $this->gravarIdentificacao($protocolo, static fn (): IdentificacaoPaeDTO => $dados, $user);
     }
 
     /** @return bool  Se algum campo vazio foi preenchido. */
@@ -107,51 +98,40 @@ final class PaeAdmissibilidadeService
         });
     }
 
-    public function salvarTriagem(PaeProtocolo $protocolo, array $municipios, User $user): void
+    /** @param  list<array{municipio_id: int, na_zas: bool, na_zss: bool}>  $municipios */
+    private function gravarMunicipios(PaeProtocolo $protocolo, array $municipios, User $user): void
     {
-        $this->validarListaDeMunicipios($municipios);
+        $locked = TravaProtocolo::tomarAtivo($protocolo);
+        if (! self::mudaramMunicipios($locked, $municipios)) {
+            return;
+        }
+        if (! EdicaoInformacoes::aceitaMunicipios($locked)) {
+            throw ValidationException::withMessages(['municipios' => 'Os municípios da ZAS e da ZSS não mudam depois da admissão.']);
+        }
 
-        DB::transaction(function () use ($protocolo, $municipios, $user): void {
-            $locked = TravaProtocolo::tomarAtivo($protocolo);
-            if (! $this->naEntrada($locked)) {
-                throw ValidationException::withMessages(['protocolo' => 'A triagem só pode ser alterada na entrada do processo.']);
-            }
+        $this->persistirMunicipios($locked, $municipios, $user);
 
-            $this->persistirMunicipios($locked, $municipios, $user);
+        if ($locked->status->emTriagem()) {
             $locked->registrarMudancaNaTriagem();
             TimelinePae::registrar($locked, 'admissibilidade_triagem', 'Municípios da ZAS e da ZSS atualizados na triagem.', $user);
             $this->workflow->iniciarTriagem($locked, $user);
-        });
+
+            return;
+        }
+
+        $this->comunicacoes->reconciliar($locked);
+        TimelinePae::registrar($locked, 'municipios_zas_zss',
+            'Municípios ZAS/ZSS do protocolo legado confirmados e comunicações pendentes conciliadas.', $user);
     }
 
-    public function salvarMunicipiosLegados(PaeProtocolo $protocolo, array $municipios, User $user): void
+    /** O formulario manda a lista sempre; salvar um contato nao pode contar como mudanca na triagem. */
+    private static function mudaramMunicipios(PaeProtocolo $protocolo, array $municipios): bool
     {
-        $this->validarListaDeMunicipios($municipios);
+        $chave = static fn (int $id, bool $zas, bool $zss): string => $id.':'.(int) $zas.(int) $zss;
+        $atuais = $protocolo->municipiosImpactados()->get()->map(static fn ($m): string => $chave($m->municipio_id, $m->na_zas, $m->na_zss));
+        $novos = collect($municipios)->map(static fn (array $m): string => $chave((int) $m['municipio_id'], (bool) $m['na_zas'], (bool) $m['na_zss']));
 
-        DB::transaction(function () use ($protocolo, $municipios, $user): void {
-            $locked = TravaProtocolo::tomarAtivo($protocolo);
-            if (! $locked->admissibilidade_legada_sem_triagem
-                || $this->naEntrada($locked)) {
-                throw ValidationException::withMessages(['protocolo' => 'Use a triagem de entrada para este protocolo.']);
-            }
-
-            $this->persistirMunicipios($locked, $municipios, $user);
-            $this->comunicacoes->reconciliar($locked);
-            TimelinePae::registrar($locked, 'municipios_zas_zss',
-                'Municípios ZAS/ZSS do protocolo legado confirmados e comunicações pendentes conciliadas.', $user);
-        });
-    }
-
-    private function naEntrada(PaeProtocolo $protocolo): bool
-    {
-        return in_array($protocolo->status, [PaeProtocoloStatus::NOVO, PaeProtocoloStatus::ENTRADA_PROCESSO], true);
-    }
-
-    private function validarListaDeMunicipios(array $municipios): void
-    {
-        $validator = Validator::make(['municipios' => $municipios], self::regrasMunicipios());
-        self::validarMunicipios($validator, $municipios);
-        $validator->validate();
+        return $atuais->sort()->values()->all() !== $novos->sort()->values()->all();
     }
 
     private function persistirMunicipios(PaeProtocolo $protocolo, array $municipios, User $user): void
@@ -187,7 +167,12 @@ final class PaeAdmissibilidadeService
     {
         return [
             'tipo' => ['required', Rule::in(array_keys(PaeAdmissibilidadeDecisao::ROTULOS))],
-            'fundamentacao' => ['required', 'string', 'min:10', 'max:10000'],
+            // Admitir dispensa texto; pedir correcao ou reprovar precisa dizer o motivo.
+            'fundamentacao' => [
+                Rule::when(static fn ($dados): bool => $dados['tipo'] !== 'admitido', ['required', 'min:10'], ['nullable']),
+                'string', 'max:10000',
+            ],
+            'analista_id' => ['nullable', 'integer', 'exists:users,id'],
             'chave_idempotencia' => ['required', 'uuid'],
             'fundamentos' => ['nullable', 'array'],
             'fundamentos.*' => ['integer', 'distinct', Rule::in(PaeFundamentosSumarios::ARTIGOS)],
@@ -227,11 +212,13 @@ final class PaeAdmissibilidadeService
         });
     }
 
+    /** Com `analista_id`, a admissao ja entrega o protocolo ao analista: ou valem os dois atos, ou nenhum. */
     public function decidir(PaeProtocolo $protocolo, array $dados, User $user): PaeAdmissibilidadeDecisao
     {
         $validator = Validator::make($dados, self::regrasDecisao());
         self::validarDecisaoComplementar($validator, $dados);
         $validados = $validator->validate();
+        $validados['fundamentacao'] = trim((string) ($validados['fundamentacao'] ?? ''));
 
         return DB::transaction(function () use ($protocolo, $validados, $user): PaeAdmissibilidadeDecisao {
             $locked = TravaProtocolo::tomarAtivo($protocolo);
@@ -289,10 +276,13 @@ final class PaeAdmissibilidadeService
             ]);
 
             TimelinePae::registrar($locked, 'admissibilidade_decisao',
-                PaeAdmissibilidadeDecisao::ROTULOS[$decisao->tipo].". {$decisao->fundamentacao}", $user);
+                rtrim(PaeAdmissibilidadeDecisao::ROTULOS[$decisao->tipo].". {$decisao->fundamentacao}"), $user);
 
             if ($decisao->tipo === 'admitido') {
                 $this->workflow->conduzirAte($locked, PaeProtocoloStatus::GERENCIAMENTO, $user, "Protocolo admitido; decisão #{$decisao->id}.");
+                if (isset($validados['analista_id'])) {
+                    $this->protocolos->atribuir($locked, User::findOrFail($validados['analista_id']), $user);
+                }
             }
 
             if ($decisao->tipo === 'reprovado_sumariamente') {
@@ -309,12 +299,8 @@ final class PaeAdmissibilidadeService
     {
         $protocolo->load(['municipio:id,nome,uf', 'municipiosImpactados.municipio', 'decisoesAdmissibilidade.decisor']);
 
-        $usuario = auth()->user();
-        $podeEditar = (bool) $usuario?->can('pae.protocolos.edit') && AcessoProtocolo::aviso($usuario, $protocolo) === null;
-        $naEntrada = $this->naEntrada($protocolo);
-        $ativo = ! $protocolo->arquivado;
         $decisaoVigente = $protocolo->decisoesAdmissibilidade->first();
-        $aguardaDecisao = $ativo && $naEntrada && $protocolo->exigeAdmissao();
+        $aguardaDecisao = $protocolo->aguardaAdmissao();
         $impedimentos = $aguardaDecisao ? TriagemPae::impedimentos($protocolo, TriagemPae::avaliacao($protocolo)) : [];
 
         return [
@@ -342,12 +328,9 @@ final class PaeAdmissibilidadeService
             'decisoes' => $protocolo->decisoesAdmissibilidade->values()->all(),
             'fundamentos_disponiveis' => PaeFundamentosSumarios::ROTULOS,
             'legado_sem_triagem' => ! $protocolo->exigeAdmissao(),
-            'pode_editar' => $podeEditar && $ativo && $naEntrada,
-            'pode_editar_municipios_legados' => $podeEditar && $ativo && $protocolo->admissibilidade_legada_sem_triagem && ! $naEntrada,
-            'pode_decidir' => (bool) $usuario?->can('pae.protocolos.validar')
-                && $ativo
-                && $protocolo->exigeAdmissao()
-                && $protocolo->status === PaeProtocoloStatus::ENTRADA_PROCESSO,
+            'pode_decidir' => $aguardaDecisao
+                && $protocolo->status === PaeProtocoloStatus::ENTRADA_PROCESSO
+                && (bool) auth()->user()?->can('pae.protocolos.validar'),
         ];
     }
 }

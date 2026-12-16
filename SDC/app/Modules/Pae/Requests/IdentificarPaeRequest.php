@@ -32,7 +32,17 @@ final class IdentificarPaeRequest extends FormRequest
             ])],
             'num_zas' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'nivel_emergencia' => ['nullable', 'integer', Rule::enum(NivelEmergencia::class)],
+            // Municipios da ZAS e da ZSS: so vem quando a tela pode mudar a lista.
+            'municipios' => ['sometimes', 'array'],
+            'municipios.*.municipio_id' => ['required', 'integer', 'distinct', 'exists:municipios,id'],
+            'municipios.*.na_zas' => ['required', 'boolean'],
+            'municipios.*.na_zss' => ['required', 'boolean', 'accepted_if:municipios.*.na_zas,false'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['municipios.*.na_zss.accepted_if' => 'Informe ZAS, ZSS ou ambas.'];
     }
 
     public function attributes(): array
@@ -48,6 +58,7 @@ final class IdentificarPaeRequest extends FormRequest
             'metodo_construtivo' => 'método construtivo',
             'num_zas' => 'número de ZAS',
             'nivel_emergencia' => 'nível de emergência',
+            'municipios.*.municipio_id' => 'município',
         ];
     }
 }

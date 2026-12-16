@@ -120,7 +120,9 @@ class PaeProtocoloService extends BaseService
             $decisao = $protocolo->decisaoAdmissibilidadeVigente;
             $podeAlterar = $user === null || AcessoProtocolo::bloqueio($user, $protocolo) === null;
             $protocolo->setAttribute('pode_alterar', $podeAlterar);
-            $protocolo->setAttribute('pode_atribuir', $podeAlterar && $protocolo->aceitaAtribuicao());
+            // Na entrada o botao tambem aparece e leva a decisao, onde se admite ja com o analista.
+            $protocolo->setAttribute('aguarda_admissao', $protocolo->aguardaAdmissao());
+            $protocolo->setAttribute('pode_atribuir', $podeAlterar && ($protocolo->aceitaAtribuicao() || $protocolo->aguarda_admissao));
             $protocolo->setAttribute('pode_emitir_ccpae', $podeAlterar && PaeProtocoloWorkflow::transicaoPermitida(
                 $protocolo->status, PaeProtocoloStatus::CCPAE, (bool) $protocolo->admissibilidade_legada_sem_triagem,
             ));

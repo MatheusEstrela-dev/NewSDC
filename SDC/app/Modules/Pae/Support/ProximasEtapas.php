@@ -14,10 +14,10 @@ use App\Modules\Pae\Support\Checklist\LeitorChecklist;
  * O que o usuario pode fazer agora para o protocolo andar e, quando nao pode,
  * o que falta. So informa a tela: quem decide e a maquina de estados.
  *
- * `tipo` diz como a tela age: `aba` abre uma aba do acompanhamento, `status`
- * pede a transicao, `rota` chama uma decisao propria da CEDEC, `atribuir` e
- * `ccpae` abrem os respectivos modais. `notifica` marca a acao que libera o
- * formulario de emissao na aba de notificacoes; `aviso` e so texto de apoio.
+ * `tipo` diz como a tela age: `aba` abre uma aba do acompanhamento, `tela` uma
+ * tela da pasta, `status` pede a transicao, `rota` chama uma decisao propria da
+ * CEDEC, `atribuir` e `ccpae` abrem os respectivos modais. `notifica` marca a acao
+ * que libera o formulario de emissao na aba de notificacoes; `aviso` e so texto de apoio.
  */
 final class ProximasEtapas
 {
@@ -56,18 +56,19 @@ final class ProximasEtapas
         }
 
         $impedimentos = TriagemPae::impedimentos($protocolo, TriagemPae::avaliacao($protocolo));
-        $triagem = self::acao('aba', 'admissibilidade', 'Preencher a triagem', 'pae.protocolos.edit', variante: 'secondary');
 
-        // Quem nao decide ve na propria triagem o que falta, ou que agora e com a CEDEC.
-        if (! $user->can('pae.protocolos.validar')) {
-            $triagem['impedimentos'] = $impedimentos;
-            $triagem['aviso'] = $impedimentos === [] ? TriagemPae::AGUARDA_DECISAO : null;
+        if ($user->can('pae.protocolos.validar')) {
+            $rotulo = $user->can('pae.protocolos.atribuir') ? 'Admitir e atribuir analista' : 'Decidir a admissão';
+
+            return [self::acao('aba', 'admissibilidade', $rotulo, 'pae.protocolos.validar', $impedimentos)];
         }
 
-        return [
-            self::acao('aba', 'admissibilidade', 'Registrar a decisão de admissibilidade', 'pae.protocolos.validar', $impedimentos),
-            $triagem,
-        ];
+        // Quem nao decide ve o que falta na triagem, ou que agora e com a CEDEC.
+        return [[
+            ...self::acao('tela', 'informacoes', 'Preencher a triagem', 'pae.protocolos.edit', variante: 'secondary'),
+            'impedimentos' => $impedimentos,
+            'aviso' => $impedimentos === [] ? TriagemPae::AGUARDA_DECISAO : null,
+        ]];
     }
 
     /** @return list<array<string, mixed>> */
