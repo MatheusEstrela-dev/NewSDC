@@ -24,7 +24,7 @@ final class ProximasEtapas
     /** @return list<array<string, mixed>> */
     public static function de(PaeProtocolo $protocolo, ?User $user): array
     {
-        if ($user === null || $protocolo->arquivado) {
+        if ($user === null || $protocolo->arquivado || AcessoProtocolo::bloqueio($user, $protocolo) !== null) {
             return [];
         }
 

@@ -52,7 +52,6 @@ final class PaeChecklistService
             'titulo' => $pasta->titulo,
             'grupos' => $grupos,
             'pendencias' => $pasta->consolidaPendencias() ? LeitorChecklist::avaliar($protocolo)->pendencias() : null,
-            'bloqueio' => EdicaoChecklist::bloqueio($protocolo, $pasta),
         ];
     }
 

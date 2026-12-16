@@ -43,7 +43,7 @@
           v-model="form.dt_notificacao_feam"
           label="Data da notificação da FEAM ao empreendedor"
           required
-          :error="form.errors.dt_notificacao_feam"
+          :error="form.errors.dt_notificacao_feam || form.errors.protocolo"
         />
       </div>
       <Button type="submit" variant="primary" :disabled="form.processing || !form.dt_notificacao_feam">

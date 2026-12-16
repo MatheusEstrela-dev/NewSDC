@@ -51,10 +51,10 @@
         :actions="[
           { action: 'view',          handler: () => $emit('view', protocolo.id) },
           { action: 'print',         handler: () => $emit('print', protocolo.id) },
-          { action: 'edit',          handler: () => $emit('edit', protocolo.id),          allowed: canEdit },
+          { action: 'edit',          handler: () => $emit('edit', protocolo.id),          allowed: canEdit, oculto: !protocolo.podeAlterar },
           { action: 'history',       aliasOverride: 'view', handler: () => $emit('history', protocolo.id) },
           { action: 'notifications', handler: () => $emit('notifications', protocolo.id) },
-          { action: 'archive',       handler: () => $emit('archive', protocolo.id),       allowed: canDelete },
+          { action: 'archive',       handler: () => $emit('archive', protocolo.id),       allowed: canDelete, oculto: !protocolo.podeAlterar },
           { action: 'assign', placement: 'menu', handler: () => $emit('assign', protocolo.id), allowed: canAtribuir, oculto: !protocolo.podeAtribuir },
           { action: 'check',  placement: 'menu', aliasOverride: 'edit', label: 'Emitir CCPAE', handler: () => $emit('check', protocolo.id), allowed: canCheck, oculto: !protocolo.podeEmitirCcpae },
           { action: 'pdf',    placement: 'menu', handler: () => $emit('pdf', protocolo.id),    allowed: canPdf },

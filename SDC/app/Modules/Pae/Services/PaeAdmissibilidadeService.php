@@ -13,6 +13,7 @@ use App\Modules\Pae\Models\PaeAdmissibilidadeDecisao;
 use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
+use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\PaeFundamentosSumarios;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
@@ -307,7 +308,7 @@ final class PaeAdmissibilidadeService
         $protocolo->load(['municipio:id,nome,uf', 'municipiosImpactados.municipio', 'decisoesAdmissibilidade.decisor']);
 
         $usuario = auth()->user();
-        $podeEditar = (bool) $usuario?->can('pae.protocolos.edit');
+        $podeEditar = (bool) $usuario?->can('pae.protocolos.edit') && AcessoProtocolo::aviso($usuario, $protocolo) === null;
         $naEntrada = $this->naEntrada($protocolo);
         $ativo = ! $protocolo->arquivado;
         $decisaoVigente = $protocolo->decisoesAdmissibilidade->first();

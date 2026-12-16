@@ -53,6 +53,8 @@
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto p-4 pb-8 md:p-6">
+        <PaeAviso v-if="dados.acompanhamento?.bloqueio" tom="info" class="mb-4">{{ dados.acompanhamento.bloqueio }}</PaeAviso>
+
         <!-- v-show e nao v-if: trocar de aba nao pode apagar o que ainda nao foi salvo. -->
         <div v-show="activeTab === 'timeline'" class="space-y-6">
           <PaeAcompanhamentoPainel
@@ -185,6 +187,7 @@ import { Link } from '@inertiajs/vue3';
 import ConfirmDialog from '@/Components/Admin/ConfirmDialog.vue';
 import Modal from '@/Components/Modal.vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
+import PaeAviso from '@/Components/Molecules/Pae/PaeAviso.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
 import UsersIcon from '@/Components/Icons/UsersIcon.vue';
 import XMarkIcon from '@/Components/Icons/XMarkIcon.vue';
@@ -275,8 +278,8 @@ function abrirEtapa({ tipo, alvo }) {
 const emissaoDeNotificacao = computed(() => (dados.value.acompanhamento?.proximas_etapas ?? [])
   .find((etapa) => etapa.notifica) ?? null);
 
-// Arquivado fica so para consulta em todas as abas.
-const podeEditar = computed(() => props.canEdit && !dados.value.acompanhamento?.arquivado);
+// Arquivado, ou com outro analista, fica so para consulta em todas as abas.
+const podeEditar = computed(() => props.canEdit && !dados.value.acompanhamento?.arquivado && !dados.value.acompanhamento?.bloqueio);
 
 function eventLabel(tipo) {
   const map = {

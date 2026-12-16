@@ -15,6 +15,7 @@ use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeEmpnto;
 use App\Modules\Pae\Models\PaeProtocolo;
 use Carbon\CarbonImmutable;
+use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\CicloProtocolo;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
@@ -39,7 +40,8 @@ class PaeProtocoloService extends BaseService
         private readonly PaeProtocoloWorkflow $workflow,
     ) {}
 
-    public function list(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    /** Com $user, so o que ele alcanca e o que pode fazer em cada linha; sem, tudo (exportacao). */
+    public function list(array $filters = [], int $perPage = 15, ?User $user = null): LengthAwarePaginator
     {
         $query = PaeProtocolo::query()
             ->withCount(['comunicacoes as comunicacoes_pendentes_count' => fn ($q) => $q->where('status', 'pendente')])
@@ -63,8 +65,8 @@ class PaeProtocoloService extends BaseService
             ? $query->where('arquivado', true)
             : $query->ativo();
 
-        if (!empty($filters['apenas_do_usuario'])) {
-            $query->doUsuario((int) $filters['apenas_do_usuario']);
+        if ($user !== null && ! AcessoProtocolo::veTodos($user)) {
+            $query->doUsuario($user->id);
         }
 
         $busca = trim((string) ($filters['search'] ?? ''));
@@ -113,10 +115,12 @@ class PaeProtocoloService extends BaseService
         // O id desempata: muitos protocolos entram no mesmo dia e, sem ele, as paginas se repetem.
         $pagina = $query->orderByDesc('dt_entrada')->orderByDesc('id')->paginate($perPage);
         $hoje = CarbonImmutable::today();
-        $pagina->getCollection()->each(static function (PaeProtocolo $protocolo) use ($hoje): void {
+        $pagina->getCollection()->each(static function (PaeProtocolo $protocolo) use ($hoje, $user): void {
             $decisao = $protocolo->decisaoAdmissibilidadeVigente;
-            $protocolo->setAttribute('pode_atribuir', $protocolo->aceitaAtribuicao());
-            $protocolo->setAttribute('pode_emitir_ccpae', PaeProtocoloWorkflow::transicaoPermitida(
+            $podeAlterar = $user === null || AcessoProtocolo::bloqueio($user, $protocolo) === null;
+            $protocolo->setAttribute('pode_alterar', $podeAlterar);
+            $protocolo->setAttribute('pode_atribuir', $podeAlterar && $protocolo->aceitaAtribuicao());
+            $protocolo->setAttribute('pode_emitir_ccpae', $podeAlterar && PaeProtocoloWorkflow::transicaoPermitida(
                 $protocolo->status, PaeProtocoloStatus::CCPAE, (bool) $protocolo->admissibilidade_legada_sem_triagem,
             ));
             $protocolo->setAttribute('correcao_prazo_vencido', $decisao?->tipo === 'correcao_solicitada'

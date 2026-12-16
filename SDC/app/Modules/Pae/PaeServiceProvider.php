@@ -23,6 +23,9 @@ use App\Modules\Pae\Services\PaePrazoService;
 use App\Modules\Pae\Services\PaeProtocoloService;
 use App\Modules\Pae\Services\PaeComunicacaoService;
 use App\Support\Calendario\CalendarioDiasUteis;
+use App\Modules\Pae\Http\Middleware\SoResponsavelAltera;
+use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -70,6 +73,9 @@ class PaeServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // A permissao da rota (can:) decide antes de quem e o responsavel pelo protocolo.
+        $this->app->make(HttpKernel::class)->addToMiddlewarePriorityAfter(Authorize::class, SoResponsavelAltera::class);
+
         if ($this->app->runningInConsole()) {
             $this->commands([VerificarNotificacoesPae::class]);
         }

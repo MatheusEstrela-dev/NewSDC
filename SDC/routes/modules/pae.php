@@ -6,8 +6,9 @@ use App\Modules\Pae\Controllers\PaeChecklistController;
 use App\Modules\Pae\Controllers\PaeComunicacaoController;
 use App\Modules\Pae\Controllers\PaeNotificacaoController;
 use App\Modules\Pae\Controllers\PaeProtocoloController;
+use App\Modules\Pae\Http\Middleware\SoResponsavelAltera;
 
-Route::prefix('pae')->name('pae.')->group(function () {
+Route::prefix('pae')->name('pae.')->middleware(SoResponsavelAltera::class)->group(function () {
 
     // Lista de protocolos — pagina principal do modulo PAE
     Route::get('/', [PaeProtocoloController::class, 'index'])
@@ -112,7 +113,9 @@ Route::prefix('pae')->name('pae.')->group(function () {
         ->name('protocolo.reabrir-analise')
         ->middleware('can:pae.protocolos.validar');
 
+    // Abre outro protocolo, de quem relaciona: o de origem nao muda.
     Route::post('/protocolo/{paeProtocolo}/relacionar', [PaeProtocoloController::class, 'relacionar'])
+        ->withoutMiddleware(SoResponsavelAltera::class)
         ->name('protocolo.relacionar')
         ->middleware('can:pae.protocolos.create');
 

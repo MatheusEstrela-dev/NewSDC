@@ -77,7 +77,7 @@ const form = useForm({
   dt_licenca_operacao: '',
 });
 
-const erroGeral = computed(() => form.errors.status || form.errors.ccpae);
+const erroGeral = computed(() => form.errors.status || form.errors.ccpae || form.errors.protocolo);
 
 function somarTresAnos(iso) {
   if (!iso) return null;

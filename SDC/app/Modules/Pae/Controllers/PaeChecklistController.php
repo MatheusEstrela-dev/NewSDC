@@ -9,6 +9,7 @@ use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Requests\SalvarChecklistRequest;
 use App\Modules\Pae\Services\PaeChecklistService;
+use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\AcompanhamentoProtocolo;
 use App\Modules\Pae\Support\Checklist\EdicaoChecklist;
 use App\Modules\Pae\Support\PastaProtocolo;
@@ -26,11 +27,13 @@ final class PaeChecklistController extends Controller
 
     public function show(Request $request, PaeProtocolo $paeProtocolo, PaeChecklistPasta $pasta): Response
     {
+        $bloqueio = AcessoProtocolo::aviso($request->user(), $paeProtocolo) ?? EdicaoChecklist::bloqueio($paeProtocolo, $pasta);
+
         return Inertia::render('PaeChecklist', [
             'protocolo' => PastaProtocolo::props($paeProtocolo),
-            'checklist' => $this->checklist->pasta($paeProtocolo, $pasta),
+            'checklist' => [...$this->checklist->pasta($paeProtocolo, $pasta), 'bloqueio' => $bloqueio],
             'can_edit' => ($request->user()?->can('pae.protocolos.edit') ?? false)
-                && EdicaoChecklist::bloqueio($paeProtocolo, $pasta) === null && ! $request->boolean('readonly'),
+                && $bloqueio === null && ! $request->boolean('readonly'),
             'acompanhamento' => $pasta->consolidaPendencias()
                 ? AcompanhamentoProtocolo::de($paeProtocolo, $request->boolean('readonly') ? null : $request->user())
                 : null,
