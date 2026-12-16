@@ -67,9 +67,12 @@ use Throwable;
  * AVALIACAO DO CURSO (etapa final obrigatoria: sem ela não há conclusão nem certificado)
  *   Toda inscrição concluída tem avaliação, exceto as "legado" (concluídas antes da regra).
  *   Requisitos cumpridos e avaliação pendente (etapa final liberada):
- *     aluno demo   EAD "Gestão de Abrigos Temporários" (sala) e evento "Seminário Estadual..." (Meus cursos)
+ *     aluno demo   evento "Seminário Estadual..." (Meus cursos). No EAD "Gestão de Abrigos Temporários"
+ *                  a trilha esta completa e sem avaliar, mas o curso esta encerrado: a sala responde
+ *                  "Curso encerrado." (regra de 27/11, commit 72835ae7).
  *     cidadão demo EAD "Gestão de Riscos... COBRADE" (sala) e semipresencial "Gestão Integrada..." (Minhas inscrições)
- *     outros servidores: servidor13 (EAD SINPDEC), servidor01 (SCI), servidor09 (Seminário), servidor02 (Roda de Conversa online)
+ *     servidor13   EAD SINPDEC (sala, curso em andamento: e o login para ver a etapa final liberada)
+ *     outros servidores: servidor01 (SCI), servidor09 (Seminário), servidor02 (Roda de Conversa online)
  *   Trilha incompleta (etapa final com cadeado): aluno demo no EAD "Introdução ao SINPDEC";
  *     cidadão demo no EAD "Primeiros Socorros em Situações de Desastre".
  */
@@ -247,7 +250,7 @@ final class CapacitacoesDemoSeeder extends Seeder
             'cursos_por_publico' => $por('treinamento.treinamentos', 'publico_alvo', 'id'),
             'cursos_por_tipo' => $por('treinamento.treinamentos', 'tipo', 'id'),
             'cursos_publicados' => $cursos()->whereNotNull('link_publico_slug')->whereNotNull('publicado_em')->count(),
-            'turmas' => $db->table('treinamento.turmas')->whereIn('treinamento_id', $ids)->whereNull('deleted_at')->count(),
+            'turmas' => $db->table('treinamento.turmas')->whereIn('treinamento_id', $ids)->whereNull('cancelada_em')->count(),
             'cronograma_por_tipo' => $por('treinamento.curso_cronogramas', 'tipo'),
             'eventos_por_tipo' => $por('treinamento.curso_eventos', 'tipo'),
             'modulos' => count($moduloIds),
@@ -758,17 +761,23 @@ final class CapacitacoesDemoSeeder extends Seeder
         }
 
         $turmaIds = [];
-        foreach ($turmasDef as $i => [$nome, $ti, $tf, $tv, $mun, $local]) {
+        // Turma (56af3bd4) tem so periodo de aulas e vagas: municipio e local da definicao ficam
+        // de fora. A turma padrao ja nasce pelo gatilho treinamentos_cria_turma_padrao.
+        foreach ($turmasDef as $i => [$nome, $ti, $tf, $tv]) {
             $turmaIds[$i] = $this->t('turmas')->insertGetId([
-                'treinamento_id' => $cursoId, 'nome' => $nome, 'data_inicio' => self::dia($ti)->toDateString(), 'data_fim' => self::dia($tf)->toDateString(), 'numero_vagas' => $tv,
-                'local' => $local, 'municipio_id' => $this->municipio($mun), 'created_at' => $criado->addDays(2), 'updated_at' => $criado->addDays(2),
+                'treinamento_id' => $cursoId, 'nome' => $nome, 'padrao' => false,
+                'aulas_inicio' => self::dia($ti)->toDateString(), 'aulas_fim' => self::dia($tf)->toDateString(), 'vagas' => $tv,
+                'created_by' => $this->gestor, 'created_at' => $criado->addDays(2), 'updated_at' => $criado->addDays(2),
             ]);
         }
+        // Turma "removida" virou turma cancelada: turmas nao tem mais exclusao logica.
         $turmaRemovida = null;
         if ($c['removida'] ?? false) {
             $turmaRemovida = $this->t('turmas')->insertGetId([
-                'treinamento_id' => $cursoId, 'nome' => 'Turma C - Uberlândia', 'data_inicio' => self::dia(30)->toDateString(), 'data_fim' => self::dia(40)->toDateString(), 'numero_vagas' => 20,
-                'local' => 'Uberlândia', 'created_at' => $criado->addDays(2), 'updated_at' => $criado->addDays(8), 'deleted_at' => $criado->addDays(8),
+                'treinamento_id' => $cursoId, 'nome' => 'Turma C - Uberlândia', 'padrao' => false,
+                'aulas_inicio' => self::dia(30)->toDateString(), 'aulas_fim' => self::dia(40)->toDateString(), 'vagas' => 20,
+                'cancelada_em' => $criado->addDays(8), 'cancelada_por' => $this->gestor, 'cancelamento_motivo' => 'Turma removida do planejamento.',
+                'created_by' => $this->gestor, 'created_at' => $criado->addDays(2), 'updated_at' => $criado->addDays(8),
             ]);
         }
 
@@ -1157,12 +1166,17 @@ final class CapacitacoesDemoSeeder extends Seeder
         $t = $criado;
         $add = function (TipoEventoCurso $tipo, string $descricao, array $dados = [], ?int $turmaId = null, int $dias = 1) use (&$linhas, &$t, $cursoId): void {
             $t = self::passado($t->addDays($dias)->addMinutes(11));
-            $linhas[] = ['treinamento_id' => $cursoId, 'turma_id' => $turmaId, 'tipo' => $tipo->value, 'descricao' => $descricao, 'dados' => json_encode($dados), 'autor_id' => $this->gestor, 'created_at' => $t];
+            // curso_eventos nao tem coluna turma_id: a turma vai em dados, como o TurmaService grava.
+            if ($turmaId !== null) {
+                $dados = ['turma_id' => $turmaId] + $dados;
+            }
+            $linhas[] = ['treinamento_id' => $cursoId, 'tipo' => $tipo->value, 'descricao' => $descricao, 'dados' => json_encode($dados), 'autor_id' => $this->gestor, 'created_at' => $t];
         };
 
         $add(TipoEventoCurso::CURSO_CRIADO, 'Curso criado.', ['titulo' => self::PREFIXO.$c['titulo'], 'tipo' => $c['tipo']], null, 0);
         foreach ($turmasDef as $i => $def) {
-            $add(TipoEventoCurso::TURMA_CRIADA, 'Turma "'.$def[0].'" criada.', ['nome' => $def[0], 'data_inicio' => self::dia($def[1])->toDateString(), 'data_fim' => self::dia($def[2])->toDateString(), 'numero_vagas' => $def[3]], $turmaIds[$i]);
+            // Mesmo formato de dados do TurmaService::criar.
+            $add(TipoEventoCurso::TURMA_CRIADA, 'Turma "'.$def[0].'" criada.', ['depois' => ['nome' => $def[0], 'aulas_inicio' => self::dia($def[1])->toDateString(), 'aulas_fim' => self::dia($def[2])->toDateString(), 'vagas' => $def[3]], 'curso_reaberto' => false], $turmaIds[$i]);
         }
         foreach (array_slice($c['cron'] ?? [], 0, 2) as $cr) {
             $add(TipoEventoCurso::CRONOGRAMA_ADICIONADO, 'Item "'.$cr[1].'" adicionado ao cronograma.', ['titulo' => $cr[1], 'inicio' => self::dia($cr[2], $cr[3])->toDateTimeString(), 'tipo' => $cr[0]]);
@@ -1199,10 +1213,11 @@ final class CapacitacoesDemoSeeder extends Seeder
             $add(TipoEventoCurso::CURSO_DESATIVADO, 'Curso desativado.', [], null, 30);
         }
         if ($turmaRemovida !== null) {
-            $add(TipoEventoCurso::TURMA_ATUALIZADA, 'Turma "'.$turmasDef[1][0].'" atualizada.', ['antes' => ['numero_vagas' => 20], 'depois' => ['numero_vagas' => $turmasDef[1][3]]], $turmaIds[1]);
+            $add(TipoEventoCurso::TURMA_ATUALIZADA, 'Turma "'.$turmasDef[1][0].'" atualizada.', ['antes' => ['vagas' => 20], 'depois' => ['vagas' => $turmasDef[1][3]]], $turmaIds[1]);
             $add(TipoEventoCurso::CRONOGRAMA_ATUALIZADO, 'Item "'.$c['cron'][0][1].'" do cronograma atualizado.', ['titulo' => $c['cron'][0][1]]);
             $add(TipoEventoCurso::CRONOGRAMA_REMOVIDO, 'Item "Aula extra (removida do cronograma)" removido do cronograma.', ['titulo' => 'Aula extra (removida do cronograma)']);
-            $add(TipoEventoCurso::TURMA_REMOVIDA, 'Turma "Turma C - Uberlândia" removida.', ['nome' => 'Turma C - Uberlândia']);
+            // Mesmo evento e dados que o TurmaService::cancelar grava.
+            $add(TipoEventoCurso::TURMA_CANCELADA, 'Turma "Turma C - Uberlândia" cancelada.', ['motivo' => 'Turma removida do planejamento.'], $turmaRemovida);
         }
 
         $this->t('curso_eventos')->insert($linhas);

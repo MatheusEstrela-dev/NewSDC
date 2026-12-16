@@ -113,11 +113,15 @@ class CapacitacoesDemoSeederTest extends TreinamentoGestorTestCase
         $this->semear();
         $curso = fn (string $titulo) => Treinamento::query()->where('titulo', CapacitacoesDemoSeeder::PREFIXO.$titulo)->sole();
 
-        // Aluno demo (servidor): EAD com a trilha completa e sem avaliar, EAD incompleto e evento a avaliar.
+        // Servidor13: EAD em andamento com a trilha completa e sem avaliar.
+        $this->logarComo(User::query()->where('cpf', CapacitacoesDemoSeeder::cpfFicticio(314))->sole());
+        $this->get(route('treinamentos.aluno.sala', $curso('Introdução ao Sistema Nacional de Proteção e Defesa Civil (SINPDEC)')))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('avaliacao_final.situacao', 'LIBERADA')->where('avaliacao_final.concluido', false));
+
+        // Aluno demo (servidor): EAD encerrado fora da sala (72835ae7), EAD incompleto e evento a avaliar.
         $this->logarComo(User::query()->where('cpf', CapacitacoesDemoSeeder::cpfFicticio(301))->sole());
 
-        $this->get(route('treinamentos.aluno.sala', $curso('Gestão de Abrigos Temporários')))->assertOk()
-            ->assertInertia(fn ($page) => $page->where('avaliacao_final.situacao', 'LIBERADA')->where('avaliacao_final.concluido', false));
+        $this->get(route('treinamentos.aluno.sala', $curso('Gestão de Abrigos Temporários')))->assertForbidden();
         $this->get(route('treinamentos.aluno.sala', $curso('Introdução ao Sistema Nacional de Proteção e Defesa Civil (SINPDEC)')))->assertOk()
             ->assertInertia(fn ($page) => $page->where('avaliacao_final.situacao', 'BLOQUEADA'));
 
