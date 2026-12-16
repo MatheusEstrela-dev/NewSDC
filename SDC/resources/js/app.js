@@ -8,6 +8,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from 'ziggy-js';
 import { startLoading, stopLoading } from '@/Composables/usePageLoading';
+import { abrirSelectNoClique } from '@/Support/selectNoClique';
 const recoverFromStaleBuild = async () => {
     const recoveryKey = 'sdc-build-recovery';
     if (sessionStorage.getItem(recoveryKey)) return;
@@ -246,6 +247,7 @@ await initAxios();
 // Cobre Inertia router (POST /login, navegacao) E axios (XHR diretos).
 // Falhas silenciosas — nao bloqueia o boot do app.
 installClientIpInterceptor({ router });
+abrirSelectNoClique();
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
