@@ -94,10 +94,15 @@ final class AvaliacaoChecklist
                 || ($i['desfavoravel'] !== null && $i['resposta'] === $i['desfavoravel'])));
     }
 
-    /** @return list<Impedimento> */
+    /**
+     * Para decidir a admissao basta responder: descrever cada falta e cobrado adiante,
+     * na notificacao e no parecer.
+     *
+     * @return list<Impedimento>
+     */
     public function impedimentosDaTriagem(): array
     {
-        return [...$this->completude(), ...$this->descricoes()];
+        return $this->completude('Responda todos os itens do Anexo J.');
     }
 
     /** @return list<Impedimento> */
@@ -186,11 +191,11 @@ final class AvaliacaoChecklist
     }
 
     /** @return list<Impedimento> */
-    private function completude(): array
+    private function completude(string $mensagem = 'Responda todos os itens do checklist.'): array
     {
         $faltam = $this->semResposta();
 
-        return $faltam === [] ? [] : [self::impedimento('Responda todos os itens do checklist.', $faltam)];
+        return $faltam === [] ? [] : [self::impedimento($mensagem, $faltam)];
     }
 
     /** @return list<Impedimento> */

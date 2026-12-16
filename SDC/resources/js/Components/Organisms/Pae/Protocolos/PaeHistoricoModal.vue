@@ -124,9 +124,8 @@
         <div v-show="activeTab === 'admissibilidade'">
           <PaeAdmissibilidadePainel
             :protocolo-id="protocolo?.id"
-            :can-edit="podeEditar"
             :admissibilidade="historico?.admissibilidade"
-            :municipios-disponiveis="historico?.municipios_disponiveis || []"
+            :analistas="analistas"
             @atualizado="$emit('atualizado')"
             @pendente="pendentes.admissibilidade = $event"
           />
@@ -229,6 +228,11 @@ const props = defineProps({
   initialTab: {
     type: String,
     default: null,
+  },
+  // Quem pode receber o protocolo; vazio para quem nao atribui.
+  analistas: {
+    type: Array,
+    default: () => [],
   },
 });
 

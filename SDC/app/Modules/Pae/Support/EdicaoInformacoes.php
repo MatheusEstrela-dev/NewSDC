@@ -17,4 +17,15 @@ final class EdicaoInformacoes
             default => null,
         };
     }
+
+    /**
+     * Os municipios da ZAS e da ZSS fecham na admissao, que se apoia neles. O protocolo
+     * anterior a triagem nao passou por ela e regulariza a lista a qualquer tempo, mesmo
+     * encerrado: sem ela as COMPDECs nao sao comunicadas.
+     */
+    public static function aceitaMunicipios(PaeProtocolo $protocolo): bool
+    {
+        return ! $protocolo->arquivado
+            && ($protocolo->status->emTriagem() || $protocolo->admissibilidade_legada_sem_triagem);
+    }
 }

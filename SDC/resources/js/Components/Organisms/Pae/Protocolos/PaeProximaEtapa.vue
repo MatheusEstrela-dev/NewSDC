@@ -13,35 +13,20 @@
             <span v-if="!etapa.liberada" class="ml-1 text-xs font-normal text-amber-700 dark:text-amber-300">ainda não liberada</span>
           </p>
           <Button
+            v-if="etapa.tipo !== 'tela' || etapa.alvo !== telaAtual"
             class="w-full flex-shrink-0 sm:w-auto"
             size="sm"
             :variant="etapa.variante"
-            :disabled="form.processing || (!etapa.liberada && etapa.tipo !== 'aba')"
+            :disabled="form.processing || (!etapa.liberada && !SO_ABREM.includes(etapa.tipo))"
             @click="acionar(etapa)"
-          >{{ etapa.tipo === 'aba' ? 'Abrir' : etapa.rotulo }}</Button>
+          >{{ SO_ABREM.includes(etapa.tipo) ? 'Abrir' : etapa.rotulo }}</Button>
         </div>
 
         <p v-if="etapa.aviso" class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ etapa.aviso }}</p>
 
-        <ul v-if="etapa.impedimentos.length" class="mt-2 space-y-2 border-t border-slate-200 pt-2 dark:border-slate-700">
-          <li v-for="impedimento in etapa.impedimentos" :key="impedimento.mensagem" class="text-sm text-slate-700 dark:text-slate-300">
-            {{ impedimento.mensagem }}
-            <span v-if="impedimento.itens.length" class="mt-1 flex flex-wrap gap-1.5">
-              <Link
-                v-for="grupo in porPasta(impedimento.itens)"
-                :key="grupo.slug"
-                :href="route('pae.protocolo.checklist.show', { paeProtocolo: protocoloId, pasta: grupo.slug, itens: grupo.codigos.join(',') })"
-                class="rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-slate-600 dark:text-blue-300 dark:hover:bg-slate-800"
-                :title="grupo.codigos.join(', ')"
-              >{{ rotuloDoGrupo(grupo) }}</Link>
-            </span>
-            <Link
-              v-if="impedimento.tela === 'informacoes'"
-              :href="route('pae.protocolo.informacoes', protocoloId)"
-              class="mt-1 inline-block rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-slate-600 dark:text-blue-300 dark:hover:bg-slate-800"
-            >Informações básicas</Link>
-          </li>
-        </ul>
+        <div v-if="etapa.impedimentos.length" class="mt-2 border-t border-slate-200 pt-2 text-slate-700 dark:border-slate-700 dark:text-slate-300">
+          <PaeImpedimentos :impedimentos="etapa.impedimentos" :protocolo-id="protocoloId" :tela-atual="telaAtual" />
+        </div>
 
         <form v-if="etapaAberta === etapa" class="mt-3 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700" @submit.prevent="enviar(etapa)">
           <FormTextarea v-model="form.obs" :label="etapa.exige_obs ? 'Justificativa' : 'Observação (opcional)'" :required="etapa.exige_obs" :rows="3" :maxlength="500" :error="erro" />
@@ -64,18 +49,22 @@
 import Button from '@/Components/Atoms/Button/Button.vue';
 import FormTextarea from '@/Components/Molecules/Form/FormTextarea.vue';
 import PaeAviso from '@/Components/Molecules/Pae/PaeAviso.vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import PaeImpedimentos from '@/Components/Molecules/Pae/PaeImpedimentos.vue';
+import { router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
   acompanhamento: { type: Object, default: null },
   protocoloId: { type: Number, required: true },
+  // Tela da pasta em que o bloco aparece; nao oferece atalho para ela mesma.
+  telaAtual: { type: String, default: '' },
 });
 // `abrir` leva {tipo, alvo}: aba do acompanhamento, atribuicao ou CCPAE.
 // `pendente` diz se ha justificativa digitada e nao enviada.
 const emit = defineEmits(['abrir', 'atualizado', 'pendente']);
 
-const LIMITE_DE_CODIGOS = 4;
+// Estas so levam a outro lugar: nao pedem justificativa nem esperam liberacao.
+const SO_ABREM = ['aba', 'tela'];
 
 const etapas = computed(() => props.acompanhamento?.proximas_etapas ?? []);
 const form = useForm({ novo_status: '', obs: '' });
@@ -91,21 +80,12 @@ watch(() => !!etapaAberta.value && form.obs.trim() !== '', (pendente) => emit('p
 const avisoDeErro = ref(null);
 watch(avisoDeErro, (aviso) => aviso?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
 
-function porPasta(itens) {
-  const grupos = new Map();
-  itens.forEach(({ codigo, pasta, pasta_slug: slug }) => {
-    if (!grupos.has(slug)) grupos.set(slug, { slug, pasta, codigos: [] });
-    grupos.get(slug).codigos.push(codigo);
-  });
-  return [...grupos.values()];
-}
-
-function rotuloDoGrupo({ pasta, codigos }) {
-  return codigos.length <= LIMITE_DE_CODIGOS ? codigos.join(', ') : `${pasta} (${codigos.length} itens)`;
-}
-
 function acionar(etapa) {
   form.clearErrors();
+  if (etapa.tipo === 'tela') {
+    router.visit(route(`pae.protocolo.${etapa.alvo}`, props.protocoloId));
+    return;
+  }
   if (['aba', 'atribuir', 'ccpae'].includes(etapa.tipo)) {
     emit('abrir', { tipo: etapa.tipo, alvo: etapa.alvo });
     return;

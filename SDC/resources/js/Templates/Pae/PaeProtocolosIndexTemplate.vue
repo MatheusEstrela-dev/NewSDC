@@ -135,6 +135,7 @@
       :historico="historicoPayload"
       :external-view="isExternalView"
       :can-edit="canEdit"
+      :analistas="canAtribuir ? analistas : []"
       :initial-tab="historicoInitialTab"
       @close="closeHistorico"
       @atualizado="recarregarHistorico"
@@ -314,6 +315,7 @@ function mapProtocolo(p) {
     checklist: p.checklist ?? { total: 0, respondidos: 0, pendencias: 0 },
     podeAlterar: !!p.pode_alterar,
     podeAtribuir: !!p.pode_atribuir,
+    aguardaAdmissao: !!p.aguarda_admissao,
     podeEmitirCcpae: !!p.pode_emitir_ccpae,
     arquivado,
   };
@@ -525,8 +527,11 @@ function handlePdf(id) {
 const showAssignModal = ref(false);
 const selectedProtocoloAssign = ref(null);
 
+// Na entrada quem entrega ao analista e a admissao: o botao leva direto a ela.
 function handleAssign(id) {
-  abrirAtribuicao((filteredProtocolos.value || []).find((p) => p.id === id));
+  const protocolo = (filteredProtocolos.value || []).find((p) => p.id === id);
+  if (protocolo?.aguardaAdmissao) void handleHistory(id, 'admissibilidade');
+  else abrirAtribuicao(protocolo);
 }
 
 function abrirAtribuicao(protocolo) {

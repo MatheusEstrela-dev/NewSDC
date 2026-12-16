@@ -189,6 +189,12 @@ class PaeProtocolo extends Model implements Rastreavel
         return ! $this->admissibilidade_legada_sem_triagem || $this->decisaoAdmissibilidadeVigente !== null;
     }
 
+    /** Ainda na entrada, sem a admissao que libera a atribuicao. */
+    public function aguardaAdmissao(): bool
+    {
+        return ! $this->arquivado && $this->status->emTriagem() && $this->exigeAdmissao();
+    }
+
     /** Depois da admissao e ate o fim da analise; dispensado dela, desde a entrada. */
     public function aceitaAtribuicao(): bool
     {

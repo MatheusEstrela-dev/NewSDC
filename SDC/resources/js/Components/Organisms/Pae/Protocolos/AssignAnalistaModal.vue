@@ -31,32 +31,7 @@
 
       <!-- Body -->
       <div class="px-6 py-6 pb-8">
-        <div>
-          <label for="analista_id" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 mb-1.5">
-            <UserIcon class="w-4 h-4 text-slate-400 dark:text-slate-500" />
-            Selecione o Analista
-          </label>
-          
-          <div class="mt-2 relative">
-            <select
-              id="analista_id"
-              name="analista_id"
-              v-model="form.analista_id"
-              class="block w-full rounded-xl border-0 py-3 pl-4 pr-10 text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 ring-1 ring-inset ring-slate-300 dark:ring-slate-700 focus:ring-2 focus:ring-inset focus:ring-primary-600 sm:text-sm sm:leading-6 shadow-sm transition-all"
-            >
-              <option value="" disabled selected>Selecione um analista...</option>
-              <option v-for="analista in aptos" :key="analista.value" :value="analista.value">
-                {{ analista.label }}
-              </option>
-            </select>
-          </div>
-          <p class="mt-2 text-xs text-slate-500 flex items-center gap-1">
-            <ExclamationTriangleIcon class="w-3.5 h-3.5 inline text-slate-400" />
-            Selecione o analista que será responsável pelo protocolo
-          </p>
-          
-          <InputError v-if="erro" :message="erro" class="mt-2" />
-        </div>
+        <FormSelectBusca v-model="form.analista_id" label="Analista responsável" :options="aptos" placeholder="Selecione um analista" :error="erro" />
       </div>
 
       <!-- Footer -->
@@ -90,9 +65,8 @@ import { useForm } from '@inertiajs/vue3';
 import Modal from '@/Components/Modal.vue';
 import UserIcon from '@/Components/Icons/UserIcon.vue';
 import XMarkIcon from '@/Components/Icons/XMarkIcon.vue';
-import ExclamationTriangleIcon from '@/Components/Icons/ExclamationTriangleIcon.vue';
-import InputError from '@/Components/InputError.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
+import FormSelectBusca from '@/Components/Molecules/Form/FormSelectBusca.vue';
 
 const props = defineProps({
   show: {

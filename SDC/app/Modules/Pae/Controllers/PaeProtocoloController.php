@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\Municipio;
 use App\Modules\Pae\DTOs\EmitirCcpaeDTO;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeProtocolo;
@@ -189,7 +188,6 @@ class PaeProtocoloController extends Controller
             'prazos'       => $this->prazos->resumo($protocolo),
             'admissibilidade' => $this->admissibilidade->resumo($protocolo),
             'comunicacoes' => $this->comunicacoes->resumo($protocolo),
-            'municipios_disponiveis' => Municipio::catalogo(),
             'timeline'     => $timeline,
         ]);
     }

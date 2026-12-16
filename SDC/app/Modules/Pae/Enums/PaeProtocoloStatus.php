@@ -138,6 +138,12 @@ enum PaeProtocoloStatus: string
         return !$this->isTerminal() && !in_array($this, [self::ATIVO_3_ANOS], true);
     }
 
+    /** A triagem ainda pode mudar: da abertura ate a decisao da CEDEC. */
+    public function emTriagem(): bool
+    {
+        return in_array($this, [self::NOVO, self::ENTRADA_PROCESSO], true);
+    }
+
     /** Antes da admissao: o protocolo ainda esta com a triagem. */
     public function ehEntrada(): bool
     {

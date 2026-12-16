@@ -12,7 +12,11 @@ final class DecidirAdmissibilidadeRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('pae.protocolos.validar') ?? false;
+        $user = $this->user();
+
+        // Admitir ja com analista sao dois atos, cada um com a sua permissao.
+        return ($user?->can('pae.protocolos.validar') ?? false)
+            && (! $this->filled('analista_id') || $user->can('pae.protocolos.atribuir'));
     }
 
     public function rules(): array
@@ -33,6 +37,7 @@ final class DecidirAdmissibilidadeRequest extends FormRequest
         return [
             'tipo' => 'resultado',
             'fundamentacao' => 'fundamentação',
+            'analista_id' => 'analista',
             'submetido_em' => 'data da submissão',
             'notificado_em' => 'data da notificação',
             'num_sei' => 'número SEI',

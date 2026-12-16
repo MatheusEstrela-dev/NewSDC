@@ -34,7 +34,8 @@ final class PaeChecklistController extends Controller
             'checklist' => [...$this->checklist->pasta($paeProtocolo, $pasta), 'bloqueio' => $bloqueio],
             'can_edit' => ($request->user()?->can('pae.protocolos.edit') ?? false)
                 && $bloqueio === null && ! $request->boolean('readonly'),
-            'acompanhamento' => $pasta->consolidaPendencias()
+            // Nas pastas em que o protocolo anda: a triagem, na entrada, e a conclusao da analise.
+            'acompanhamento' => $pasta->consolidaPendencias() || ($pasta->ehTriagem() && $paeProtocolo->status->ehEntrada())
                 ? AcompanhamentoProtocolo::de($paeProtocolo, $request->boolean('readonly') ? null : $request->user())
                 : null,
         ]);

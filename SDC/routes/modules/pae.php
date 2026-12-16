@@ -86,14 +86,6 @@ Route::prefix('pae')->name('pae.')->middleware(SoResponsavelAltera::class)->grou
         ->name('protocolo.admissibilidade.show')
         ->middleware('can:pae.protocolos.view');
 
-    Route::put('/protocolo/{paeProtocolo}/admissibilidade', [PaeAdmissibilidadeController::class, 'salvar'])
-        ->name('protocolo.admissibilidade.salvar')
-        ->middleware('can:pae.protocolos.edit');
-
-    Route::put('/protocolo/{paeProtocolo}/municipios-zas-zss', [PaeAdmissibilidadeController::class, 'salvarMunicipiosLegados'])
-        ->name('protocolo.admissibilidade.municipios')
-        ->middleware('can:pae.protocolos.edit');
-
     Route::post('/protocolo/{paeProtocolo}/admissibilidade/decisoes', [PaeAdmissibilidadeController::class, 'decidir'])
         ->name('protocolo.admissibilidade.decidir')
         ->middleware('can:pae.protocolos.validar');

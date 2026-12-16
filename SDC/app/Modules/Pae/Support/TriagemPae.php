@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * O que a triagem precisa ter para a CEDEC decidir a admissibilidade. Falta de
- * documento nao impede a decisao: ela precisa estar respondida e descrita.
+ * documento nao impede a decisao: basta estar respondida no Anexo J.
  */
 final class TriagemPae
 {
@@ -42,7 +42,7 @@ final class TriagemPae
 
         if (! $protocolo->municipiosImpactados()->exists()
             || $protocolo->municipiosImpactados()->whereNull('confirmado_em')->exists()) {
-            $impedimentos[] = ['mensagem' => 'Confirme os municípios da ZAS e da ZSS.', 'itens' => []];
+            $impedimentos[] = ['mensagem' => 'Informe os municípios da ZAS e da ZSS.', 'itens' => [], 'tela' => 'informacoes'];
         }
 
         $faltam = self::informacoesQueFaltam($protocolo);
