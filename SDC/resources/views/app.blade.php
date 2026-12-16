@@ -23,7 +23,9 @@
              assina eventos no servidor. --}}
         <meta name="reverb-key" content="{{ config('broadcasting.default') === 'reverb' ? config('broadcasting.connections.reverb.key') : '' }}">
 
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        <title inertia>SDC - Sistema Integrado de Defesa Civil</title>
+        <link rel="icon" href="/favicon.ico" sizes="32x32">
+        <link rel="icon" href="/imgs/favicon.svg" type="image/svg+xml">
 
         <!-- Preconnect para recursos externos -->
         <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>

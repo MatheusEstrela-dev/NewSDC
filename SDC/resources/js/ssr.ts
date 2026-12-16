@@ -5,6 +5,7 @@ import { renderToString } from '@vue/server-renderer';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createSSRApp, h, type DefineComponent } from 'vue';
 import { ZiggyVue } from 'ziggy-js';
+import { tituloDaAba } from './Support/tituloDaAba';
 
 /**
  * Inertia SSR Server
@@ -15,13 +16,11 @@ import { ZiggyVue } from 'ziggy-js';
  * - Melhor experiência em conexões lentas
  */
 
-const appName = import.meta.env.VITE_APP_NAME || 'SDC';
-
 createServer((page) =>
     createInertiaApp({
         page,
         render: renderToString,
-        title: (title) => `${title} - ${appName}`,
+        title: tituloDaAba,
         resolve: (name) =>
             resolvePageComponent(
                 `./Pages/${name}.vue`,
