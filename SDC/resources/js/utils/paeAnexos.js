@@ -1,7 +1,7 @@
 // Apoio dos anexos do protocolo PAE: formatos aceitos, pasta sugerida pelo
-// nome do arquivo e traducao da leitura do PDF para os campos do relatorio.
+// nome do arquivo e traducao da leitura do PDF para a identificacao do PAE.
 
-// Espelha StorePaeFormAnexoRequest::EXTENSOES e TAMANHO_MAXIMO_KB.
+// Espelha StorePaeAnexoRequest::EXTENSOES e TAMANHO_MAXIMO_KB.
 export const EXTENSOES_ACEITAS = ['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'pptx', 'docx', 'kmz', 'kml', 'zip', 'shp', 'shx', 'dbf', 'prj', 'cpg', 'qix', 'qmd'];
 export const TAMANHO_MAXIMO_BYTES = 150 * 1024 * 1024;
 
@@ -66,75 +66,14 @@ export const ROTULOS_LEITURA = {
   data_exercicio: 'Data do exercício simulado',
 };
 
-const METODOS_CONSTRUTIVOS = ['Jusante', 'Montante', 'Etapa única', 'Linha de Centro'];
-
-/** Campos das Informacoes Gerais que a leitura consegue sugerir. */
-export function leituraParaInfoGerais(leitura) {
+/** Campos da identificacao do protocolo que a leitura consegue sugerir. */
+export function leituraParaIdentificacao(leitura) {
   const campos = leitura?.campos ?? {};
-  const metodo = METODOS_CONSTRUTIVOS.find((m) => (campos.metodo_alteamento ?? '').toLowerCase().includes(m.toLowerCase()));
 
   return Object.fromEntries(Object.entries({
-    barragem: campos.barragem,
-    empreendedor_res: campos.empreendedor,
-    metodo_construtivo: metodo,
-    municipio_id: leitura?.municipio_id ? String(leitura.municipio_id) : undefined,
+    // A coluna guarda 255 caracteres; a leitura pode trazer ate 300.
+    barragem_nome: campos.barragem?.slice(0, 255),
+    empreendedor_nome: campos.empreendedor?.slice(0, 255),
+    municipio_id: leitura?.municipio_id ?? undefined,
   }).filter(([, valor]) => valor));
-}
-
-/** "85.000,00 m3" -> 85000; "10 km" -> 10; sem numero -> undefined. */
-function numeroBr(texto) {
-  const achado = String(texto ?? '').match(/-?\d[\d.]*(?:,\d+)?/);
-  if (!achado) return undefined;
-  const numero = Number(achado[0].replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(numero) ? numero : undefined;
-}
-
-/** Campos da Ficha cadastral (Anexo B, item 2) que a leitura consegue sugerir. */
-export function leituraParaFicha(leitura) {
-  const campos = leitura?.campos ?? {};
-
-  return Object.fromEntries(Object.entries({
-    nome_barragem: campos.barragem,
-    nome_mina: campos.mina,
-    metodo_construtivo: campos.metodo_alteamento,
-    volume_reservatorio: numeroBr(campos.volume_reservatorio),
-    municipio_sede_id: leitura?.municipio_id ?? undefined,
-    latitude: campos.latitude ? Number(campos.latitude) : undefined,
-    longitude: campos.longitude ? Number(campos.longitude) : undefined,
-    tipo_rejeito: campos.tipo_rejeito,
-    extensao_zas_km: numeroBr(campos.extensao_zas),
-    populacao_zas: numeroBr(campos.populacao_zas),
-    populacao_zas_mobilidade_reduzida: numeroBr(campos.populacao_dificuldade_locomocao),
-    populacao_zss: numeroBr(campos.populacao_zss),
-  }).filter(([, valor]) => valor !== undefined && valor !== null && valor !== ''));
-}
-
-// A sugestao viaja pela sessionStorage da aba ate a tela de destino
-// ('relatorio' ou 'ficha'), que a consome uma unica vez.
-const chaveLeitura = (protocoloId, destino) => `pae-leitura:${destino}:${protocoloId}`;
-
-export function guardarLeitura(protocoloId, destino, valores) {
-  if (!Object.keys(valores ?? {}).length) return;
-  try {
-    window.sessionStorage.setItem(chaveLeitura(protocoloId, destino), JSON.stringify(valores));
-  } catch {
-    // Sem sessionStorage (modo privado restrito) a sugestao so nao e levada adiante.
-  }
-}
-
-export function retirarLeitura(protocoloId, destino) {
-  try {
-    const bruto = window.sessionStorage.getItem(chaveLeitura(protocoloId, destino));
-    window.sessionStorage.removeItem(chaveLeitura(protocoloId, destino));
-    return bruto ? JSON.parse(bruto) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Preenche so os campos vazios do alvo; devolve quantos entraram. */
-export function aplicarEmVazios(alvo, sugestao) {
-  const novos = Object.entries(sugestao ?? {}).filter(([campo]) => alvo[campo] === '' || alvo[campo] === null || alvo[campo] === undefined);
-  Object.assign(alvo, Object.fromEntries(novos));
-  return novos.length;
 }

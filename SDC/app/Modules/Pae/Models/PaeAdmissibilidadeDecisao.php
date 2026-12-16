@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class PaeAdmissibilidadeDecisao extends Model
 {
+    public const ROTULOS = [
+        'admitido' => 'Admitido',
+        'correcao_solicitada' => 'Correção solicitada',
+        'reprovado_sumariamente' => 'Reprovado sumariamente',
+    ];
+
     protected $table = 'pae_admissibilidade_decisoes';
 
     protected $fillable = [

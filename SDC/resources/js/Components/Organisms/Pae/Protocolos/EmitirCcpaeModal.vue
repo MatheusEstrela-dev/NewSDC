@@ -10,34 +10,34 @@
 
       <div class="space-y-4 px-6 py-6">
         <p v-if="protocolo?.arquivado" class="text-sm text-amber-700 dark:text-amber-300">
-          Este protocolo esta arquivado e sera desarquivado automaticamente.
+          Este protocolo está arquivado e será desarquivado automaticamente.
         </p>
 
-        <FormField v-model="form.codigo" label="Codigo do CCPAE" required :error="form.errors.codigo" />
-        <FormDateField v-model="form.dt_emissao" label="Data de emissao" required :error="form.errors.dt_emissao" />
+        <FormField v-model="form.codigo" label="Código do CCPAE" required :error="form.errors.codigo" />
+        <FormDateField v-model="form.dt_emissao" label="Data de emissão" required :error="form.errors.dt_emissao" />
         <ToggleField
           v-model="form.empreendimento_novo"
           label="Empreendimento novo"
-          description="A vigencia conta da Licenca de Operacao (Art. 4). Sem LO anterior ao PAE, conta da emissao (Art. 5)."
+          description="A vigência conta da Licença de Operação (Art. 4). Sem LO anterior ao PAE, conta da emissão (Art. 5)."
         />
         <FormDateField
           v-if="form.empreendimento_novo"
           v-model="form.dt_licenca_operacao"
-          label="Data da Licenca de Operacao"
+          label="Data da Licença de Operação"
           required
           :error="form.errors.dt_licenca_operacao"
         />
 
         <p class="text-sm text-slate-600 dark:text-slate-300">
-          Vigente ate: <span class="font-semibold">{{ vencimentoPrevisto || '—' }}</span>
+          Vigente até: <span class="font-semibold">{{ vencimentoPrevisto || '—' }}</span>
         </p>
-        <p class="text-sm text-slate-700 dark:text-slate-200">DCO: {{ rotuloSituacaoDco(protocolo?.dcoSituacao) }}.</p>
-        <a v-if="protocolo" :href="route('pae.protocolo.dco.show', protocolo.id)" class="inline-block text-sm font-semibold text-blue-700 underline dark:text-blue-300">Conferir avaliação e declarações</a>
-        <p class="text-sm text-slate-700 dark:text-slate-200">Evacuação: {{ rotuloSituacaoEvacuacao(protocolo?.evacuacaoSituacao) }} (informativo, não bloqueia).</p>
-        <p class="text-sm text-slate-700 dark:text-slate-200">Simulado: {{ rotuloSituacaoSimulado(protocolo?.simuladoSituacao) }}.</p>
-        <a v-if="protocolo" :href="route('pae.protocolo.simulados.show', protocolo.id)" class="inline-block text-sm font-semibold text-blue-700 underline dark:text-blue-300">Conferir exigibilidade e relatórios</a>
-        <p v-if="protocolo && !simuladoPronto(protocolo.simuladoSituacao)" class="text-sm text-amber-700 dark:text-amber-300">Sem simulado dispensado ou relatório validado vigente hoje. A emissão será conferida no servidor pela data informada.</p>
-        <p v-if="protocolo && !protocolo.dcoEmissaoPronta" class="text-sm text-amber-700 dark:text-amber-300">Na data de hoje não há DCO exigível comprovada. A emissão será conferida pela data informada.</p>
+        <div v-if="protocolo" class="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+          <PaeProgressoChecklist v-if="protocolo.checklist" :checklist="protocolo.checklist" />
+          <p class="text-sm text-slate-700 dark:text-slate-200">
+            O certificado exige o checklist completo e sem pendência impeditiva, incluindo o simulado (Anexo C) e a DCO (item J.22).
+          </p>
+          <Link :href="route('pae.protocolo.checklist.show', [protocolo.id, 'consistencia-resultado'])" class="inline-block text-sm font-semibold text-blue-700 underline dark:text-blue-300">Conferir o checklist</Link>
+        </div>
         <InputError v-if="erroGeral" :message="erroGeral" />
       </div>
 
@@ -53,7 +53,7 @@
 
 <script setup>
 import { computed, watch } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import Modal from '@/Components/Modal.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import InputError from '@/Components/InputError.vue';
@@ -61,9 +61,7 @@ import FormField from '@/Components/Molecules/Form/FormField.vue';
 import FormDateField from '@/Components/Molecules/Form/FormDateField.vue';
 import ToggleField from '@/Components/Molecules/Form/ToggleField.vue';
 import { hojeISO } from '@/Support/dataLocal';
-import { rotuloSituacaoDco } from '@/utils/paeDco';
-import { rotuloSituacaoEvacuacao } from '@/utils/paeEvacuacao';
-import { rotuloSituacaoSimulado, simuladoPronto } from '@/utils/paeSimulado';
+import PaeProgressoChecklist from '@/Components/Molecules/Pae/Protocolos/PaeProgressoChecklist.vue';
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -79,7 +77,7 @@ const form = useForm({
   dt_licenca_operacao: '',
 });
 
-const erroGeral = computed(() => form.errors.status || form.errors.ccpae || form.errors.dco || form.errors.simulado);
+const erroGeral = computed(() => form.errors.status || form.errors.ccpae);
 
 function somarTresAnos(iso) {
   if (!iso) return null;

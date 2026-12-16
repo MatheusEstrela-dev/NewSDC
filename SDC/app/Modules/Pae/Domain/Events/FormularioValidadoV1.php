@@ -7,22 +7,13 @@ namespace App\Modules\Pae\Domain\Events;
 use App\Core\Events\DomainEvent;
 
 /**
- * Ficha PAE finalizada com o protocolo ja delegado a um analista.
+ * Ficha PAE finalizada. NAO E MAIS EMITIDO: o formulario saiu do modulo em
+ * 12/2026. A classe fica para reidratar eventos antigos do outbox e para o
+ * ranking seguir reconhecendo os pontos ja creditados.
  *
- * TRES PAPEIS DISTINTOS, e a separacao e o ponto do evento:
- *  - actor_user_id     quem operou a finalizacao (o $user do request);
- *  - credited_user_id  o AUTOR da ficha (pae_forms.created_by) -- e quem
- *                      recebe o ponto;
- *  - validador_user_id o analista do protocolo (pae_protocolos.analista_atual_id),
- *                      sem cuja delegacao a ficha nao pode sequer ser editada
- *                      (PaeFormularioService::assertAbasLiberadas).
- *
- * O validador NAO herda o premio. Quando o autor nao e reconstruivel, o evento
- * sai sem credited_user_id e o fato vai para apuracao -- jamais se promove o
- * validador a creditado.
- *
- * `entregue_em` sai nulo de proposito: pae_forms nao tem coluna de data de
- * finalizacao/validacao, e updated_at nao e prova de entrega.
+ *  - actor_user_id     quem operou a finalizacao;
+ *  - credited_user_id  o autor da ficha, que recebeu o ponto;
+ *  - validador_user_id o analista do protocolo, que nunca herda o premio.
  */
 final readonly class FormularioValidadoV1 extends DomainEvent
 {

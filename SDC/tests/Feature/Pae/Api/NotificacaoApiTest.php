@@ -30,10 +30,7 @@ class NotificacaoApiTest extends TestCase
 
     private function protocoloDelegado(): PaeProtocolo
     {
-        return PaeProtocolo::factory()->create([
-            'status'            => 'notificacao',
-            'analista_atual_id' => User::factory()->create()->id,
-        ]);
+        return PaeProtocolo::factory()->comAnalista()->comPendencia()->create();
     }
 
     public function test_index_lista_notificacoes(): void

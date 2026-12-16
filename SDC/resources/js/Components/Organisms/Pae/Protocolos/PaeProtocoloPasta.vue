@@ -40,7 +40,7 @@
             @click="$emit('subitem', sub.id)"
           >
             {{ sub.label }}
-            <span class="rounded-full bg-slate-200 px-1.5 text-[11px] dark:bg-slate-700">{{ sub.badge }}</span>
+            <span class="rounded-full bg-slate-200 px-1.5 text-[11px] text-slate-600 dark:bg-slate-700 dark:text-slate-300">{{ sub.badge }}</span>
           </button>
         </li>
       </ul>
@@ -151,22 +151,11 @@
 
 <script setup>
 /**
- * Pasta do protocolo PAE: navegacao unica entre as telas que pertencem a um
- * protocolo (relatorio de analise, ficha do Anexo B, DCO, evacuacao, simulados
- * e anexos) e as pastas do checklist GMG 83. Cada item e uma rota propria; a
- * pasta so liga as telas, sem mudar regra de negocio nem estado do protocolo.
+ * Pasta do protocolo PAE: os anexos e as pastas do checklist GMG 83. Cada item
+ * e uma rota propria; a pasta so liga as telas, sem regra de negocio.
  */
 import { useMobile } from '@/Composables/useMobile';
-import {
-  ClipboardDocumentCheckIcon,
-  DocumentTextIcon,
-  FlagIcon,
-  FolderIcon,
-  FolderOpenIcon,
-  IdentificationIcon,
-  PaperClipIcon,
-  UserGroupIcon,
-} from '@heroicons/vue/24/outline';
+import { FolderIcon, FolderOpenIcon, PaperClipIcon } from '@heroicons/vue/24/outline';
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 
@@ -229,12 +218,7 @@ function checklistDe(id) {
 
 function itensDe(id) {
   return [
-    { id: 'relatorio', label: 'Relatório de análise', icon: DocumentTextIcon, href: route('pae.index', { protocolo_id: id, ...consulta.value }) },
-    { id: 'ficha', label: 'Ficha cadastral (Anexo B)', icon: IdentificationIcon, href: route('pae.protocolo.ficha-anexo-b.show', { paeProtocolo: id, ...consulta.value }) },
-    { id: 'dco', label: 'DCO', icon: ClipboardDocumentCheckIcon, href: route('pae.protocolo.dco.show', { paeProtocolo: id, ...consulta.value }) },
-    { id: 'evacuacao', label: 'Evacuação (Anexo E)', icon: UserGroupIcon, href: route('pae.protocolo.evacuacao.show', { paeProtocolo: id, ...consulta.value }) },
-    { id: 'simulados', label: 'Simulados (Anexo C)', icon: FlagIcon, href: route('pae.protocolo.simulados.show', { paeProtocolo: id, ...consulta.value }) },
-    { id: 'anexos', label: 'Anexos', icon: PaperClipIcon, href: route('pae.index', { protocolo_id: id, secao: 'anexos', ...consulta.value }) },
+    { id: 'anexos', label: 'Anexos', icon: PaperClipIcon, href: route('pae.protocolo.anexos.index', { paeProtocolo: id, ...consulta.value }) },
   ];
 }
 
@@ -246,8 +230,8 @@ const versoes = computed(() => (props.protocolo.versoes ?? []).map((versao) => (
   href: hrefDoItem(props.atual, versao.id),
 })));
 
-function classeProgresso({ total, respondidos, nao }) {
-  if (nao) return 'bg-red-100 text-red-800 dark:bg-red-500/25 dark:text-red-200';
+function classeProgresso({ total, respondidos, pendencias }) {
+  if (pendencias) return 'bg-red-100 text-red-800 dark:bg-red-500/25 dark:text-red-200';
   if (total && respondidos === total) return 'bg-green-100 text-green-800 dark:bg-green-500/25 dark:text-green-200';
   return 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300';
 }

@@ -9,8 +9,7 @@ use App\Core\Events\DomainEvent;
 /**
  * Protocolo PAE registrado/enviado (entrada no fluxo).
  *
- * Emitido por PaeProtocoloService::create e pelo ramo de
- * PaeFormularioService::finalizar que gera o protocolo a partir da ficha.
+ * Emitido por PaeProtocoloService::create.
  *
  * Executor e creditado sao a MESMA pessoa neste marco: quem registra o
  * protocolo e quem responde por ele (created_by / user_id). O analista

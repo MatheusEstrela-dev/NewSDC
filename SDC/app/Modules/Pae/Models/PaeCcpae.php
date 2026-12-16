@@ -28,16 +28,14 @@ class PaeCcpae extends Model
         'status',
         'dt_licenca_operacao',
         'emitido_por',
-        'dco_avaliacao_id',
-        'dco_documento_id',
-        'simulado_avaliacao_id',
-        'simulado_relatorio_id',
+        'checklist_snapshot',
     ];
 
     protected $casts = [
         'dt_emissao' => 'date',
         'dt_vencimento' => 'date',
         'dt_licenca_operacao' => 'date',
+        'checklist_snapshot' => 'array',
     ];
 
     public function protocolo(): BelongsTo
@@ -48,25 +46,5 @@ class PaeCcpae extends Model
     public function emissor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'emitido_por');
-    }
-
-    public function avaliacaoDco(): BelongsTo
-    {
-        return $this->belongsTo(PaeDcoAvaliacao::class, 'dco_avaliacao_id');
-    }
-
-    public function documentoDco(): BelongsTo
-    {
-        return $this->belongsTo(PaeDcoDocumento::class, 'dco_documento_id');
-    }
-
-    public function avaliacaoSimulado(): BelongsTo
-    {
-        return $this->belongsTo(PaeSimuladoAvaliacao::class, 'simulado_avaliacao_id');
-    }
-
-    public function relatorioSimulado(): BelongsTo
-    {
-        return $this->belongsTo(PaeSimuladoRelatorio::class, 'simulado_relatorio_id');
     }
 }

@@ -32,8 +32,15 @@ class EmitirCcpaeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'codigo.unique' => 'Ja existe um CCPAE com este codigo.',
-            'dt_licenca_operacao.required' => 'Empreendimento novo: informe a data da Licenca de Operacao (Art. 4).',
+            'codigo.unique' => 'Já existe um CCPAE com este código.',
+            'dt_emissao.before_or_equal' => 'A data de emissão não pode ser futura.',
+            'dt_licenca_operacao.required' => 'Empreendimento novo: informe a data da Licença de Operação (Art. 4).',
+            'dt_licenca_operacao.before_or_equal' => 'A data da Licença de Operação não pode ser futura.',
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['codigo' => 'código do CCPAE', 'dt_emissao' => 'data de emissão', 'dt_licenca_operacao' => 'data da Licença de Operação'];
     }
 }

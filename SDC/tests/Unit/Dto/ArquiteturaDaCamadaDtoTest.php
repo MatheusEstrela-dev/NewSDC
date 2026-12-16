@@ -101,9 +101,8 @@ final class ArquiteturaDaCamadaDtoTest extends TestCase
         'App\Modules\Notificacoes\DTO\NotificacaoSpec' => 'dominio',
         // Pae
         'App\Modules\Pae\DTOs\EmitirCcpaeDTO' => 'escrita',
-        'App\Modules\Pae\DTOs\PaeFormAnexoDTO' => 'escrita',
-        'App\Modules\Pae\DTOs\PaeFormInfoGeraisDTO' => 'escrita',
-        'App\Modules\Pae\DTOs\PaeFormObjetivoDTO' => 'escrita',
+        'App\Modules\Pae\DTOs\IdentificacaoPaeDTO' => 'escrita',
+        'App\Modules\Pae\DTOs\PaeAnexoDTO' => 'escrita',
         // PlanCon
         'App\Modules\PlanCon\DTOs\MunicipioDTO' => 'saida',
         'App\Modules\PlanCon\DTOs\PlanConStatsDTO' => 'saida',

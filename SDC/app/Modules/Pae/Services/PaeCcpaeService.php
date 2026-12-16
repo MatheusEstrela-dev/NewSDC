@@ -15,7 +15,9 @@ use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeCcpae;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\Checklist\LeitorChecklist;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Pae\Support\VigenciaCcpae;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +25,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Emissao do CCPAE (Resolucao GMG 83/2024, Arts. 4, 5 e 132-139): registra o
  * certificado, a vigencia de 3 anos e leva o protocolo a CCPAE pelo workflow.
- * Unico caminho para o status CCPAE (guard ExigeEmissaoCcpae).
+ * Unico caminho para o status CCPAE (guard ExigeEmissaoCcpae). O que libera a
+ * emissao e o checklist em ordem (guard ExigeChecklist), guardado junto do
+ * certificado como prova.
  */
 final class PaeCcpaeService
 {
@@ -31,8 +35,6 @@ final class PaeCcpaeService
         private readonly PaeProtocoloWorkflow $workflow,
         private readonly PaeComunicacaoService $comunicacoes,
         private readonly OutboxDispatcher $outbox,
-        private readonly PaeDcoService $dco,
-        private readonly PaeSimuladoService $simulado,
     ) {}
 
     public function emitir(PaeProtocolo $protocolo, EmitirCcpaeDTO $dados, User $user): PaeCcpae
@@ -45,14 +47,11 @@ final class PaeCcpaeService
 
         try {
             return DB::transaction(function () use ($protocolo, $dados, $user, $vencimento): PaeCcpae {
-                $protocolo = PaeProtocolo::query()->lockForUpdate()->findOrFail($protocolo->getKey());
+                $protocolo = TravaProtocolo::tomar($protocolo);
                 if (in_array($protocolo->status, [PaeProtocoloStatus::CCPAE, PaeProtocoloStatus::ATIVO_3_ANOS], true)
                     || PaeCcpae::query()->where('protocolo_id', $protocolo->getKey())->exists()) {
                     throw ValidationException::withMessages(['ccpae' => 'Este protocolo ja tem CCPAE emitido.']);
                 }
-
-                $evidencia = $this->dco->evidenciaParaEmissao($protocolo, $dados->dtEmissao);
-                $evidenciaSimulado = $this->simulado->evidenciaParaEmissao($protocolo, $dados->dtEmissao);
 
                 $this->workflow->transitar(
                     $protocolo,
@@ -70,10 +69,7 @@ final class PaeCcpaeService
                     'status' => PaeCcpae::STATUS_ATIVO,
                     'dt_licenca_operacao' => $dados->dtLicencaOperacao?->toDateString(),
                     'emitido_por' => $user->id,
-                    'dco_avaliacao_id' => $evidencia['avaliacao']->id,
-                    'dco_documento_id' => $evidencia['documento']?->id,
-                    'simulado_avaliacao_id' => $evidenciaSimulado['avaliacao']->id,
-                    'simulado_relatorio_id' => $evidenciaSimulado['relatorio']?->id,
+                    'checklist_snapshot' => LeitorChecklist::avaliar($protocolo)->retrato(),
                 ]);
 
                 PaeProtocolo::query()->whereKey($protocolo->getKey())->update([

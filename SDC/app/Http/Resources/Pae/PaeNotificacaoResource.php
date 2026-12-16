@@ -23,6 +23,7 @@ class PaeNotificacaoResource extends JsonResource
             'dt_devolutiva'  => $this->dt_devolutiva?->toDateString(),
             'vencida'        => PrazoNotificacao::vencida($this->dt_notificacao, $dias, $this->dt_devolutiva),
             'obs'            => $this->obs,
+            'pendencias'     => $this->pendencias ?? [],
         ];
     }
 }

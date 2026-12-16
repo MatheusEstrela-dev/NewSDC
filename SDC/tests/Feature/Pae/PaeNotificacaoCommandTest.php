@@ -24,11 +24,7 @@ class PaeNotificacaoCommandTest extends TestCase
             'email_coord_sub' => 'sub@example.com',
         ]);
 
-        return PaeProtocolo::factory()->create([
-            'status'            => 'notificacao',
-            'analista_atual_id' => User::factory()->create()->id,
-            'pae_empnto_id'     => $empnto->id,
-        ]);
+        return PaeProtocolo::factory()->comAnalista()->comPendencia()->create(['pae_empnto_id' => $empnto->id]);
     }
 
     public function test_emitir_envia_email_para_coordenador(): void

@@ -89,6 +89,7 @@ const ROTULO_CICLO = {
   respondido: 'respondido',
   aberto: 'em aberto',
   vencido: 'vencido',
+  encerrado: 'sem resposta',
   futuro: 'não emitido',
 };
 
@@ -102,14 +103,20 @@ const prazoAnalise = computed(() => (props.prazos?.limite_analise ? formatarData
 
 const cicloAberto = computed(() => {
   const ultima = props.notificacoes.at(-1);
-  return ultima && !ultima.dt_devolutiva ? ultima : null;
+  return ultima && !ultima.dt_devolutiva && !ultima.dt_encerramento ? ultima : null;
 });
+
+function estadoDoCiclo(n) {
+  if (n.dt_devolutiva) return 'respondido';
+  if (n.dt_encerramento) return 'encerrado';
+  return n.vencida ? 'vencido' : 'aberto';
+}
 
 // Os ciclos emitidos e, ate o limite automatico, os que ainda podem vir.
 const ciclos = computed(() => {
   const emitidos = props.notificacoes.map((n) => ({
     numero: n.ciclo,
-    estado: n.dt_devolutiva ? 'respondido' : (n.vencida ? 'vencido' : 'aberto'),
+    estado: estadoDoCiclo(n),
     dica: `SEI ${n.num_sei} · notificado em ${formatarData(n.dt_notificacao)} · prazo ${formatarData(n.prazo_final)}`,
   }));
   const limite = props.acompanhamento?.max_ciclos_automaticos ?? 0;
@@ -134,7 +141,9 @@ const resumoCiclo = computed(() => {
   if (!props.notificacoes.length) {
     return 'Nenhuma notificação emitida para este protocolo.';
   }
-  return 'Sem ciclo em aberto: a última notificação já foi respondida.';
+  return props.notificacoes.at(-1).dt_devolutiva
+    ? 'Sem ciclo em aberto: a última notificação já foi respondida.'
+    : 'A CEDEC encerrou a espera sem resposta do empreendedor.';
 });
 
 function concluida(etapa) {
@@ -156,6 +165,7 @@ function classeCiclo(estado) {
   return {
     respondido: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
     aberto: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+    encerrado: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
     vencido: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300',
     futuro: 'bg-slate-100 text-slate-500 dark:bg-slate-700/50 dark:text-slate-400',
   }[estado];

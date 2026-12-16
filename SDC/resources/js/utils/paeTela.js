@@ -1,4 +1,4 @@
-// Apoio comum das telas do PAE (DCO, evacuacao, ficha cadastral e simulados).
+// Apoio comum das telas do PAE.
 
 // Meia-noite UTC e como o Laravel serializa colunas `date` com cast (Carbon).
 const MEIA_NOITE_UTC = /^\d{4}-\d{2}-\d{2}T00:00:00(\.\d+)?Z?$/;
@@ -23,17 +23,9 @@ export function formatarDataHora(valor) {
   return valor ? new Date(valor).toLocaleString('pt-BR') : '';
 }
 
-/** Junta os erros de chaves sem campo proprio no formulario (ex.: avaliacao, dco, protocolo). */
-export function errosSemCampo(erros, camposConhecidos) {
-  return Object.entries(erros)
-    .filter(([campo]) => !camposConhecidos.includes(campo))
-    .map(([, mensagem]) => mensagem)
-    .join(' ');
-}
-
-/** {chave: rotulo} para a lista {value, label} dos selects. */
-export function opcoes(mapa) {
-  return Object.entries(mapa).map(([value, label]) => ({ value, label }));
+/** "Mineradora X · Barragem Y": de qual PAE a tela trata. */
+export function subtituloDoPae(protocolo) {
+  return [protocolo.empreendedor_nome, protocolo.barragem_nome].filter(Boolean).join(' · ') || 'PAE · Resolução GMG nº 83/2024';
 }
 
 /** UUID v4; `crypto.randomUUID` so existe em contexto seguro (https/localhost), entao cai para getRandomValues. */

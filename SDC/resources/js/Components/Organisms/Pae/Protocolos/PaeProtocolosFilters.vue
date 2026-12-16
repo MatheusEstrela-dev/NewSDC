@@ -1,51 +1,21 @@
 <template>
-  <FilterSection title="Filtros de Pesquisa" :columns="4" class="mb-6" :default-collapsed="true">
-    <FilterField
-      label="Buscar"
-      type="text"
-      :model-value="filters.buscar || ''"
-      placeholder="Protocolo ou nome do empreendimento"
-      @update:model-value="update('buscar', $event)"
-    />
-
-    <FilterField
-      label="Situação"
-      type="select"
-      :model-value="filters.situacao || ''"
-      :options="situacoes"
-      placeholder="Todas as situações"
-      @update:model-value="update('situacao', $event)"
-    />
-
-    <FilterField
-      label="Analista"
-      type="select"
-      :model-value="filters.analista || ''"
-      :options="analistas"
-      placeholder="Todos os analistas"
-      @update:model-value="update('analista', $event)"
-    />
-
-    <FilterField
-      label="Empreendedor"
-      type="select"
-      :model-value="filters.empreendedor || ''"
-      :options="empreendedores"
-      placeholder="Todos os empreendedores"
-      @update:model-value="update('empreendedor', $event)"
-    />
+  <FilterSection title="Filtros de Pesquisa" :columns="4" class="mb-6" :default-collapsed="!temFiltro">
+    <FilterField v-model="rascunho.search" label="Buscar" type="text" placeholder="Protocolo, SEI, empreendedor ou barragem" @keyup.enter="aplicar" />
+    <FilterField v-model="rascunho.status" label="Situação" type="select" :options="situacoes" placeholder="Todas as situações" />
+    <FilterField v-model="rascunho.analista_id" label="Analista" type="select" :options="analistas" placeholder="Todos os analistas" />
+    <FilterField v-model="rascunho.empreendedor" label="Empreendedor" type="select" :options="empreendedores" placeholder="Todos os empreendedores" />
 
     <FormDateRange
       label="Período (Entrada)"
       start-label="Data Inicial"
       end-label="Data Final"
-      :model-value="{ start: filters.data_inicio || '', end: filters.data_fim || '' }"
-      @update:model-value="handleDateRangeChange"
+      :model-value="{ start: rascunho.data_inicio, end: rascunho.data_fim }"
       label-size="sm"
+      @update:model-value="({ start, end }) => Object.assign(rascunho, { data_inicio: start, data_fim: end })"
     />
 
     <div class="md:col-span-2 lg:col-span-4 flex justify-end items-end pt-1">
-      <FilterActions @search="handleSearch" @clear="handleClear" />
+      <FilterActions @search="aplicar" @clear="$emit('filter-reset')" />
     </div>
   </FilterSection>
 </template>
@@ -55,47 +25,27 @@ import FilterSection from '@/Components/Molecules/Filter/FilterSection.vue';
 import FilterField from '@/Components/Molecules/Filter/FilterField.vue';
 import FilterActions from '@/Components/Molecules/Filter/FilterActions.vue';
 import FormDateRange from '@/Components/Molecules/Form/FormDateRange.vue';
+import { reactive, watch } from 'vue';
 
 const props = defineProps({
-  filters: {
-    type: Object,
-    default: () => ({}),
-  },
-  situacoes: {
-    type: Array,
-    default: () => [],
-  },
-  analistas: {
-    type: Array,
-    default: () => [],
-  },
-  empreendedores: {
-    type: Array,
-    default: () => [],
-  },
+  filters: { type: Object, default: () => ({}) },
+  situacoes: { type: Array, default: () => [] },
+  analistas: { type: Array, default: () => [] },
+  empreendedores: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['filter-change', 'filter-reset']);
 
-function update(key, value) {
-  emit('filter-change', { ...props.filters, [key]: value });
-}
+// Mesmos nomes que o servidor le (PaeProtocoloController::FILTROS).
+const CAMPOS = ['search', 'status', 'analista_id', 'empreendedor', 'data_inicio', 'data_fim'];
+const doServidor = () => Object.fromEntries(CAMPOS.map((campo) => [campo, props.filters[campo] ?? '']));
 
-function handleDateRangeChange(value) {
-  emit('filter-change', {
-    ...props.filters,
-    data_inicio: value.start,
-    data_fim: value.end,
-  });
-}
+// O que se digita fica aqui ate "Aplicar": cada tecla nao vira uma busca.
+const rascunho = reactive(doServidor());
+const temFiltro = CAMPOS.some((campo) => rascunho[campo] !== '');
+watch(() => props.filters, () => Object.assign(rascunho, doServidor()));
 
-function handleSearch() {
-  emit('filter-change', props.filters);
-}
-
-function handleClear() {
-  emit('filter-reset');
+function aplicar() {
+  emit('filter-change', { ...rascunho });
 }
 </script>
-
-

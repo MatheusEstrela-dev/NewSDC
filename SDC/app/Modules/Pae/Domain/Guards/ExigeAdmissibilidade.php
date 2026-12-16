@@ -27,13 +27,11 @@ final class ExigeAdmissibilidade implements GuardaTransicaoPae
             return;
         }
 
-        $decisao = $protocolo->decisoesAdmissibilidade()->first();
-        if ($protocolo->admissibilidade_legada_sem_triagem
-            && $protocolo->admissibilidade_triagem_versao === 0
-            && $decisao === null) {
+        if (! $protocolo->exigeAdmissao()) {
             return;
         }
 
+        $decisao = $protocolo->decisoesAdmissibilidade()->first();
         if ($decisao?->tipo !== 'admitido') {
             throw new TransicaoProibidaException('Registre a admissão antes de avançar o PAE.');
         }

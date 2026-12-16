@@ -1,12 +1,14 @@
 <template>
   <div class="space-y-4">
-    <PaeAviso v-if="erroGeral" tom="erro">{{ erroGeral }}</PaeAviso>
+    <div v-if="erroGeral" ref="avisoDeErro" class="scroll-mt-24">
+      <PaeAviso tom="erro">{{ erroGeral }}</PaeAviso>
+    </div>
 
     <div class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
         <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ checklist.titulo }}</p>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          {{ resumo.respondidos }} de {{ resumo.total }} respondidos<template v-if="resumo.nao"> · <span class="font-semibold text-red-600 dark:text-red-300">{{ resumo.nao }} com "Não"</span></template>
+          {{ resumo.respondidos }} de {{ resumo.total }} respondidos<template v-if="resumo.pendencias"> · <span class="font-semibold text-red-600 dark:text-red-300">{{ resumo.pendencias }} pendência(s)</span></template><template v-if="resumo.semDescricao"> · <span class="font-semibold text-amber-700 dark:text-amber-300">{{ resumo.semDescricao }} sem descrição</span></template>
         </p>
         <div class="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
           <div class="h-full rounded-full bg-green-600 transition-all" :style="{ width: `${percentual}%` }" />
@@ -14,7 +16,7 @@
       </div>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar itens">
         <button
-          v-for="opcao in FILTROS"
+          v-for="opcao in filtros"
           :key="opcao.id"
           type="button"
           class="rounded-full border px-3 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -29,33 +31,35 @@
       v-if="checklist.pendencias"
       namespace="pae"
       :section-id="`checklist-${checklist.slug}-pendencias`"
-      title="Itens marcados &quot;Não&quot; no protocolo"
-      subtitle="Reúne as pendências de todas as pastas do checklist. Serve de base para a notificação ao empreendedor."
+      title="Pendências do protocolo"
+      subtitle="Reúne as pendências de todas as pastas. É o que segue na notificação ao empreendedor."
       :icon="ExclamationTriangleIcon"
       :tom="checklist.pendencias.length ? 'danger' : 'success'"
       :status-text="String(checklist.pendencias.length)"
     >
-      <p v-if="!checklist.pendencias.length" class="text-sm text-slate-500 dark:text-slate-400">Nenhum item marcado "Não" até agora.</p>
+      <p v-if="!checklist.pendencias.length" class="text-sm text-slate-500 dark:text-slate-400">Nenhuma pendência até agora.</p>
       <ul v-else class="divide-y divide-slate-200 dark:divide-slate-700">
         <li v-for="pendencia in checklist.pendencias" :key="pendencia.codigo" class="py-3 text-sm">
           <p class="text-slate-800 dark:text-slate-100"><span class="mr-2 font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">{{ pendencia.codigo }}</span>{{ pendencia.texto }}</p>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ pendencia.pasta }}<template v-if="pendencia.artigos"> · {{ pendencia.artigos }}</template></p>
           <p v-if="pendencia.observacao" class="mt-1 whitespace-pre-line text-slate-700 dark:text-slate-300">{{ pendencia.observacao }}</p>
+          <Link v-else :href="route('pae.protocolo.checklist.show', { paeProtocolo: protocoloId, pasta: pendencia.pasta_slug, itens: pendencia.codigo })" class="mt-1 inline-block text-xs font-semibold text-amber-700 hover:underline dark:text-amber-300">Falta descrever o que corrigir</Link>
         </li>
       </ul>
     </CollapsibleSection>
 
     <CollapsibleSection
       v-for="grupo in gruposVisiveis"
-      :key="grupo.titulo"
+      :key="`${grupo.indice}-${filtrado}`"
       namespace="pae"
-      :section-id="`checklist-${checklist.slug}-${grupo.indice}`"
+      :section-id="`checklist-${checklist.slug}-${grupo.indice}${filtrado ? '-filtrado' : ''}`"
       :title="grupo.titulo"
       :icon="ClipboardDocumentCheckIcon"
       :status-text="contagem(grupo)"
       :tom="tomDoGrupo(grupo)"
-      :expandido-por-padrao="checklist.grupos.length <= 3"
-      sanfona-no-mobile
+      :expandido-por-padrao="filtrado || checklist.grupos.length <= 3"
+      :sanfona-no-mobile="!filtrado"
+      :recolher-no-mobile="!filtrado"
     >
       <PaeChecklistItem
         v-for="item in grupo.itensFiltrados"
@@ -90,35 +94,52 @@ import PaeAviso from '@/Components/Molecules/Pae/PaeAviso.vue';
 import PaeChecklistItem from '@/Components/Organisms/Pae/Checklist/PaeChecklistItem.vue';
 import { useAlteracoesNaoSalvas } from '@/Composables/core/useAlteracoesNaoSalvas';
 import { useConfirmacao } from '@/Composables/core/useConfirmacao';
-import { usePaeChecklist } from '@/Composables/pae/usePaeChecklist';
+import { ehPendencia, faltaDescricao, usePaeChecklist } from '@/Composables/pae/usePaeChecklist';
 import { ClipboardDocumentCheckIcon, ExclamationTriangleIcon } from '@heroicons/vue/24/outline';
-import { computed, ref } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import { computed, nextTick, ref, watch } from 'vue';
 
 const props = defineProps({
   protocoloId: { type: Number, required: true },
   checklist: { type: Object, required: true },
   podeEditar: { type: Boolean, default: false },
+  // Codigos apontados como impedimento da proxima etapa; abrem ja filtrados.
+  itensIndicados: { type: Array, default: () => [] },
 });
 
-const FILTROS = [
+const filtros = computed(() => [
+  ...(props.itensIndicados.length ? [{ id: 'indicados', rotulo: `Indicados (${props.itensIndicados.length})` }] : []),
   { id: 'todos', rotulo: 'Todos' },
   { id: 'pendentes', rotulo: 'Sem resposta' },
-  { id: 'nao', rotulo: 'Marcados "Não"' },
-];
+  { id: 'pendencias', rotulo: 'Pendências' },
+  { id: 'sem_descricao', rotulo: 'Sem descrição' },
+]);
 
 const { rascunho, alterados, resumo, salvando, erroGeral, erros, salvar, descartar } = usePaeChecklist(props.protocoloId, () => props.checklist);
 const { confirmacao, pedirConfirmacao, confirmar, cancelar } = useConfirmacao();
 useAlteracoesNaoSalvas(computed(() => alterados.value.length > 0), pedirConfirmacao);
-const filtro = ref('todos');
+
+// Salva-se no rodape e o aviso fica no topo: sem rolar, a recusa passa despercebida.
+const avisoDeErro = ref(null);
+watch(erros, async () => {
+  await nextTick();
+  avisoDeErro.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+
+const filtro = ref(props.itensIndicados.length ? 'indicados' : 'todos');
+// Filtrado, o grupo abre sozinho: sobram poucos itens e todos interessam.
+const filtrado = computed(() => filtro.value !== 'todos');
 
 const percentual = computed(() => (resumo.value.total ? Math.round((100 * resumo.value.respondidos) / resumo.value.total) : 0));
 
 function passaFiltro(item) {
   // Item em edicao nao some do filtro antes de salvar (ex.: marcar "Nao" e descrever a pendencia).
   if (alterados.value.includes(item.codigo)) return true;
-  const resposta = rascunho[item.codigo]?.resposta;
-  if (filtro.value === 'pendentes') return item.tipo === 'resposta' && !resposta;
-  if (filtro.value === 'nao') return resposta === 'nao';
+  const valor = rascunho[item.codigo];
+  if (filtro.value === 'indicados') return props.itensIndicados.includes(item.codigo);
+  if (filtro.value === 'pendentes') return item.tipo === 'resposta' && !valor?.resposta;
+  if (filtro.value === 'pendencias') return ehPendencia(item, valor);
+  if (filtro.value === 'sem_descricao') return faltaDescricao(item, valor);
   return true;
 }
 
@@ -137,7 +158,7 @@ function contagem(grupo) {
 }
 
 function tomDoGrupo(grupo) {
-  if (grupo.itens.some((item) => rascunho[item.codigo]?.resposta === 'nao')) return 'danger';
+  if (grupo.itens.some((item) => ehPendencia(item, rascunho[item.codigo]))) return 'danger';
   const lista = avaliaveis(grupo);
   return lista.length && lista.every((item) => rascunho[item.codigo]?.resposta) ? 'success' : 'info';
 }

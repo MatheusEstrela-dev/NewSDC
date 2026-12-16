@@ -49,7 +49,7 @@ final class GuiasDeUsoCatalogo
             self::modulo('03 - Demandas.pdf', 'Demandas', 'demandas.index',
                 'O módulo Demandas é o canal para abrir chamados para a equipe da CEDEC e acompanhar o atendimento até a conclusão.'),
             self::modulo('04 - PAE.pdf', 'PAE', 'pae.index',
-                'O módulo PAE controla os protocolos de análise de Plano de Ação de Emergência. Cada protocolo acompanha a situação das etapas DCO, Evacuação e Simulado, o analista responsável e os prazos de entrada e limite.'),
+                'O módulo PAE controla os protocolos de análise de Plano de Ação de Emergência. Cada protocolo reúne o checklist da Resolução GMG 83, os anexos, o analista responsável, as notificações e os prazos.'),
             self::modulo('05 - Plantão Diário.pdf', 'Plantão Diário', 'plantao.index',
                 'Gestão dos turnos de plantão e dos lançamentos operacionais: abertura e encerramento do turno, passagem de serviço, viaturas, chaves, escala e relatório do turno.'),
             self::modulo('06 - Decretações.pdf', 'Decretações', 'decretacoes.index',

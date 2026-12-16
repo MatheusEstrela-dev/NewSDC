@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Pae\Support;
 
+use App\Models\User;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Services\PaeNotificacaoService;
@@ -31,7 +32,7 @@ final class AcompanhamentoProtocolo
     /**
      * @return array<string, mixed>
      */
-    public static function de(PaeProtocolo $protocolo): array
+    public static function de(PaeProtocolo $protocolo, ?User $user = null): array
     {
         $protocolo->loadMissing('analistaAtual:id,name');
         $status = $protocolo->status;
@@ -45,11 +46,12 @@ final class AcompanhamentoProtocolo
             'tom' => self::tom($status),
             'encerrado' => $status->isTerminal(),
             'concluido' => in_array($status, [PaeProtocoloStatus::CCPAE, PaeProtocoloStatus::ATIVO_3_ANOS], true),
-            'responsavel_agora' => self::responsavel($status, $analista),
+            'responsavel_agora' => self::responsavel($status, $analista, $protocolo->ciclos_esgotados_em !== null),
             'analista' => $analista,
             'arquivado' => (bool) $protocolo->arquivado,
             'max_ciclos_automaticos' => PaeNotificacaoService::MAX_CICLOS_AUTOMATICOS,
             'etapas' => self::ETAPAS,
+            'proximas_etapas' => ProximasEtapas::de($protocolo, $user),
         ];
     }
 
@@ -88,7 +90,7 @@ final class AcompanhamentoProtocolo
         };
     }
 
-    private static function responsavel(PaeProtocoloStatus $status, ?string $analista): ?string
+    private static function responsavel(PaeProtocoloStatus $status, ?string $analista, bool $ciclosEsgotados): ?string
     {
         return match ($status) {
             PaeProtocoloStatus::NOVO,
@@ -96,7 +98,9 @@ final class AcompanhamentoProtocolo
             PaeProtocoloStatus::CRIACAO_SDC => 'Triagem CEDEC',
             PaeProtocoloStatus::GERENCIAMENTO,
             PaeProtocoloStatus::ANALISE => $analista ?? 'Aguardando atribuição de analista',
-            PaeProtocoloStatus::NOTIFICACAO => 'Empreendedor (resposta à notificação)',
+            PaeProtocoloStatus::NOTIFICACAO => $ciclosEsgotados
+                ? 'CEDEC (ciclos de notificação esgotados)'
+                : 'Empreendedor (resposta à notificação)',
             PaeProtocoloStatus::ESPERAR_TRATATIVA => 'Empreendedor (tratativa)',
             PaeProtocoloStatus::DILACAO => 'Empreendedor (prazo dilatado)',
             PaeProtocoloStatus::APROVADO => 'CEDEC (emissão do CCPAE)',

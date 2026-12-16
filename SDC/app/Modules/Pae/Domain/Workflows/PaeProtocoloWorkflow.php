@@ -16,6 +16,7 @@ use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Models\PaeTramitacao;
 use App\Modules\Pae\Support\CicloProtocolo;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Pae\Services\PaeComunicacaoService;
 use Illuminate\Support\Facades\DB;
 
@@ -30,9 +31,8 @@ use Illuminate\Support\Facades\DB;
 final class PaeProtocoloWorkflow
 {
     /**
-     * Validacao para CCPAE: atalho de conclusao de protocolos que ja tem
-     * certificado, a partir de qualquer estado ativo. Antes era um if solto
-     * em PaeProtocoloService::changeStatus.
+     * Atalho para CCPAE dos protocolos anteriores a triagem, que podem ja ter
+     * certificado. Dispensa as etapas, nao o checklist (guard ExigeChecklist).
      */
     private const ORIGENS_VALIDACAO_CCPAE = [
         PaeProtocoloStatus::NOVO,
@@ -55,10 +55,10 @@ final class PaeProtocoloWorkflow
         private readonly iterable $guardas,
     ) {}
 
-    public static function transicaoPermitida(PaeProtocoloStatus $de, PaeProtocoloStatus $para): bool
+    public static function transicaoPermitida(PaeProtocoloStatus $de, PaeProtocoloStatus $para, bool $legado = false): bool
     {
         return $de->canTransitionTo($para)
-            || ($para === PaeProtocoloStatus::CCPAE && in_array($de, self::ORIGENS_VALIDACAO_CCPAE, true));
+            || ($legado && $para === PaeProtocoloStatus::CCPAE && in_array($de, self::ORIGENS_VALIDACAO_CCPAE, true));
     }
 
     public function transitar(
@@ -71,14 +71,18 @@ final class PaeProtocoloWorkflow
         $contexto ??= ContextoTransicao::manual();
 
         return DB::transaction(function () use ($protocolo, $novo, $user, $obs, $contexto): PaeProtocolo {
-            $protocolo = PaeProtocolo::query()->lockForUpdate()->findOrFail($protocolo->getKey());
+            $protocolo = TravaProtocolo::tomar($protocolo);
             $anterior = $protocolo->status;
 
             if ($anterior === $novo) {
                 return $protocolo;
             }
-            if (! self::transicaoPermitida($anterior, $novo)) {
+            if (! self::transicaoPermitida($anterior, $novo, (bool) $protocolo->admissibilidade_legada_sem_triagem)) {
                 throw TransicaoProibidaException::entre($anterior->getLabel(), $novo->getLabel());
+            }
+            // A emissao do CCPAE desarquiva sozinha, logo abaixo; o resto exige o protocolo ativo.
+            if ($protocolo->arquivado && $novo !== PaeProtocoloStatus::CCPAE) {
+                throw new TransicaoProibidaException('Protocolo arquivado: desarquive antes de mudar a etapa.');
             }
             foreach ($this->guardas as $guarda) {
                 $guarda->check($protocolo, $novo, $contexto);
@@ -116,6 +120,14 @@ final class PaeProtocoloWorkflow
         });
     }
 
+    /** O primeiro dado da triagem tira o protocolo de "Novo". */
+    public function iniciarTriagem(PaeProtocolo $protocolo, User $user): PaeProtocolo
+    {
+        return $protocolo->status === PaeProtocoloStatus::NOVO
+            ? $this->transitar($protocolo, PaeProtocoloStatus::ENTRADA_PROCESSO, $user, 'Triagem iniciada.')
+            : $protocolo;
+    }
+
     /**
      * Leva o protocolo ate o alvo pelo menor caminho da maquina, numa transacao
      * so: um guard barrando no meio desfaz todos os passos.
@@ -123,7 +135,7 @@ final class PaeProtocoloWorkflow
     public function conduzirAte(PaeProtocolo $protocolo, PaeProtocoloStatus $alvo, User $user, string $obs = ''): PaeProtocolo
     {
         return DB::transaction(function () use ($protocolo, $alvo, $user, $obs): PaeProtocolo {
-            $atual = PaeProtocolo::query()->lockForUpdate()->findOrFail($protocolo->getKey());
+            $atual = TravaProtocolo::tomar($protocolo);
             foreach (self::caminho($atual->status, $alvo) as $passo) {
                 $atual = $this->transitar($atual, $passo, $user, $obs);
             }

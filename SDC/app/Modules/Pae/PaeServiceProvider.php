@@ -13,17 +13,15 @@ use App\Modules\Pae\Domain\Events\RevisaoAceitaV1;
 use App\Modules\Pae\Domain\Events\CcpaeEmitidoV1;
 use App\Modules\Pae\Domain\Guards\ExigeEmissaoCcpae;
 use App\Modules\Pae\Domain\Guards\ExigeAdmissibilidade;
+use App\Modules\Pae\Domain\Guards\ExigeChecklist;
 use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
 use App\Modules\Pae\Services\EmpreendimentoApiService;
 use App\Modules\Pae\Services\PaeCcpaeService;
-use App\Modules\Pae\Services\PaeFormularioService;
+use App\Modules\Pae\Services\PaeAnexoService;
 use App\Modules\Pae\Services\PaeNotificacaoService;
 use App\Modules\Pae\Services\PaePrazoService;
 use App\Modules\Pae\Services\PaeProtocoloService;
 use App\Modules\Pae\Services\PaeComunicacaoService;
-use App\Modules\Pae\Services\PaeDcoService;
-use App\Modules\Pae\Services\PaeEvacuacaoService;
-use App\Modules\Pae\Services\PaeSimuladoService;
 use App\Support\Calendario\CalendarioDiasUteis;
 use Illuminate\Support\ServiceProvider;
 
@@ -42,26 +40,25 @@ class PaeServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(PaeProtocoloService::class);
-        $this->app->singleton(PaeFormularioService::class);
+        $this->app->singleton(PaeAnexoService::class);
         $this->app->singleton(PaeNotificacaoService::class);
         $this->app->singleton(EmpreendimentoApiService::class);
         $this->app->singleton(CalendarioDiasUteis::class, fn () => CalendarioDiasUteis::padrao());
         $this->app->singleton(PaePrazoService::class);
         $this->app->singleton(PaeCcpaeService::class);
         $this->app->singleton(PaeComunicacaoService::class);
-        $this->app->singleton(PaeDcoService::class);
-        $this->app->singleton(PaeEvacuacaoService::class);
-        $this->app->singleton(PaeSimuladoService::class);
 
         // Guards da maquina de estados: cada subprojeto acrescenta o seu na tag,
         // sem mexer no workflow (o B traz o de admissibilidade).
-        $this->app->tag([ExigeEmissaoCcpae::class, ExigeAdmissibilidade::class], 'pae.guardas_transicao');
+        $this->app->tag([ExigeEmissaoCcpae::class, ExigeAdmissibilidade::class, ExigeChecklist::class], 'pae.guardas_transicao');
         $this->app->when(PaeProtocoloWorkflow::class)
             ->needs('$guardas')
             ->giveTagged('pae.guardas_transicao');
         $this->app->singleton(PaeProtocoloWorkflow::class);
 
         $this->app->extend(OutboxDispatcher::class, function (OutboxDispatcher $dispatcher) {
+            // pae.formulario.validado nao e mais emitido (o formulario saiu do
+            // modulo), mas segue registrado para eventos antigos no outbox.
             return $dispatcher
                 ->register('pae.protocolo.enviado', 1, ProtocoloEnviadoV1::class)
                 ->register('pae.formulario.validado', 1, FormularioValidadoV1::class)

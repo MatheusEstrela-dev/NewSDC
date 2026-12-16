@@ -9,29 +9,28 @@ use App\Models\Municipio;
 use App\Modules\Pae\DTOs\EmitirCcpaeDTO;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Requests\AlterarStatusRequest;
 use App\Modules\Pae\Requests\AtualizarNotificacaoFeamRequest;
 use App\Modules\Pae\Requests\EmitirCcpaeRequest;
+use App\Modules\Pae\Requests\JustificarRetomadaRequest;
 use App\Modules\Pae\Services\PaeCcpaeService;
 use App\Modules\Pae\Services\PaeAdmissibilidadeService;
 use App\Modules\Pae\Services\PaeComunicacaoService;
-use App\Modules\Pae\Services\PaeDcoService;
-use App\Modules\Pae\Services\PaeEvacuacaoService;
 use App\Modules\Pae\Services\PaeNotificacaoService;
 use App\Modules\Pae\Services\PaePrazoService;
 use App\Modules\Pae\Services\PaeProtocoloService;
-use App\Modules\Pae\Services\PaeSimuladoService;
 use App\Modules\Pae\Support\AcompanhamentoProtocolo;
+use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
+use App\Modules\Pae\Support\PastaProtocolo;
 use App\Services\Export\CsvExportService;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaeProtocoloController extends Controller
 {
+    private const FILTROS = ['search', 'status', 'status_grupo', 'arquivado', 'analista_id', 'empreendedor', 'data_inicio', 'data_fim'];
+
     public function __construct(
         private readonly PaeProtocoloService $service,
         private readonly CsvExportService $csvExportService,
@@ -40,15 +39,12 @@ class PaeProtocoloController extends Controller
         private readonly PaeNotificacaoService $notificacoes,
         private readonly PaeAdmissibilidadeService $admissibilidade,
         private readonly PaeComunicacaoService $comunicacoes,
-        private readonly PaeDcoService $dco,
-        private readonly PaeEvacuacaoService $evacuacao,
-        private readonly PaeSimuladoService $simulado,
     ) {
     }
 
     public function index(Request $request): \Inertia\Response
     {
-        $filters = $request->only(['search', 'status', 'status_grupo', 'arquivado', 'analista_id', 'data_inicio', 'data_fim']);
+        $filters = $request->only(self::FILTROS);
 
         $user          = $request->user();
         $rolesGestores = ['Gestor', 'Administrador', 'admin', 'super-admin', 'Desenvolvedor'];
@@ -61,36 +57,19 @@ class PaeProtocoloController extends Controller
         $canCheck      = $canEdit;
         $canPdf        = $user->can('pae.protocolos.view');
 
-        if (!$podeVerTodos) {
-            $filters['restringir_ao_analista'] = $user->id;
-        }
+        $apenasDe = $podeVerTodos ? null : (int) $user->id;
 
-        $hoje = CarbonImmutable::today();
-        $protocolos = $this->simulado->anotarListagem($this->evacuacao->anotarListagem($this->dco->anotarListagem(
-            $this->prazos->anotarListagem($this->service->list($filters)), $hoje)), $hoje);
-        $statistics = $this->service->getStatistics($podeVerTodos ? null : $user->id);
-
-        $analistas = DB::table('users')
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn ($u) => ['value' => (string) $u->id, 'label' => $u->name])
-            ->prepend(['value' => '', 'label' => 'Todos os analistas'])
-            ->values();
-
-        $empreendedores = \Illuminate\Support\Facades\DB::table('pae_empdors')
-            ->orderBy('nome')
-            ->get(['id', 'nome'])
-            ->map(fn ($e) => ['value' => (string) $e->id, 'label' => $e->nome])
-            ->prepend(['value' => '', 'label' => 'Todos os empreendedores'])
-            ->values();
+        $protocolos = ProgressoChecklist::anotarListagem($this->prazos->anotarListagem(
+            $this->service->list([...$filters, 'apenas_do_usuario' => $apenasDe]),
+        ));
 
         return \Inertia\Inertia::render('PaeProtocolosIndex', [
             'protocolos'     => $protocolos,
-            'statistics'     => $statistics,
+            'statistics'     => $this->service->getStatistics($apenasDe),
             'filters'        => $filters,
             'statusOptions'  => PaeProtocoloStatus::toSelectArray(),
-            'analistas'      => $analistas,
-            'empreendedores' => $empreendedores,
+            'analistas'      => $this->service->analistas(),
+            'empreendedores' => $this->service->empreendedores($apenasDe),
             'canCreate'      => $canCreate,
             'canEdit'        => $canEdit,
             'canDelete'      => $canDelete,
@@ -99,6 +78,32 @@ class PaeProtocoloController extends Controller
             'canCheck'       => $canCheck,
             'canPdf'         => $canPdf,
             'podeVerTodos'   => $podeVerTodos,
+        ]);
+    }
+
+    /**
+     * Abre a pasta do protocolo onde o trabalho parou. Mantem o endereco antigo
+     * (/pae/protocolo?protocolo_id=) porque ele esta gravado nos avisos do sino.
+     */
+    public function abrirPasta(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $protocolo = PaeProtocolo::query()->find($request->integer('protocolo_id'));
+        if ($protocolo === null) {
+            return redirect()->route('pae.protocolos.index');
+        }
+
+        $consulta = $request->boolean('readonly') ? ['readonly' => 1] : [];
+
+        return $request->query('secao') === 'anexos'
+            ? redirect()->route('pae.protocolo.anexos.index', ['paeProtocolo' => $protocolo->id, ...$consulta])
+            : $this->paraAPasta($protocolo, $consulta);
+    }
+
+    /** @param array<string, int> $consulta */
+    private function paraAPasta(PaeProtocolo $protocolo, array $consulta = []): \Illuminate\Http\RedirectResponse
+    {
+        return redirect()->route('pae.protocolo.checklist.show', [
+            'paeProtocolo' => $protocolo->id, 'pasta' => PastaProtocolo::inicial($protocolo), ...$consulta,
         ]);
     }
 
@@ -112,7 +117,7 @@ class PaeProtocoloController extends Controller
     public function store(Request $request): \Illuminate\Http\RedirectResponse
     {
         $data = $request->validate([
-            'sigibar'       => ['nullable', 'string', 'max:100'],
+            'sigibar'       => ['nullable', 'string', 'max:100', 'unique:pae_protocolos,sigibar'],
             'sei_numero'    => ['nullable', 'string', 'max:100'],
             'pae_empnto_id' => ['nullable', 'integer', 'exists:pae_empntos,id'],
             'obs'           => ['nullable', 'string'],
@@ -120,11 +125,11 @@ class PaeProtocoloController extends Controller
 
         $protocolo = $this->service->create($data, $request->user());
 
-        return redirect()->route('pae.index', ['protocolo_id' => $protocolo->id])
+        return $this->paraAPasta($protocolo)
             ->with('success', "Protocolo {$protocolo->num_protocolo} criado com sucesso.");
     }
 
-    public function historico(PaeProtocolo $paeProtocolo): JsonResponse
+    public function historico(Request $request, PaeProtocolo $paeProtocolo): JsonResponse
     {
         $protocolo = $paeProtocolo->load(['timeline.usuario', 'tramitacoes.usuario']);
 
@@ -139,13 +144,15 @@ class PaeProtocoloController extends Controller
             'dilacao'          => ['tipo' => 'notificacao', 'titulo' => 'Dilação Registrada'],
             'prazo'            => ['tipo' => 'edicao',      'titulo' => 'Prazo Atualizado'],
             'ccpae'            => ['tipo' => 'analise',     'titulo' => 'CCPAE Emitido'],
-            'ficha_anexo_b'    => ['tipo' => 'edicao',      'titulo' => 'Ficha cadastral atualizada'],
             'checklist_gmg83'  => ['tipo' => 'edicao',      'titulo' => 'Checklist GMG 83 atualizado'],
-            'dco_avaliacao'    => ['tipo' => 'analise',     'titulo' => 'Aplicabilidade da DCO avaliada'],
-            'dco_documento'    => ['tipo' => 'analise',     'titulo' => 'DCO registrada'],
-            'evacuacao_conferencia' => ['tipo' => 'analise',     'titulo' => 'Conferência de evacuação registrada'],
-            'simulado_avaliacao'    => ['tipo' => 'analise',     'titulo' => 'Exigibilidade do simulado avaliada'],
-            'simulado_relatorio'    => ['tipo' => 'analise',     'titulo' => 'Relatório de simulado registrado'],
+            'identificacao'    => ['tipo' => 'edicao',      'titulo' => 'Identificação do PAE atualizada'],
+            'anexo_enviado'    => ['tipo' => 'edicao',      'titulo' => 'Anexo enviado'],
+            'anexo_removido'   => ['tipo' => 'alerta',      'titulo' => 'Anexo removido'],
+            'admissibilidade_triagem' => ['tipo' => 'edicao',  'titulo' => 'Triagem atualizada'],
+            'admissibilidade_decisao' => ['tipo' => 'analise', 'titulo' => 'Decisão de admissibilidade'],
+            'municipios_zas_zss'      => ['tipo' => 'edicao',  'titulo' => 'Municípios ZAS/ZSS confirmados'],
+            'comunicacao_registrada'  => ['tipo' => 'notificacao', 'titulo' => 'Comunicação oficial registrada'],
+            'relacionamento'          => ['tipo' => 'criacao', 'titulo' => 'Versão relacionada'],
         ];
 
         $timeline = $protocolo->timeline->map(function ($item) use ($eventoMap) {
@@ -163,7 +170,7 @@ class PaeProtocoloController extends Controller
 
         $analises = $protocolo->tramitacoes->map(fn ($item) => [
             'id'          => $item->id,
-            'titulo'      => $item->status ? 'Movimentacao de Status' : 'Analise Registrada',
+            'titulo'      => PaeProtocoloStatus::tryFrom((string) $item->status)?->getLabel() ?? 'Análise registrada',
             'data'        => $item->dt_status?->format('d/m/Y, H:i'),
             'responsavel' => $item->usuario?->name ?? 'Sistema',
             'status'      => $item->status,
@@ -172,7 +179,7 @@ class PaeProtocoloController extends Controller
 
         return response()->json([
             'protocolo'    => $protocolo->num_protocolo,
-            'acompanhamento' => AcompanhamentoProtocolo::de($protocolo),
+            'acompanhamento' => AcompanhamentoProtocolo::de($protocolo, $request->user()),
             'analises'     => $analises,
             'notificacoes' => $this->notificacoes->listarPorProtocolo($protocolo),
             'prazos'       => $this->prazos->resumo($protocolo),
@@ -183,38 +190,22 @@ class PaeProtocoloController extends Controller
         ]);
     }
 
-    public function changeStatus(Request $request, PaeProtocolo $paeProtocolo): JsonResponse
+    public function changeStatus(AlterarStatusRequest $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
     {
-        $data = $request->validate([
-            'novo_status' => ['required', 'string', Rule::in(array_keys(PaeProtocoloStatus::toSelectArray()))],
-            'obs' => ['nullable', 'string', 'max:500'],
-        ]);
+        $protocolo = $this->service->changeStatus($paeProtocolo, $request->status(), $request->user(), $request->observacao());
 
-        $novoStatus = PaeProtocoloStatus::from($data['novo_status']);
+        return back()->with('success', "Protocolo em {$protocolo->status->getLabel()}.");
+    }
 
-        $paeProtocolo = $this->service->changeStatus(
-            $paeProtocolo,
-            $novoStatus,
-            $request->user(),
-            $data['obs'] ?? ''
-        );
+    public function reabrirAnalise(JustificarRetomadaRequest $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
+    {
+        $this->service->reabrirAnalise($paeProtocolo, $request->user(), $request->observacao());
 
-        return response()->json([
-            'message' => "Status atualizado para {$novoStatus->getLabel()}.",
-            'protocolo' => [
-                'id' => $paeProtocolo->id,
-                'status' => $paeProtocolo->status->value,
-                'status_label' => $paeProtocolo->status->getLabel(),
-            ],
-        ]);
+        return back()->with('success', 'Análise reaberta.');
     }
 
     public function assign(Request $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
     {
-        if (!$paeProtocolo->status->isAssignableStatus()) {
-            abort(422, 'Protocolo nao pode ser atribuido no status atual.');
-        }
-
         $data = $request->validate([
             'analista_id' => ['required', 'integer', 'exists:users,id'],
         ]);
@@ -230,7 +221,7 @@ class PaeProtocoloController extends Controller
     {
         $this->prazos->definirNotificacaoFeam($paeProtocolo, $request->validated()['dt_notificacao_feam'], $request->user());
 
-        return back()->with('success', 'Data da notificacao da FEAM atualizada e prazo recalculado.');
+        return back()->with('success', 'Data da notificação da FEAM atualizada e prazo recalculado.');
     }
 
     public function emitirCcpae(EmitirCcpaeRequest $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
@@ -238,15 +229,15 @@ class PaeProtocoloController extends Controller
         $ccpae = $this->ccpae->emitir($paeProtocolo, EmitirCcpaeDTO::fromArray($request->validated()), $request->user());
 
         return redirect()->route('pae.protocolos.index', ['status' => 'ccpae'])
-            ->with('success', "CCPAE {$ccpae->codigo} emitido, vigente ate {$ccpae->dt_vencimento->format('d/m/Y')}.");
+            ->with('success', "CCPAE {$ccpae->codigo} emitido, vigente até {$ccpae->dt_vencimento->format('d/m/Y')}.");
     }
 
     public function relacionar(Request $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
     {
         $novo = $this->service->relacionar($paeProtocolo, $request->user());
 
-        return redirect()->route('pae.index', ['protocolo_id' => $novo->id])
-            ->with('success', "Protocolo {$novo->num_protocolo} criado como versao relacionada.");
+        return $this->paraAPasta($novo)
+            ->with('success', "Protocolo {$novo->num_protocolo} criado como versão relacionada.");
     }
 
     public function destroy(PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
@@ -272,7 +263,7 @@ class PaeProtocoloController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $filters = $request->only(['search', 'status', 'analista_id', 'data_inicio', 'data_fim']);
+        $filters = $request->only(self::FILTROS);
         $protocolos = $this->service->list($filters, 1000)->items();
 
         $headers = ['ID', 'Numero', 'Status', 'Analista', 'Data Entrada', 'Limite Análise'];

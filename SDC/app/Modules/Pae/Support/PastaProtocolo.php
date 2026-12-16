@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Pae\Support;
 
+use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
 
 /**
- * Dados do protocolo que toda tela da pasta (relatorio, ficha, DCO, evacuacao,
- * simulados, anexos e checklist) recebe, incluindo as versoes do mesmo processo
- * e o andamento do checklist.
+ * Dados do protocolo que toda tela da pasta (anexos e checklist) recebe,
+ * incluindo as versoes do mesmo processo e o andamento do checklist.
  *
  * Versoes compartilham o prefixo dd.mm.aaaa-NNNN de num_protocolo e mudam so o
  * sufixo -VVV (ver PaeProtocoloService::relacionar e CicloProtocolo).
@@ -19,21 +19,42 @@ final class PastaProtocolo
 {
     private const PADRAO_VERSAO = '/^(\d{2}\.\d{2}\.\d{4}-\d{4})-\d{3}$/';
 
-    /**
-     * @param  array<string, mixed>  $extras  Campos proprios de cada tela.
-     * @return array<string, mixed>
-     */
-    public static function props(PaeProtocolo $protocolo, array $extras = []): array
+    /** @return array<string, mixed> */
+    public static function props(PaeProtocolo $protocolo): array
     {
+        $protocolo->loadMissing('analistaAtual:id,name');
+
         return [
             'id' => $protocolo->id,
             'num_protocolo' => $protocolo->num_protocolo,
             'status' => $protocolo->status?->value,
+            'status_label' => $protocolo->status?->getLabel(),
             'arquivado' => (bool) $protocolo->arquivado,
-            ...$extras,
+            'barragem_nome' => $protocolo->barragem_nome,
+            'empreendedor_nome' => $protocolo->empreendedor_nome,
+            'analista_nome' => $protocolo->analistaAtual?->name,
             'versoes' => self::versoes($protocolo),
             'checklist' => ProgressoChecklist::doProtocolo($protocolo),
         ];
+    }
+
+    /**
+     * Pasta em que o trabalho parou: na entrada, a triagem; depois, a primeira
+     * incompleta; com tudo respondido, a conclusao.
+     */
+    public static function inicial(PaeProtocolo $protocolo): string
+    {
+        if ($protocolo->status->ehEntrada()) {
+            return PaeChecklistPasta::SLUG_TRIAGEM;
+        }
+
+        foreach (ProgressoChecklist::doProtocolo($protocolo) as $pasta) {
+            if ($pasta['respondidos'] < $pasta['total']) {
+                return $pasta['slug'];
+            }
+        }
+
+        return PaeChecklistPasta::SLUG_CONSOLIDADA;
     }
 
     /**

@@ -89,6 +89,7 @@ enum PaeProtocoloStatus: string
             ],
             self::GERENCIAMENTO => [
                 self::NOTIFICACAO,
+                self::ANALISE,
                 self::ESPERAR_TRATATIVA,
             ],
             self::NOTIFICACAO => [
@@ -104,9 +105,11 @@ enum PaeProtocoloStatus: string
             self::ANALISE => [
                 self::APROVADO,
                 self::REPROVADO,
+                self::NOTIFICACAO,
             ],
             self::APROVADO => [
                 self::CCPAE,
+                self::ANALISE,
             ],
             self::CCPAE => [
                 self::ATIVO_3_ANOS,
@@ -135,12 +138,19 @@ enum PaeProtocoloStatus: string
         return !$this->isTerminal() && !in_array($this, [self::ATIVO_3_ANOS], true);
     }
 
+    /** Antes da admissao: o protocolo ainda esta com a triagem. */
+    public function ehEntrada(): bool
+    {
+        return in_array($this, [self::NOVO, self::ENTRADA_PROCESSO, self::CRIACAO_SDC], true);
+    }
+
+    /** O analista pode ser atribuido ou trocado enquanto a analise nao terminou. */
     public function isAssignableStatus(): bool
     {
         return in_array($this, [
-            self::NOVO,
             self::GERENCIAMENTO,
             self::NOTIFICACAO,
+            self::ANALISE,
             self::ESPERAR_TRATATIVA,
             self::DILACAO,
         ], true);
