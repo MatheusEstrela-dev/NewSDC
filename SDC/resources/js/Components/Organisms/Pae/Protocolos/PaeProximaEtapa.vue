@@ -35,6 +35,11 @@
                 :title="grupo.codigos.join(', ')"
               >{{ rotuloDoGrupo(grupo) }}</Link>
             </span>
+            <Link
+              v-if="impedimento.tela === 'informacoes'"
+              :href="route('pae.protocolo.informacoes', protocoloId)"
+              class="mt-1 inline-block rounded-full border border-slate-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-slate-600 dark:text-blue-300 dark:hover:bg-slate-800"
+            >Informações básicas</Link>
           </li>
         </ul>
 

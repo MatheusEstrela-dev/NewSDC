@@ -14,6 +14,7 @@ use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
 use App\Modules\Pae\Support\AcessoProtocolo;
+use App\Modules\Pae\Support\EdicaoInformacoes;
 use App\Modules\Pae\Support\PaeFundamentosSumarios;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
@@ -27,7 +28,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as LaravelValidator;
 
 /**
- * Triagem de entrada do protocolo: identificacao do PAE, municipios da ZAS e da
+ * Triagem de entrada do protocolo: informacoes basicas, municipios da ZAS e da
  * ZSS e a decisao da CEDEC. Os documentos exigidos (Anexo J) sao respondidos na
  * propria pasta do checklist.
  */
@@ -61,7 +62,7 @@ final class PaeAdmissibilidadeService
         });
     }
 
-    /** A identificacao pode ser corrigida ate o fim do processo; quem muda fica na timeline. */
+    /** Quem muda as informacoes basicas fica na timeline. Quando pode mudar: EdicaoInformacoes. */
     public function identificar(PaeProtocolo $protocolo, IdentificacaoPaeDTO $dados, User $user): void
     {
         $this->gravarIdentificacao($protocolo, static fn (): IdentificacaoPaeDTO => $dados, $user);
@@ -81,9 +82,10 @@ final class PaeAdmissibilidadeService
     private function gravarIdentificacao(PaeProtocolo $protocolo, Closure $dadosPara, User $user): bool
     {
         return DB::transaction(function () use ($protocolo, $dadosPara, $user): bool {
-            $locked = TravaProtocolo::tomarAtivo($protocolo);
-            if ($locked->status->isTerminal()) {
-                throw ValidationException::withMessages(['protocolo' => 'Processo encerrado: a identificação está só para consulta.']);
+            $locked = TravaProtocolo::tomar($protocolo);
+            $bloqueio = EdicaoInformacoes::bloqueio($locked);
+            if ($bloqueio !== null) {
+                throw ValidationException::withMessages(['protocolo' => $bloqueio]);
             }
 
             $dados = $dadosPara($locked);
@@ -98,7 +100,7 @@ final class PaeAdmissibilidadeService
                     ?? PaeProtocolo::textoDeBusca($locked->empreendimento?->empdor?->nome, $locked->empreendimento?->nome),
                 'updated_by' => $user->id,
             ])->save();
-            TimelinePae::registrar($locked, 'identificacao', 'Identificação do PAE atualizada.', $user);
+            TimelinePae::registrar($locked, 'identificacao', 'Informações básicas atualizadas.', $user);
             $this->workflow->iniciarTriagem($locked, $user);
 
             return true;
@@ -340,7 +342,6 @@ final class PaeAdmissibilidadeService
             'decisoes' => $protocolo->decisoesAdmissibilidade->values()->all(),
             'fundamentos_disponiveis' => PaeFundamentosSumarios::ROTULOS,
             'legado_sem_triagem' => ! $protocolo->exigeAdmissao(),
-            'pode_identificar' => $podeEditar && $ativo && ! $protocolo->status->isTerminal(),
             'pode_editar' => $podeEditar && $ativo && $naEntrada,
             'pode_editar_municipios_legados' => $podeEditar && $ativo && $protocolo->admissibilidade_legada_sem_triagem && ! $naEntrada,
             'pode_decidir' => (bool) $usuario?->can('pae.protocolos.validar')

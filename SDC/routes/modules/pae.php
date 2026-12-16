@@ -4,6 +4,7 @@ use App\Modules\Pae\Controllers\PaeAdmissibilidadeController;
 use App\Modules\Pae\Controllers\PaeAnexoController;
 use App\Modules\Pae\Controllers\PaeChecklistController;
 use App\Modules\Pae\Controllers\PaeComunicacaoController;
+use App\Modules\Pae\Controllers\PaeInformacoesController;
 use App\Modules\Pae\Controllers\PaeNotificacaoController;
 use App\Modules\Pae\Controllers\PaeProtocoloController;
 use App\Modules\Pae\Http\Middleware\SoResponsavelAltera;
@@ -68,6 +69,10 @@ Route::prefix('pae')->name('pae.')->middleware(SoResponsavelAltera::class)->grou
         ->withoutScopedBindings()
         ->name('protocolo.checklist.salvar')
         ->middleware('can:pae.protocolos.edit');
+
+    Route::get('/protocolo/{paeProtocolo}/informacoes', PaeInformacoesController::class)
+        ->name('protocolo.informacoes')
+        ->middleware('can:pae.protocolos.view');
 
     Route::put('/protocolo/{paeProtocolo}/identificacao', [PaeAdmissibilidadeController::class, 'identificar'])
         ->name('protocolo.identificacao')

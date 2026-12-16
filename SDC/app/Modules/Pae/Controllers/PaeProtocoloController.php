@@ -23,6 +23,7 @@ use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\AcompanhamentoProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
 use App\Modules\Pae\Support\PastaProtocolo;
+use App\Modules\Pae\Support\TriagemPae;
 use App\Services\Export\CsvExportService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -57,19 +58,17 @@ class PaeProtocoloController extends Controller
         $canCheck      = $canEdit;
         $canPdf        = $user->can('pae.protocolos.view');
 
-        $apenasDe = $podeVerTodos ? null : (int) $user->id;
-
         $protocolos = ProgressoChecklist::anotarListagem($this->prazos->anotarListagem(
             $this->service->list($filters, user: $user),
         ));
 
         return \Inertia\Inertia::render('PaeProtocolosIndex', [
             'protocolos'     => $protocolos,
-            'statistics'     => $this->service->getStatistics($apenasDe),
+            'statistics'     => $this->service->getStatistics($user),
             'filters'        => $filters,
             'statusOptions'  => PaeProtocoloStatus::toSelectArray(),
             'analistas'      => $this->service->analistas(),
-            'empreendedores' => $this->service->empreendedores($apenasDe),
+            'empreendedores' => $this->service->empreendedores($user),
             'canCreate'      => $canCreate,
             'canEdit'        => $canEdit,
             'canDelete'      => $canDelete,
@@ -102,6 +101,11 @@ class PaeProtocoloController extends Controller
     /** @param array<string, int> $consulta */
     private function paraAPasta(PaeProtocolo $protocolo, array $consulta = []): \Illuminate\Http\RedirectResponse
     {
+        // Protocolo novo comeca pelas informacoes basicas: sem elas a CEDEC nao admite.
+        if ($protocolo->status->ehEntrada() && TriagemPae::informacoesQueFaltam($protocolo) !== []) {
+            return redirect()->route('pae.protocolo.informacoes', ['paeProtocolo' => $protocolo->id, ...$consulta]);
+        }
+
         return redirect()->route('pae.protocolo.checklist.show', [
             'paeProtocolo' => $protocolo->id, 'pasta' => PastaProtocolo::inicial($protocolo), ...$consulta,
         ]);
@@ -145,7 +149,7 @@ class PaeProtocoloController extends Controller
             'prazo'            => ['tipo' => 'edicao',      'titulo' => 'Prazo Atualizado'],
             'ccpae'            => ['tipo' => 'analise',     'titulo' => 'CCPAE Emitido'],
             'checklist_gmg83'  => ['tipo' => 'edicao',      'titulo' => 'Checklist GMG 83 atualizado'],
-            'identificacao'    => ['tipo' => 'edicao',      'titulo' => 'Identificação do PAE atualizada'],
+            'identificacao'    => ['tipo' => 'edicao',      'titulo' => 'Informações básicas atualizadas'],
             'anexo_enviado'    => ['tipo' => 'edicao',      'titulo' => 'Anexo enviado'],
             'anexo_removido'   => ['tipo' => 'alerta',      'titulo' => 'Anexo removido'],
             'admissibilidade_triagem' => ['tipo' => 'edicao',  'titulo' => 'Triagem atualizada'],

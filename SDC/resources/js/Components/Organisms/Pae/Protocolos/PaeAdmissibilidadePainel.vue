@@ -20,20 +20,18 @@
         Decisão vigente: <strong>{{ rotuloDecisao(dados.decisao_vigente.tipo) }}</strong>
       </div>
 
-      <form class="modal-serie-cartao space-y-4 rounded-xl p-4" @submit.prevent="identificar">
-        <h4 class="font-semibold modal-serie-titulo">Identificação do PAE</h4>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <FormField v-model="identificacao.barragem_nome" label="Barragem" :maxlength="255" :disabled="!podeIdentificar" :error="identificacao.errors.barragem_nome" />
-          <FormField v-model="identificacao.empreendedor_nome" label="Empreendedor" :maxlength="255" :disabled="!podeIdentificar" :error="identificacao.errors.empreendedor_nome" />
-          <FormSelect v-model="identificacao.municipio_id" label="Município da barragem" :options="opcoesMunicipio" :disabled="!podeIdentificar" :error="identificacao.errors.municipio_id" />
-          <FormField v-model="identificacao.coord_pae_nome" label="Coordenador do PAE" :maxlength="255" :disabled="!podeIdentificar" :error="identificacao.errors.coord_pae_nome" />
-          <FormField v-model="identificacao.coord_pae_email" class="sm:col-span-2" type="email" label="E-mail do coordenador" hint="As notificações são enviadas para este endereço." :maxlength="255" :disabled="!podeIdentificar" :error="identificacao.errors.coord_pae_email" />
+      <section class="modal-serie-cartao rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h4 class="font-semibold modal-serie-titulo">Informações básicas</h4>
+          <Link :href="route('pae.protocolo.informacoes', protocoloId)" class="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">{{ canEdit ? 'Abrir e editar' : 'Abrir' }}</Link>
         </div>
-        <p v-if="identificacao.errors.protocolo" class="text-sm text-red-700 dark:text-red-300">{{ identificacao.errors.protocolo }}</p>
-        <div v-if="podeIdentificar" class="flex justify-end">
-          <Button type="submit" size="sm" :loading="identificacao.processing" :disabled="!identificacao.isDirty">Salvar identificação</Button>
-        </div>
-      </form>
+        <dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div v-for="linha in informacoes" :key="linha.rotulo" class="min-w-0">
+            <dt class="text-xs modal-serie-apoio">{{ linha.rotulo }}</dt>
+            <dd class="mt-0.5 break-words modal-serie-valor">{{ linha.valor || 'Não informado' }}</dd>
+          </div>
+        </dl>
+      </section>
 
       <section v-if="dados.anexo_j && !dados.legado_sem_triagem" class="modal-serie-cartao flex flex-col gap-3 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
@@ -147,14 +145,13 @@
 
 <script setup>
 /**
- * Triagem do protocolo: identificacao do PAE, municipios da ZAS/ZSS e decisao da
- * CEDEC. Os documentos do Anexo J sao respondidos na propria pasta do checklist.
+ * Triagem do protocolo: municipios da ZAS/ZSS e decisao da CEDEC. As informacoes
+ * basicas e os documentos do Anexo J sao preenchidos na pasta do protocolo; aqui
+ * aparecem em resumo, para quem decide.
  */
 import { computed, ref, watch } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import Button from '@/Components/Atoms/Button/Button.vue';
-import FormField from '@/Components/Molecules/Form/FormField.vue';
-import FormSelect from '@/Components/Molecules/Form/FormSelect.vue';
 import PaeAviso from '@/Components/Molecules/Pae/PaeAviso.vue';
 import { formatarDia } from '@/Support/dataLocal';
 import { formatDateTime } from '@/utils/dateFormatter';
@@ -167,10 +164,8 @@ const props = defineProps({
   municipiosDisponiveis: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['atualizado', 'pendente']);
-const CAMPOS_IDENTIFICACAO = ['barragem_nome', 'empreendedor_nome', 'municipio_id', 'coord_pae_nome', 'coord_pae_email'];
 const dados = computed(() => props.admissibilidade);
 const municipioSelecionado = ref('');
-const identificacao = useForm(Object.fromEntries(CAMPOS_IDENTIFICACAO.map((campo) => [campo, ''])));
 const form = useForm({ municipios: [] });
 const decisao = useForm({
   tipo: 'admitido', fundamentacao: '', fundamentos: [], transitorio_confirmado: false,
@@ -180,17 +175,20 @@ const decisao = useForm({
 const podeEditar = computed(() => props.canEdit && dados.value?.pode_editar);
 const podeEditarMunicipiosLegados = computed(() => props.canEdit && dados.value?.pode_editar_municipios_legados);
 const podeEditarMunicipios = computed(() => podeEditar.value || podeEditarMunicipiosLegados.value);
-const podeIdentificar = computed(() => props.canEdit && dados.value?.pode_identificar);
-const opcoesMunicipio = computed(() => props.municipiosDisponiveis.map((m) => ({ value: m.id, label: `${m.nome} / ${m.uf}` })));
+const informacoes = computed(() => {
+  const valor = dados.value?.identificacao ?? {};
+  return [
+    { rotulo: 'Empreendedor responsável', valor: valor.empreendedor_nome },
+    { rotulo: 'Barragem', valor: valor.barragem_nome },
+    { rotulo: 'Município da barragem', valor: valor.municipio_nome },
+    { rotulo: 'Coordenador do PAE', valor: [valor.coord_pae_nome, valor.coord_pae_email].filter(Boolean).join(' · ') },
+  ];
+});
 
-// `defaults` alinha o ponto de partida: isDirty passa a dizer o que falta salvar.
-// Cada secao salva sozinha, entao a recarga nao pode apagar o que a outra ainda
-// nao salvou; so a troca de protocolo descarta tudo.
+// `defaults` alinha o ponto de partida: isDirty passa a dizer o que falta salvar. A
+// recarga nao apaga o que ainda nao foi salvo; so a troca de protocolo descarta tudo.
 function carregar(descartar = false) {
   const valor = props.admissibilidade;
-  if (descartar || !identificacao.isDirty) {
-    identificacao.defaults(Object.fromEntries(CAMPOS_IDENTIFICACAO.map((campo) => [campo, valor?.identificacao?.[campo] ?? '']))).reset();
-  }
   if (descartar || !form.isDirty) {
     form.defaults({ municipios: (valor?.municipios || []).map(({ municipio_id, na_zas, na_zss }) => ({ municipio_id, na_zas, na_zss })) }).reset();
   }
@@ -198,7 +196,7 @@ function carregar(descartar = false) {
 
 carregar(true);
 watch(() => props.admissibilidade, () => carregar());
-watch(() => identificacao.isDirty || form.isDirty || decisao.fundamentacao.trim() !== '', (pendente) => emit('pendente', pendente));
+watch(() => form.isDirty || decisao.fundamentacao.trim() !== '', (pendente) => emit('pendente', pendente));
 watch(() => props.protocoloId, () => carregar(true));
 
 function nomeMunicipio(id) {
@@ -217,19 +215,17 @@ function rotuloDecisao(tipo) {
   return { admitido: 'Admitido', correcao_solicitada: 'Correção solicitada', reprovado_sumariamente: 'Reprovado sumariamente' }[tipo] || tipo;
 }
 
-function enviar(formulario, rota) {
-  formulario.put(route(rota, props.protocoloId), {
+function salvar() {
+  const rota = podeEditarMunicipiosLegados.value ? 'pae.protocolo.admissibilidade.municipios' : 'pae.protocolo.admissibilidade.salvar';
+  form.put(route(rota, props.protocoloId), {
     preserveScroll: true,
     preserveState: true,
     onSuccess: () => {
-      formulario.defaults();
+      form.defaults();
       emit('atualizado');
     },
   });
 }
-
-const identificar = () => enviar(identificacao, 'pae.protocolo.identificacao');
-const salvar = () => enviar(form, podeEditarMunicipiosLegados.value ? 'pae.protocolo.admissibilidade.municipios' : 'pae.protocolo.admissibilidade.salvar');
 
 function decidir() {
   decisao.transform((dadosForm) => ({

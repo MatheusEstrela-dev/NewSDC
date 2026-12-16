@@ -7,6 +7,7 @@ namespace App\Modules\Pae\Models;
 use App\Modules\Notificacoes\Contracts\Rastreavel;
 use App\Modules\Notificacoes\Support\TrilhaDeAcoes;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
+use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\PrazoAnalise;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -47,6 +48,11 @@ class PaeProtocolo extends Model implements Rastreavel
         'municipio_id',
         'coord_pae_nome',
         'coord_pae_email',
+        'coord_mun_def_civ',
+        'coord_mun_compdec',
+        'metodo_construtivo',
+        'num_zas',
+        'nivel_emergencia',
         'dt_notificacao_feam',
         'dt_notificacao_feam_estimada',
         'ciclos_esgotados_em',
@@ -65,6 +71,8 @@ class PaeProtocolo extends Model implements Rastreavel
         'ciclos_esgotados_em' => 'date',
         'admissibilidade_legada_sem_triagem' => 'boolean',
         'admissibilidade_triagem_versao' => 'integer',
+        'num_zas' => 'integer',
+        'nivel_emergencia' => 'integer',
     ];
 
     protected static function newFactory()
@@ -213,10 +221,19 @@ class PaeProtocolo extends Model implements Rastreavel
         return $query->where('arquivado', false);
     }
 
-    /** O que cabe a quem nao e gestor: o que ele analisa e o que ele mesmo abriu, ainda sem analista. */
-    public function scopeDoUsuario($query, int $usuarioId)
+    /** O que a pessoa enxerga na lista (AcessoProtocolo): tudo, ou os seus e, se ela atribui, os que esperam analista. */
+    public function scopeVisiveisPara($query, User $user)
     {
-        return $query->whereAny(['analista_atual_id', 'created_by', 'user_id'], '=', $usuarioId);
+        if (AcessoProtocolo::veTodos($user)) {
+            return $query;
+        }
+
+        return $query->where(static function ($consulta) use ($user): void {
+            $consulta->whereAny(['analista_atual_id', 'created_by', 'user_id'], '=', $user->id);
+            if ($user->can('pae.protocolos.atribuir')) {
+                $consulta->orWhereNull('analista_atual_id');
+            }
+        });
     }
 
     public function scopePorStatus($query, PaeProtocoloStatus $status)

@@ -32,9 +32,9 @@
           </dl>
           <div v-if="podeEnviar && sugestao" class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p class="text-xs text-slate-500 dark:text-slate-400">
-              Barragem, empreendedor e município podem preencher a identificação do protocolo. Só os campos vazios mudam.
+              Barragem, empreendedor e município podem preencher as informações básicas do protocolo. Só os campos vazios mudam.
             </p>
-            <Button class="w-full sm:w-auto" variant="primary" size="sm" :loading="identificando" @click="usarNaIdentificacao">Usar na identificação</Button>
+            <Button class="w-full sm:w-auto" variant="primary" size="sm" :loading="identificando" @click="usarNaIdentificacao">Usar nas informações básicas</Button>
           </div>
         </template>
       </div>
@@ -293,7 +293,7 @@ async function aoConcluirEnvio(enviados) {
   lerPdfs(pdfs);
 }
 
-// O servidor completa so os campos vazios da identificacao; o que ja foi preenchido prevalece.
+// O servidor completa so os campos vazios das informacoes basicas; o que ja foi preenchido prevalece.
 function usarNaIdentificacao() {
   router.put(route('pae.protocolo.identificacao.completar', props.protocoloId), leitura.valores, {
     preserveScroll: true,

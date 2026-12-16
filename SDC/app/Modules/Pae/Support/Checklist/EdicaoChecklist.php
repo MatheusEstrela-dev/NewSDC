@@ -26,7 +26,7 @@ final class EdicaoChecklist
             PaeProtocoloStatus::ENTRADA_PROCESSO,
             PaeProtocoloStatus::CRIACAO_SDC => $pasta->ehTriagem()
                 ? null
-                : 'Esta pasta é liberada depois da admissão do protocolo e da atribuição do analista.',
+                : 'Esta pasta abre depois que a CEDEC admitir o protocolo e atribuir o analista. Antes disso, preencha as Informações básicas e o Anexo J.',
             PaeProtocoloStatus::GERENCIAMENTO,
             PaeProtocoloStatus::ANALISE,
             PaeProtocoloStatus::ESPERAR_TRATATIVA,

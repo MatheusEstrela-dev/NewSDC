@@ -19,6 +19,7 @@ final class TriagemPae
 {
     public const AGUARDA_DECISAO = 'Triagem completa: aguardando a decisão da CEDEC.';
 
+    /** Informacoes basicas sem as quais a CEDEC nao admite. */
     private const IDENTIFICACAO_OBRIGATORIA = [
         'barragem_nome' => 'barragem',
         'empreendedor_nome' => 'empreendedor',
@@ -31,7 +32,9 @@ final class TriagemPae
     }
 
     /**
-     * @return list<array{mensagem: string, itens: list<array{codigo: string, pasta: string, pasta_slug: string}>}>
+     * `tela` leva a pessoa aonde a falta se resolve, quando nao e um item do checklist.
+     *
+     * @return list<array{mensagem: string, itens: list<array{codigo: string, pasta: string, pasta_slug: string}>, tela?: string}>
      */
     public static function impedimentos(PaeProtocolo $protocolo, AvaliacaoChecklist $anexoJ, bool $paraAdmitir = true): array
     {
@@ -42,15 +45,21 @@ final class TriagemPae
             $impedimentos[] = ['mensagem' => 'Confirme os municípios da ZAS e da ZSS.', 'itens' => []];
         }
 
-        $faltam = array_keys(array_filter(
-            array_flip(self::IDENTIFICACAO_OBRIGATORIA),
-            static fn (string $campo): bool => $protocolo->getAttribute($campo) === null,
-        ));
+        $faltam = self::informacoesQueFaltam($protocolo);
         if ($paraAdmitir && $faltam !== []) {
-            $impedimentos[] = ['mensagem' => 'Preencha a identificação do PAE: '.implode(', ', $faltam).'.', 'itens' => []];
+            $impedimentos[] = ['mensagem' => 'Preencha as informações básicas: '.implode(', ', $faltam).'.', 'itens' => [], 'tela' => 'informacoes'];
         }
 
         return $impedimentos;
+    }
+
+    /** @return list<string> */
+    public static function informacoesQueFaltam(PaeProtocolo $protocolo): array
+    {
+        return array_keys(array_filter(
+            array_flip(self::IDENTIFICACAO_OBRIGATORIA),
+            static fn (string $campo): bool => $protocolo->getAttribute($campo) === null,
+        ));
     }
 
     /** Depois da admissao a identificacao pode ser corrigida, nao apagada. */

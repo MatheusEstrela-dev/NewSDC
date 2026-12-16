@@ -33,7 +33,7 @@ final class PaeAdmissibilidadeController extends Controller
     {
         $this->admissibilidade->identificar($paeProtocolo, IdentificacaoPaeDTO::fromArray($request->validated()), $request->user());
 
-        return back()->with('success', 'Identificação do PAE atualizada.');
+        return back()->with('success', 'Informações básicas salvas.');
     }
 
     public function completarIdentificacao(IdentificarPaeRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse
@@ -41,8 +41,8 @@ final class PaeAdmissibilidadeController extends Controller
         $preencheu = $this->admissibilidade->completarIdentificacao($paeProtocolo, IdentificacaoPaeDTO::fromArray($request->validated()), $request->user());
 
         return $preencheu
-            ? back()->with('success', 'Campos vazios da identificação preenchidos com os dados do PDF.')
-            : back()->with('info', 'A identificação já estava preenchida: nada mudou.');
+            ? back()->with('success', 'Informações básicas completadas com os dados do PDF. O que já estava preenchido não mudou.')
+            : back()->with('info', 'As informações básicas já estavam preenchidas: nada mudou.');
     }
 
     public function salvar(SalvarMunicipiosRequest $request, PaeProtocolo $paeProtocolo): RedirectResponse

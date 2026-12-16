@@ -447,6 +447,7 @@ export function useBreadcrumb() {
             PaeProtocolosIndex: [inicio, aqui('PAE')],
             PaeChecklist: [inicio, pae, protocolo, aqui(props?.checklist?.nome ?? 'Checklist')],
             PaeAnexos: [inicio, pae, protocolo, aqui('Anexos')],
+            PaeInformacoes: [inicio, pae, protocolo, aqui('Informações básicas')],
         };
 
         return trilhas[componentName] ?? null;

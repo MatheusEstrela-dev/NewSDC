@@ -11,6 +11,7 @@ use App\Modules\Pae\Domain\ContextoTransicao;
 use App\Modules\Pae\Domain\Events\ProtocoloEnviadoV1;
 use App\Modules\Pae\Domain\Exceptions\TransicaoProibidaException;
 use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
+use App\Modules\Pae\DTOs\IdentificacaoPaeDTO;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeEmpnto;
 use App\Modules\Pae\Models\PaeProtocolo;
@@ -65,8 +66,8 @@ class PaeProtocoloService extends BaseService
             ? $query->where('arquivado', true)
             : $query->ativo();
 
-        if ($user !== null && ! AcessoProtocolo::veTodos($user)) {
-            $query->doUsuario($user->id);
+        if ($user !== null) {
+            $query->visiveisPara($user);
         }
 
         $busca = trim((string) ($filters['search'] ?? ''));
@@ -155,10 +156,10 @@ class PaeProtocoloService extends BaseService
     }
 
     /** @return Collection<int, array{value: string, label: string}> */
-    public function empreendedores(?int $apenasDe = null): Collection
+    public function empreendedores(User $user): Collection
     {
         return PaeProtocolo::query()
-            ->when($apenasDe !== null, static fn ($consulta) => $consulta->doUsuario($apenasDe))
+            ->visiveisPara($user)
             ->whereNotNull('empreendedor_nome')
             ->distinct()->orderBy('empreendedor_nome')->pluck('empreendedor_nome')
             ->map(static fn (string $nome): array => ['value' => $nome, 'label' => $nome]);
@@ -359,11 +360,7 @@ class PaeProtocoloService extends BaseService
                 'dt_entrada'          => now()->toDateString(),
                 'pae_empnto_id'       => $base->pae_empnto_id,
                 'empnto_search'       => $base->empnto_search,
-                'barragem_nome'       => $base->barragem_nome,
-                'empreendedor_nome'   => $base->empreendedor_nome,
-                'municipio_id'        => $base->municipio_id,
-                'coord_pae_nome'      => $base->coord_pae_nome,
-                'coord_pae_email'     => $base->coord_pae_email,
+                ...$base->only(IdentificacaoPaeDTO::campos()),
                 'protocolo_origem_id' => $base->id,
             ]);
 
@@ -434,10 +431,9 @@ class PaeProtocoloService extends BaseService
         return $paeProtocolo->fresh();
     }
 
-    public function getStatistics(?int $apenasDe = null): array
+    public function getStatistics(User $user): array
     {
-        $base = fn () => PaeProtocolo::ativo()
-            ->when($apenasDe !== null, static fn ($consulta) => $consulta->doUsuario($apenasDe));
+        $base = fn () => PaeProtocolo::ativo()->visiveisPara($user);
 
         return [
             'total' => $base()->count(),
