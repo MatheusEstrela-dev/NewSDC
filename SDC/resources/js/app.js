@@ -7,6 +7,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from 'ziggy-js';
+import { tituloDaAba } from '@/Support/tituloDaAba';
 import { startLoading, stopLoading } from '@/Composables/usePageLoading';
 import { abrirSelectNoClique } from '@/Support/selectNoClique';
 const recoverFromStaleBuild = async () => {
@@ -240,8 +241,6 @@ const registerServiceWorker = async () => {
     }
 };
 
-const appName = import.meta.env.VITE_APP_NAME || 'SDC';
-
 await initAxios();
 // Best-effort: anexa header X-Client-IP em toda request (WebRTC + ipify).
 // Cobre Inertia router (POST /login, navegacao) E axios (XHR diretos).
@@ -250,7 +249,7 @@ installClientIpInterceptor({ router });
 abrirSelectNoClique();
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    title: tituloDaAba,
     resolve: (name) => {
         loadPageCSS(name);
         return resolvePageComponent(
