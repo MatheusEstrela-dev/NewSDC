@@ -154,7 +154,6 @@ function removerItem(item) {
         :eventos="itens"
         :data-inicial="`${competencia.ano}-${String(competencia.mes).padStart(2, '0')}-01`"
         :pode-montar="podeConfigurar"
-        texto-vazio="Nenhum item de cronograma neste período."
         @mudar-mes="carregar"
         @selecionar-dia="novoItem"
         @selecionar-vaga="editarItem"

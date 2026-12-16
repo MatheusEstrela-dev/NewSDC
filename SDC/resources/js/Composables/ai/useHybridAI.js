@@ -1,37 +1,39 @@
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onUnmounted } from 'vue';
 
 import AIWorkerUrl from '../../Workers/ai.worker.js?url';
 
 export function useHybridAI() {
     const isReady = ref(false);
+    // Sem o Python do navegador o assistente responde so pelo servidor.
+    const isLocalUnavailable = ref(false);
     const isThinking = ref(false);
     const error = ref(null);
     const worker = ref(null);
     const currentResponse = ref('');
 
-    const initWorker = () => {
+    /**
+     * Liga a parte local da IA. Chamar ao abrir o assistente, nao ao montar a
+     * tela: o Pyodide tem cerca de 8 MB e o assistente esta no topo de todas.
+     */
+    const start = () => {
+        if (worker.value || isLocalUnavailable.value) return;
+
         try {
-            if (typeof Worker !== 'undefined') {
-                const blobContent = `import "${AIWorkerUrl}";`;
-                const blob = new Blob([blobContent], { type: 'application/javascript' });
-                const workerUrl = URL.createObjectURL(blob);
+            // URL absoluta: dentro de um worker blob: um caminho "/build/..." nao resolve.
+            const scriptUrl = new URL(AIWorkerUrl, window.location.origin).href;
+            const blob = new Blob([`import "${scriptUrl}";`], { type: 'application/javascript' });
 
-                worker.value = new Worker(workerUrl, { type: 'module' });
-
-                worker.value.onmessage = (e) => {
-                    const { type, message } = e.data;
-                    if (type === 'READY') isReady.value = true;
-                    if (type === 'ERROR') {
-                        error.value = message;
-                    }
-                };
-
-                worker.value.onerror = () => {
-                    isReady.value = false;
-                };
-            }
-        } catch (e) {
-            isReady.value = false;
+            worker.value = new Worker(URL.createObjectURL(blob), { type: 'module' });
+            worker.value.onmessage = ({ data }) => {
+                if (data.type === 'READY') isReady.value = true;
+                if (data.type === 'ERROR' && !isReady.value) isLocalUnavailable.value = true;
+            };
+            worker.value.onerror = () => {
+                isReady.value = false;
+                isLocalUnavailable.value = true;
+            };
+        } catch {
+            isLocalUnavailable.value = true;
         }
     };
 
@@ -39,12 +41,26 @@ export function useHybridAI() {
         if (worker.value) worker.value.terminate();
     };
 
-    onMounted(() => {
-        initWorker();
-    });
-
     onUnmounted(() => {
         terminateWorker();
+    });
+
+    /** Intencao que o assistente responde sem ir ao servidor; null quando nao reconhece ou falha. */
+    const classify = (prompt) => new Promise((resolve) => {
+        const finish = (intent) => {
+            worker.value.removeEventListener('message', onAnswer);
+            worker.value.removeEventListener('error', onFailure);
+            resolve(intent);
+        };
+        const onFailure = () => finish(null);
+        const onAnswer = ({ data }) => {
+            if (data.type === 'ERROR') finish(null);
+            if (data.type === 'CLASSIFICATION_RESULT') finish(data.payload.isLocal ? data.payload.intent : null);
+        };
+
+        worker.value.addEventListener('message', onAnswer);
+        worker.value.addEventListener('error', onFailure);
+        worker.value.postMessage({ type: 'CLASSIFY', payload: { text: prompt } });
     });
 
     const ask = async (prompt, onChunk = () => {}, onDone = () => {}, convId = null) => {
@@ -52,32 +68,11 @@ export function useHybridAI() {
         currentResponse.value = '';
         error.value = null;
 
-        return new Promise((resolve, reject) => {
-            if (!isReady.value) {
-                handleServerStream(prompt, onChunk, onDone, convId).then(resolve).catch(reject);
-                return;
-            }
+        const intent = isReady.value ? await classify(prompt) : null;
+        if (!intent) return handleServerStream(prompt, onChunk, onDone, convId);
 
-            const handleClassification = async (e) => {
-                const { type, payload } = e.data;
-
-                if (type === 'CLASSIFICATION_RESULT') {
-                    worker.value.removeEventListener('message', handleClassification);
-
-                    if (payload.isLocal) {
-                        const localReply = getLocalResponse(payload.intent);
-                        simulateStream(localReply, onChunk, onDone);
-                        resolve(convId);
-                    } else {
-                        const resolvedConvId = await handleServerStream(prompt, onChunk, onDone, convId);
-                        resolve(resolvedConvId);
-                    }
-                }
-            };
-
-            worker.value.addEventListener('message', handleClassification);
-            worker.value.postMessage({ type: 'CLASSIFY', payload: { text: prompt } });
-        });
+        simulateStream(getLocalResponse(intent), onChunk, onDone);
+        return convId;
     };
 
     const handleServerStream = async (prompt, onChunk, onDone, convId = null) => {
@@ -154,9 +149,8 @@ export function useHybridAI() {
 
     const getLocalResponse = (intent) => {
         const responses = {
-            'local_greeting': "Ola! Sou o Assistente Inteligente da Defesa Civil (NewSDC). Estou operando localmente para maior velocidade. Como posso ajudar com os protocolos hoje?",
-            'local_help': "Posso ajudar com: \n1. Consulta de Protocolos RAT\n2. Alertas Meteorologicos\n3. Gestao de Abrigos\n\nO que voce precisa?",
-            'local_clear': "Historico limpo."
+            'local_greeting': "Olá! Sou o Assistente Inteligente da Defesa Civil (NewSDC). Como posso ajudar com os protocolos hoje?",
+            'local_help': "Posso ajudar com: \n1. Consulta de Protocolos RAT\n2. Alertas Meteorológicos\n3. Gestão de Abrigos\n\nO que você precisa?",
         };
         return responses[intent] || "Processando localmente...";
     };
@@ -178,7 +172,9 @@ export function useHybridAI() {
     };
 
     return {
+        start,
         isReady,
+        isLocalUnavailable,
         isThinking,
         error,
         ask,
