@@ -326,9 +326,10 @@ const situacoes = computed(() => [
 const analistas = computed(() => props.analistas ?? []);
 const empreendedores = computed(() => props.empreendedores ?? []);
 const filters = computed(() => props.filters ?? {});
-const ajudaVazia = computed(() => (props.podeVerTodos
-  ? 'Tente ajustar os filtros de busca.'
-  : 'Aqui aparecem os protocolos que você criou ou que foram atribuídos a você.'));
+const ajudaVazia = computed(() => {
+  if (props.podeVerTodos) return 'Tente ajustar os filtros de busca.';
+  return `Aqui aparecem os protocolos que você criou ou que foram atribuídos a você${props.canAtribuir ? ', e os que ainda esperam um analista' : ''}.`;
+});
 const filteredProtocolos = computed(() => (props.protocolos?.data ?? []).map(mapProtocolo));
 const paginatedProtocolos = filteredProtocolos;
 

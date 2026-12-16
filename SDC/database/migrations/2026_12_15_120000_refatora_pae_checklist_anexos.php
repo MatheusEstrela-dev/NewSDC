@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Schema;
  * Migration principal da refatoracao; mudanca de schema dela fica aqui.
  *
  * - Anexos passam a pertencer ao protocolo (antes, a um formulario intermediario).
- * - A identificacao do PAE (barragem, empreendedor, municipio, coordenador) sai do
- *   formulario e vai para o protocolo.
+ * - As informacoes basicas (empreendedor, barragem, municipio, contatos e dados da
+ *   barragem) saem do formulario e vao para o protocolo.
  * - As regras do checklist ganham onde morar: resposta desfavoravel por item e o
  *   retrato do que foi cobrado (notificacao) e do que sustentou o certificado.
  *
@@ -74,7 +74,10 @@ return new class extends Migration
         Schema::table('pae_checklist_itens', fn (Blueprint $table) => $table->dropColumn('resposta_desfavoravel'));
         Schema::table('pae_protocolos', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('municipio_id');
-            $table->dropColumn(['barragem_nome', 'empreendedor_nome', 'coord_pae_nome', 'coord_pae_email']);
+            $table->dropColumn([
+                'barragem_nome', 'empreendedor_nome', 'coord_pae_nome', 'coord_pae_email', 'coord_mun_def_civ',
+                'coord_mun_compdec', 'metodo_construtivo', 'num_zas', 'nivel_emergencia',
+            ]);
         });
     }
 
@@ -86,6 +89,11 @@ return new class extends Migration
             $table->foreignId('municipio_id')->nullable()->index()->constrained('municipios')->nullOnDelete();
             $table->string('coord_pae_nome', 255)->nullable();
             $table->string('coord_pae_email', 255)->nullable();
+            $table->string('coord_mun_def_civ', 255)->nullable();
+            $table->string('coord_mun_compdec', 255)->nullable();
+            $table->string('metodo_construtivo', 100)->nullable();
+            $table->integer('num_zas')->nullable();
+            $table->smallInteger('nivel_emergencia')->nullable()->comment('0 sem emergencia, 1 alerta, 2 a 4 niveis 1 a 3');
         });
 
         // Campo a campo, o valor preenchido mais recente: dois envios simultaneos
@@ -100,7 +108,12 @@ return new class extends Migration
                         AND (p.pae_empnto_id IS NULL OR TRIM(f.emp_responsavel_nome) IS DISTINCT FROM TRIM(p.empnto_search))))[1] AS empreendedor,
                     (ARRAY_AGG(f.municipio_id ORDER BY f.id DESC) FILTER (WHERE f.municipio_id IS NOT NULL))[1] AS municipio_id,
                     (ARRAY_AGG(TRIM(f.coord_pae_nome) ORDER BY f.id DESC) FILTER (WHERE TRIM(f.coord_pae_nome) <> ''))[1] AS coordenador,
-                    (ARRAY_AGG(TRIM(f.coord_pae_email) ORDER BY f.id DESC) FILTER (WHERE TRIM(f.coord_pae_email) <> ''))[1] AS email
+                    (ARRAY_AGG(TRIM(f.coord_pae_email) ORDER BY f.id DESC) FILTER (WHERE TRIM(f.coord_pae_email) <> ''))[1] AS email,
+                    (ARRAY_AGG(TRIM(f.coord_mun_def_civ) ORDER BY f.id DESC) FILTER (WHERE TRIM(f.coord_mun_def_civ) <> ''))[1] AS def_civ,
+                    (ARRAY_AGG(TRIM(f.coord_mun_compdec) ORDER BY f.id DESC) FILTER (WHERE TRIM(f.coord_mun_compdec) <> ''))[1] AS compdec,
+                    (ARRAY_AGG(TRIM(f.metodo_construtivo) ORDER BY f.id DESC) FILTER (WHERE TRIM(f.metodo_construtivo) <> ''))[1] AS metodo,
+                    (ARRAY_AGG(f.num_zas ORDER BY f.id DESC) FILTER (WHERE f.num_zas IS NOT NULL))[1] AS zas,
+                    (ARRAY_AGG(f.nivel_emergencia ORDER BY f.id DESC) FILTER (WHERE f.nivel_emergencia IS NOT NULL))[1] AS nivel
                 FROM pae_forms f
                 JOIN pae_protocolos p ON p.id = f.pae_protocolo_id
                 WHERE f.deleted_at IS NULL
@@ -111,7 +124,12 @@ return new class extends Migration
                 empreendedor_nome = LEFT(COALESCE(ficha.empreendedor, NULLIF(TRIM(d.nome), '')), 255),
                 municipio_id = COALESCE(ficha.municipio_id, e.municipio_id),
                 coord_pae_nome = LEFT(COALESCE(ficha.coordenador, NULLIF(TRIM(e.coordenador), '')), 255),
-                coord_pae_email = LEFT(COALESCE(ficha.email, NULLIF(TRIM(e.email_coord), '')), 255)
+                coord_pae_email = LEFT(COALESCE(ficha.email, NULLIF(TRIM(e.email_coord), '')), 255),
+                coord_mun_def_civ = ficha.def_civ,
+                coord_mun_compdec = ficha.compdec,
+                metodo_construtivo = ficha.metodo,
+                num_zas = ficha.zas,
+                nivel_emergencia = ficha.nivel
             FROM pae_protocolos alvo
             LEFT JOIN ficha ON ficha.pae_protocolo_id = alvo.id
             LEFT JOIN pae_empntos e ON e.id = alvo.pae_empnto_id
@@ -210,7 +228,7 @@ return new class extends Migration
         $protocolo = DB::table('pae_protocolos')->where('id', $form->pae_protocolo_id)->first();
         $municipio = static fn ($id): ?string => $id === null ? null : DB::table('municipios')->where('id', $id)->value('nome');
 
-        // Identificacao: so o que difere do que foi para o protocolo (segundo formulario).
+        // Informacoes basicas: so o que difere do que foi para o protocolo (segundo formulario).
         $divergentes = array_filter([
             'Barragem' => [$form->barragem_nome, $protocolo->barragem_nome],
             'Empreendedor' => [
@@ -220,15 +238,15 @@ return new class extends Migration
             'Município' => [$municipio($form->municipio_id), $municipio($protocolo->municipio_id)],
             'Coordenador do PAE' => [$form->coord_pae_nome, $protocolo->coord_pae_nome],
             'E-mail do coordenador' => [$form->coord_pae_email, $protocolo->coord_pae_email],
+            'Coordenador Municipal de Defesa Civil' => [$form->coord_mun_def_civ, $protocolo->coord_mun_def_civ],
+            'Coordenador Municipal (Compdec)' => [$form->coord_mun_compdec, $protocolo->coord_mun_compdec],
+            'Método construtivo' => [$form->metodo_construtivo, $protocolo->metodo_construtivo],
+            'Número de ZAS' => [$form->num_zas, $protocolo->num_zas],
+            'Nível de emergência' => [$form->nivel_emergencia, $protocolo->nivel_emergencia],
         ], fn (array $par): bool => $this->normalizar($par[0]) !== $this->normalizar($par[1]));
 
         return array_filter(array_map(static fn ($valor): string => trim((string) $valor), [
             ...array_map(static fn (array $par) => $par[0], $divergentes),
-            'Método construtivo' => $form->metodo_construtivo,
-            'Número de ZAS' => $form->num_zas,
-            'Nível de emergência' => $form->nivel_emergencia,
-            'Coordenador Municipal de Defesa Civil' => $form->coord_mun_def_civ,
-            'Coordenador Municipal (Compdec)' => $form->coord_mun_compdec,
             'Objetivo' => $this->normalizar($form->objetivo) === $this->normalizar(self::OBJETIVO_PADRAO) ? null : $form->objetivo,
             'Contextualização' => $this->normalizar($form->contexto) === $this->normalizar(self::CONTEXTO_PADRAO) ? null : $form->contexto,
             'Apontamentos técnicos' => $this->textoDosItens('pae_form_apontamentos', (int) $form->id),

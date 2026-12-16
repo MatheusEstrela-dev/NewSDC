@@ -66,7 +66,7 @@ export const ROTULOS_LEITURA = {
   data_exercicio: 'Data do exercício simulado',
 };
 
-/** Campos da identificacao do protocolo que a leitura consegue sugerir. */
+/** Informacoes basicas do protocolo que a leitura consegue sugerir. */
 export function leituraParaIdentificacao(leitura) {
   const campos = leitura?.campos ?? {};
 

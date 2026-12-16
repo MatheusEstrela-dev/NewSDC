@@ -151,11 +151,12 @@
 
 <script setup>
 /**
- * Pasta do protocolo PAE: os anexos e as pastas do checklist GMG 83. Cada item
- * e uma rota propria; a pasta so liga as telas, sem regra de negocio.
+ * Pasta do protocolo PAE: informacoes basicas, anexos e as pastas do checklist
+ * GMG 83. Cada item e uma rota propria; a pasta so liga as telas, sem regra de
+ * negocio.
  */
 import { useMobile } from '@/Composables/useMobile';
-import { FolderIcon, FolderOpenIcon, PaperClipIcon } from '@heroicons/vue/24/outline';
+import { BuildingOffice2Icon, FolderIcon, FolderOpenIcon, PaperClipIcon } from '@heroicons/vue/24/outline';
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 
@@ -218,6 +219,7 @@ function checklistDe(id) {
 
 function itensDe(id) {
   return [
+    { id: 'informacoes', label: 'Informações básicas', icon: BuildingOffice2Icon, href: route('pae.protocolo.informacoes', { paeProtocolo: id, ...consulta.value }) },
     { id: 'anexos', label: 'Anexos', icon: PaperClipIcon, href: route('pae.protocolo.anexos.index', { paeProtocolo: id, ...consulta.value }) },
   ];
 }
