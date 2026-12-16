@@ -17,7 +17,6 @@ class SecurityHeaders
         $response->headers->set('X-XSS-Protection', '1; mode=block');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
 
         $isLocal = app()->environment(['local', 'development']);
@@ -33,6 +32,12 @@ class SecurityHeaders
             : $this->buildCspHeader($isLocal, $isNativePHP, $viteDevActive);
 
         $response->headers->set('Content-Security-Policy', $csp);
+
+        // Sem HTTPS o navegador ignora este cabecalho e acusa erro no console em toda
+        // tela: e o caso de quem abre o sistema pelo IP da rede.
+        if ($request->secure() || app()->environment('production')) {
+            $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+        }
 
         if (app()->environment('production')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
