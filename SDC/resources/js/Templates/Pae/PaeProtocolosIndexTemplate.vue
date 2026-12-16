@@ -312,6 +312,7 @@ function mapProtocolo(p) {
     comunicacoesPendentes: Number(p.comunicacoes_pendentes_count || 0),
     correcaoPrazoVencido: !!p.correcao_prazo_vencido,
     checklist: p.checklist ?? { total: 0, respondidos: 0, pendencias: 0 },
+    podeAlterar: !!p.pode_alterar,
     podeAtribuir: !!p.pode_atribuir,
     podeEmitirCcpae: !!p.pode_emitir_ccpae,
     arquivado,
@@ -454,8 +455,8 @@ function confirmArchive() {
       protocoloIdToArchive.value = null;
       protocoloJaArquivado.value = false;
     },
-    onError: () => {
-      toast(`Não foi possível ${acao} o protocolo. Tente novamente.`, 'error');
+    onError: ({ protocolo }) => {
+      toast(protocolo ?? `Não foi possível ${acao} o protocolo. Tente novamente.`, 'error');
     },
     onFinish: () => {
       archiveLoading.value = false;

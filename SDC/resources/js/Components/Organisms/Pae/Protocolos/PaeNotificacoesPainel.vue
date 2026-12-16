@@ -17,7 +17,7 @@
         <template v-if="coordenadorEmail">O aviso vai para <strong class="break-all">{{ coordenadorEmail }}</strong>.</template>
         <span v-else class="font-semibold text-amber-700 dark:text-amber-300">Sem e-mail do coordenador na identificação: a notificação fica registrada só no sistema.</span>
       </p>
-      <FormField v-model="formEmissao.num_sei" label="Número SEI da notificação" required :error="formEmissao.errors.num_sei || formEmissao.errors.notificacao" />
+      <FormField v-model="formEmissao.num_sei" label="Número SEI da notificação" required :error="formEmissao.errors.num_sei || formEmissao.errors.notificacao || formEmissao.errors.protocolo" />
       <FormTextarea v-model="formEmissao.obs" label="Observação" :error="formEmissao.errors.obs" />
       <div class="flex justify-end">
         <Button type="submit" variant="warning" :disabled="formEmissao.processing || !formEmissao.num_sei">Emitir notificação</Button>
@@ -62,13 +62,13 @@
 
       <form v-if="acao === 'devolutiva' && alvo === n.id" class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="registrarDevolutiva(n.id)">
         <div class="min-w-0 flex-1">
-          <FormDateField v-model="devolutiva.dt_devolutiva" label="Data da devolutiva" required :error="devolutiva.errors.dt_devolutiva || devolutiva.errors.devolutiva" />
+          <FormDateField v-model="devolutiva.dt_devolutiva" label="Data da devolutiva" required :error="devolutiva.errors.dt_devolutiva || devolutiva.errors.devolutiva || devolutiva.errors.protocolo" />
         </div>
         <Button type="submit" variant="success" :disabled="devolutiva.processing || !devolutiva.dt_devolutiva">Salvar</Button>
       </form>
 
       <form v-if="acao === 'dilacao' && alvo === n.id" class="mt-3 space-y-3" @submit.prevent="registrarDilacao(n.id)">
-        <FormField v-model="dilacao.dias_adicionais" type="number" label="Dias adicionais" required :error="dilacao.errors.dias_adicionais || dilacao.errors.dilacao" />
+        <FormField v-model="dilacao.dias_adicionais" type="number" label="Dias adicionais" required :error="dilacao.errors.dias_adicionais || dilacao.errors.dilacao || dilacao.errors.protocolo" />
         <FormTextarea v-model="dilacao.justificativa" label="Justificativa" required :error="dilacao.errors.justificativa" />
         <div class="flex justify-end">
           <Button type="submit" variant="primary" :disabled="dilacao.processing || !dilacao.dias_adicionais || !dilacao.justificativa">Salvar dilação</Button>

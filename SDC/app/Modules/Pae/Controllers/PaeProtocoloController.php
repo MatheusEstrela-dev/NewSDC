@@ -19,6 +19,7 @@ use App\Modules\Pae\Services\PaeComunicacaoService;
 use App\Modules\Pae\Services\PaeNotificacaoService;
 use App\Modules\Pae\Services\PaePrazoService;
 use App\Modules\Pae\Services\PaeProtocoloService;
+use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\AcompanhamentoProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
 use App\Modules\Pae\Support\PastaProtocolo;
@@ -47,9 +48,8 @@ class PaeProtocoloController extends Controller
         $filters = $request->only(self::FILTROS);
 
         $user          = $request->user();
-        $rolesGestores = ['Gestor', 'Administrador', 'admin', 'super-admin', 'Desenvolvedor'];
-        $podeVerTodos  = $user->hasAnyRole($rolesGestores);
-        $canAtribuir   = $user->hasAnyRole($rolesGestores);
+        $podeVerTodos  = AcessoProtocolo::veTodos($user);
+        $canAtribuir   = $user->can('pae.protocolos.atribuir');
         $canCreate     = $user->can('pae.protocolos.create');
         $canEdit       = $user->can('pae.protocolos.edit');
         $canDelete     = $user->can('pae.protocolos.delete');
@@ -60,7 +60,7 @@ class PaeProtocoloController extends Controller
         $apenasDe = $podeVerTodos ? null : (int) $user->id;
 
         $protocolos = ProgressoChecklist::anotarListagem($this->prazos->anotarListagem(
-            $this->service->list([...$filters, 'apenas_do_usuario' => $apenasDe]),
+            $this->service->list($filters, user: $user),
         ));
 
         return \Inertia\Inertia::render('PaeProtocolosIndex', [

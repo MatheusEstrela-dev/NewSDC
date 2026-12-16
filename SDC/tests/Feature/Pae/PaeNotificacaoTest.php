@@ -137,6 +137,7 @@ class PaeNotificacaoTest extends TestCase
         $user->givePermissionTo('pae.protocolos.edit');
 
         $protocolo = $this->protocoloDelegado();
+        $protocolo->update(['analista_atual_id' => $user->id]);
 
         $this->actingAs($user)
             ->post(route('pae.protocolo.notificacoes.store', $protocolo), [

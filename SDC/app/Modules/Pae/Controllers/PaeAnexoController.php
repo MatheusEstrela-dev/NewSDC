@@ -12,6 +12,7 @@ use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Requests\StorePaeAnexoRequest;
 use App\Modules\Pae\Services\PaeAnexoService;
 use App\Modules\Pae\Services\PaeLeituraPdfService;
+use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\EdicaoAnexos;
 use App\Modules\Pae\Support\PastaProtocolo;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +31,8 @@ final class PaeAnexoController extends Controller
 
     public function index(Request $request, PaeProtocolo $paeProtocolo): Response
     {
-        $bloqueioEnvio = EdicaoAnexos::bloqueioEnvio($paeProtocolo);
+        $deOutroAnalista = AcessoProtocolo::aviso($request->user(), $paeProtocolo);
+        $bloqueioEnvio = $deOutroAnalista ?? EdicaoAnexos::bloqueioEnvio($paeProtocolo);
         $podeEditar = ($request->user()?->can('pae.protocolos.edit') ?? false) && ! $request->boolean('readonly');
 
         return Inertia::render('PaeAnexos', [
@@ -39,7 +41,7 @@ final class PaeAnexoController extends Controller
             'categorias' => CategoriaAnexo::opcoes(),
             'bloqueio' => $bloqueioEnvio,
             'pode_enviar' => $podeEditar && $bloqueioEnvio === null,
-            'pode_remover' => $podeEditar && EdicaoAnexos::bloqueioRemocao($paeProtocolo) === null,
+            'pode_remover' => $podeEditar && $deOutroAnalista === null && EdicaoAnexos::bloqueioRemocao($paeProtocolo) === null,
         ]);
     }
 

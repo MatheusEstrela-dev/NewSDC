@@ -49,6 +49,7 @@ final class AcompanhamentoProtocolo
             'responsavel_agora' => self::responsavel($status, $analista, $protocolo->ciclos_esgotados_em !== null),
             'analista' => $analista,
             'arquivado' => (bool) $protocolo->arquivado,
+            'bloqueio' => AcessoProtocolo::aviso($user, $protocolo),
             'max_ciclos_automaticos' => PaeNotificacaoService::MAX_CICLOS_AUTOMATICOS,
             'etapas' => self::ETAPAS,
             'proximas_etapas' => ProximasEtapas::de($protocolo, $user),

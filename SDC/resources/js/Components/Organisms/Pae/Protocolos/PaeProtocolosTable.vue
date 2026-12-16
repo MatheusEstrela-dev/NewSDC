@@ -72,13 +72,13 @@
                   resource="protocolos"
                   :actions="[
                     { action: 'view',    handler: () => $emit('view', protocolo.id) },
-                    { action: 'edit',    handler: () => $emit('edit', protocolo.id),    allowed: canEdit },
+                    { action: 'edit',    handler: () => $emit('edit', protocolo.id),    allowed: canEdit, oculto: !protocolo.podeAlterar },
                     { action: 'history', aliasOverride: 'view', handler: () => $emit('history', protocolo.id) },
                     { action: 'assign', placement: 'menu', handler: () => $emit('assign', protocolo.id), allowed: canAtribuir, oculto: !protocolo.podeAtribuir },
                     { action: 'check',  placement: 'menu', aliasOverride: 'edit', label: 'Emitir CCPAE', handler: () => $emit('check', protocolo.id), allowed: canCheck, oculto: !protocolo.podeEmitirCcpae },
                     { action: 'pdf',    placement: 'menu', handler: () => $emit('pdf', protocolo.id),    allowed: canPdf },
                     { action: 'relate', placement: 'menu', handler: () => $emit('relate', protocolo.id), allowed: canCreate },
-                    { action: 'archive', placement: 'menu', label: protocolo.arquivado ? 'Desarquivar' : 'Arquivar', handler: () => $emit('archive', protocolo.id) },
+                    { action: 'archive', placement: 'menu', label: protocolo.arquivado ? 'Desarquivar' : 'Arquivar', handler: () => $emit('archive', protocolo.id), oculto: !protocolo.podeAlterar },
                     { action: 'delete', placement: 'menu', handler: () => $emit('delete', protocolo.id), allowed: canDelete },
                   ]"
                 />

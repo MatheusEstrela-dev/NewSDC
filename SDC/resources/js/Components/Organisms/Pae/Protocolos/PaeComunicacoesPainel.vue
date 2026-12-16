@@ -36,7 +36,7 @@
         <label class="block modal-serie-valor">Comprovante do envio (PDF ou imagem)
           <input type="file" accept=".pdf,.png,.jpg,.jpeg" class="mt-1 block w-full text-sm" @change="selecionarArquivo" />
         </label>
-        <p v-if="form.errors.comprovante" class="text-xs text-red-600 dark:text-red-400">{{ form.errors.comprovante }}</p>
+        <p v-if="form.errors.comprovante || form.errors.protocolo" class="text-xs text-red-600 dark:text-red-400">{{ form.errors.comprovante || form.errors.protocolo }}</p>
         <div class="flex justify-end gap-2">
           <Button size="sm" variant="outline" :disabled="form.processing" @click="fechar">Cancelar</Button>
           <Button type="submit" size="sm" :loading="form.processing">Registrar envio oficial</Button>
