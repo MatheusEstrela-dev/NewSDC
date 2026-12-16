@@ -11,6 +11,14 @@ export function faltaDescricao(item, valor) {
   return (ehPendencia(item, valor) || valor?.resposta === 'nao_aplicavel') && !valor.observacao?.trim();
 }
 
+/** Resposta que nao veio do sistema. Salvar de novo e seguro: regrava o mesmo valor. */
+function avisoDeFalha(status) {
+  const sufixo = 'O que você preencheu continua na tela.';
+  if (!status) return `Sem conexão com o servidor: não dá para saber se gravou. Salve de novo em instantes. ${sufixo}`;
+  if (status === 401 || status === 419) return `Não foi gravado: sua sessão expirou. Entre de novo em outra aba e clique em Salvar checklist aqui. ${sufixo}`;
+  return `Não foi gravado: o servidor respondeu com erro (${status}). Salve de novo em instantes. ${sufixo}`;
+}
+
 // Checklist GMG 83 de uma pasta: guarda o rascunho local e envia so os itens
 // alterados. `checklist` e um getter da prop do Inertia.
 export function usePaeChecklist(protocoloId, checklist) {
@@ -62,6 +70,14 @@ export function usePaeChecklist(protocoloId, checklist) {
     const codigos = alterados.value;
     if (!codigos.length || salvando.value) return;
 
+    // Rede caida, sessao vencida ou erro do servidor nao passam pelo onError: sem isto o
+    // botao so volta ao normal e parece que gravou.
+    const avisarFalha = (evento) => {
+      evento.preventDefault();
+      erros.value = { gravacao: avisoDeFalha(evento.detail.response?.status) };
+    };
+    const ouvintes = ['invalid', 'exception'].map((nome) => router.on(nome, avisarFalha));
+
     const respostas = codigos.map((codigo) => ({ codigo, ...rascunho[codigo] }));
     router.put(route('pae.protocolo.checklist.salvar', [protocoloId, checklist().slug]), { respostas }, {
       preserveScroll: true,
@@ -74,7 +90,10 @@ export function usePaeChecklist(protocoloId, checklist) {
           return [indice !== undefined ? codigos[Number(indice)] : campo, mensagem];
         }));
       },
-      onFinish: () => { salvando.value = false; },
+      onFinish: () => {
+        salvando.value = false;
+        ouvintes.forEach((parar) => parar());
+      },
     });
   }
 
