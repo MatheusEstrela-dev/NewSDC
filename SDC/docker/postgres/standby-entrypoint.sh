@@ -76,4 +76,8 @@ fi
 
 unset PGPASSWORD
 
-exec postgres
+# O standby precisa de max_connections maior ou igual ao do primario: com menos,
+# ele recusa a replicacao. O pg_basebackup traz o postgresql.conf de fabrica
+# (100), porque o primario le o dele de fora do PGDATA. Sem a variavel, vale o
+# que estiver no PGDATA (ex.: ALTER SYSTEM), porque -c na linha de comando venceria.
+exec postgres ${MAX_CONNECTIONS:+-c max_connections="$MAX_CONNECTIONS"}

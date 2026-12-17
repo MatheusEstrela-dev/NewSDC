@@ -2,8 +2,12 @@
 # SDC - HOMOLOGACAO: Caddy balanceando N replicas do app, banco real.
 #
 # Uso (da pasta SDC/):
+#   just homolog-build    # antes da primeira subida e a cada mudanca de codigo
+#   just homolog          # 2 replicas
+#   just homolog 3        # 3 replicas (ate 8, uma porta por replica)
+#
+# Sem o just, as duas escalas vao no mesmo comando:
 #   APP_INSTANCES=2 dotenvx run -f docker/.env -- docker compose -f docker/compose.homolog.yml up -d --scale app=2
-#   APP_INSTANCES=6 dotenvx run -f docker/.env -- docker compose -f docker/compose.homolog.yml up -d --scale app=6
 #
 # Entrada:   http://localhost:8090      (Caddy, balanceando) <- use esta
 # Replicas:  http://localhost:8091..8098 (direto, uma por replica, p/ diagnostico)
@@ -258,7 +262,9 @@ services:
       PORT: 8000
       # Forma da replica on-premise: 6 workers HTTP + 2 task.
       OCTANE_WORKERS: 6
-      OCTANE_TASK_WORKERS: 2
+      # 0 pelo mesmo motivo do compose.dev.yml: com task worker ligado, o login
+      # de servidor trava ate o timeout (PHP 8.4.27 + Swoole 6.2.1).
+      OCTANE_TASK_WORKERS: ${OCTANE_TASK_WORKERS:-0}
       OCTANE_MAX_REQUESTS: 1000
       OCTANE_HOOK_FLAGS_ENABLED: "false"
       DB_PERSISTENT: "false"
@@ -284,7 +290,12 @@ services:
       # nao cabe. A falha aparece depois, como "too many connections" no meio
       # de um request -- que e precisamente o que este guardrail existe para
       # evitar.
-      PG_MAX_CONNECTIONS: 100
+      # 400, e nao os 100 do onprem.conf: aqui o ranking esta ligado (tres
+      # conexoes por worker a mais) e existe o api_integracao; em 100 os dois
+      # abortavam no boot ja com 2 replicas. E o mesmo teto do homolog-ha
+      # (Patroni) e do homolog publicado na intranet. Anda junto com o
+      # max_connections do db e dos dois standbys.
+      PG_MAX_CONNECTIONS: 400
       APP_INSTANCES: ${APP_INSTANCES:-2}
       # Consumidores externos do lider do sdc (db): 8 (queue, queue_medalhao,
       # queue_ranking, scheduler, reverb e sessoes de log) + 3 queue_integracao
@@ -658,7 +669,7 @@ services:
       <<: [*homolog-app-env, *powerbi-db-env, *entrada-db-env]
       APP_NAME: "SDC Homologacao API Integracao"
       OCTANE_WORKERS: 4
-      OCTANE_TASK_WORKERS: 1
+      OCTANE_TASK_WORKERS: ${OCTANE_TASK_WORKERS:-0}
       START_EMBEDDED_QUEUE: "false"
       APP_INSTANCES: 1
       DB_READ_ENABLED: "false"
@@ -870,6 +881,7 @@ services:
   # Banco. Mesma forma do stack.data.onpremise.yml: 2 vCPU, 4 GB, e o MESMO
   # arquivo de configuracao -- inclusive o statement_timeout de 120s. Medir
   # contra um Postgres com outros parametros nao diria nada sobre producao.
+  # Unica diferenca: max_connections=400 (ver PG_MAX_CONNECTIONS no app).
   # --------------------------------------------------------------------------
   db:
     image: postgis/postgis:18-3.6-alpine
@@ -877,7 +889,7 @@ services:
     restart: unless-stopped
     mem_limit: 4g
     cpus: 2
-    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "max_connections=400"]
     environment:
       POSTGRES_DB: ${DB_DATABASE:-sdc}
       POSTGRES_USER: ${DB_USERNAME:-sdc}
@@ -1004,6 +1016,7 @@ services:
       REPLICATION_USER: replicator
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
       SLOT_NAME: standby_1
+      MAX_CONNECTIONS: 400
       POSTGRES_USER: ${DB_USERNAME:-sdc}
     volumes:
       - ./postgres/standby-entrypoint.sh:/standby-entrypoint.sh:ro
@@ -1039,6 +1052,7 @@ services:
       REPLICATION_USER: replicator
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
       SLOT_NAME: standby_2
+      MAX_CONNECTIONS: 400
       POSTGRES_USER: ${DB_USERNAME:-sdc}
     volumes:
       - ./postgres/standby-entrypoint.sh:/standby-entrypoint.sh:ro

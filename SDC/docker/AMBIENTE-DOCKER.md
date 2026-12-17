@@ -39,7 +39,7 @@ Na máquina há dois projetos `docker compose` e uma única rede por projeto.
 | 6381 | Redis do homolog | `newsdc_homolog_redis` |
 | 5434 | Postgres do dev (**único banco de trabalho local**) | `newsdc_dev_db` |
 | 6380 | Redis do dev | `newsdc_dev_redis` |
-| 8000, 8025, 8081 | app do dev, Mailhog e Vite (host). Hoje parados. | `compose.dev.yml` / `just dev-vite` |
+| 8000, 8027, 8081 | app do dev, Mailhog e Vite (host). Hoje parados. | `compose.dev.yml` / `just npm-dev` |
 
 ---
 
@@ -92,13 +92,13 @@ O homolog **envia e-mail real** pelo SMTP da Prodemge (app, filas e scheduler).
 
 ## 5. Ambiente de desenvolvimento (`newsdc-dev`)
 
-Arquivo: `SDC/docker/compose.dev.yml`, com `compose.ngrok.yml` como extra. Uso, a partir de `SDC/`: `just dev-build`, `just dev-up`, `just dev-status`, `just dev-logs`.
+Arquivo: `SDC/docker/compose.dev.yml`, com `compose.ngrok.yml` como extra. Uso, a partir de `SDC/`: `just setup` na primeira vez; depois `just dev`, `just dev-ps`, `just dev-logs`. Todos os comandos: `docs/comandos-justfile.md`.
 
 | Container | Imagem | Porta | Volume | Estado hoje |
 |---|---|---|---|---|
 | `newsdc_dev_db` | `postgis/postgis:18-3.6-alpine` com `pg_stat_statements` | 5434 | `newsdc-dev_pgdata` (585 MB) | rodando, limite 1 GB |
 | `newsdc_dev_redis` | `redis:7-alpine` (`maxmemory 512mb`, AOF) | 6380 | `newsdc-dev_redisdata` | rodando |
-| `newsdc_dev_app`, filas, scheduler, reverb, mailhog | `newsdc-swoole-dev:latest` | 8000 / 8025 | código por bind mount de `SDC/` | parados ou removidos (o compose recria) |
+| `newsdc_dev_app`, filas, scheduler, reverb, mailhog | `newsdc-swoole-dev:latest` | 8000 / 8027 | código por bind mount de `SDC/` | parados ou removidos (o compose recria) |
 
 Bancos no 5434: `sdc`, `sdc_treinamento`, `sdc_ranking`, `sdc_geoespacial`, `sdc_powerbi`, `sdc_entrada`, `sdc_notas` e `hardness`.
 
@@ -257,7 +257,7 @@ Estes arquivos estão montados em containers do homolog a partir de caminhos for
      docker run --rm -v newsdc-homolog_homolog_storage:/d -v "$PWD":/b alpine tar xzf /b/homolog-storage.tgz -C /d
      ```
    - **Banco do dev (5434):** `pg_dump` de cada banco listado na §5. O `sdc` e o `sdc_treinamento` são os essenciais.
-7. **Subir o dev:** a partir de `SDC/`, `just dev-up`, ou só `docker compose -f docker/compose.dev.yml up -d db redis`. Restaure os dumps do dev no 5434.
+7. **Subir o dev:** a partir de `SDC/`, `just dev`, ou só `docker compose -f docker/compose.dev.yml up -d db redis`. Restaure os dumps do dev no 5434.
 8. **Subir o homolog:** a partir de `SDC/`, com `HA_APP_IMAGE` apontando para a imagem carregada.
    ```bash
    HA_APP_IMAGE=newsdc-swoole-inv:dev-10703de5-f2g-alertas APP_INSTANCES=2 \
