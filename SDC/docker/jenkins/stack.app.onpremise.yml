@@ -27,6 +27,25 @@
 
 version: "3.9"
 
+# SMTP Prodemge (interno, direto: nao passa pelo proxy HTTP). Sem estas o
+# Laravel cai no default de config/mail.php (smtp.mailgun.org, sem credencial) e
+# todo envio falha. Usado pelo app e pelo queue, que e quem de fato envia.
+x-mail-env: &mail-env
+  MAIL_MAILER: ${MAIL_MAILER:-smtp}
+  MAIL_HOST: ${MAIL_HOST:-smtpprdm.prodemge.gov.br}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-tls}
+  MAIL_USERNAME: ${MAIL_USERNAME}
+  MAIL_PASSWORD: ${MAIL_PASSWORD}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-sdc@defesacivil.mg.gov.br}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-SDC - Sistema de Defesa Civil}
+
+# Assistente de IA. Sem GEMINI_API_KEY o chat responde "nao configurado".
+x-ia-env: &ia-env
+  AI_DRIVER: ${AI_DRIVER:-gemini}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+
 services:
   # ==========================================================================
   # APP - Laravel Octane sobre Swoole. 2 replicas de 6+2 workers; menos que
@@ -37,6 +56,7 @@ services:
     hostname: app
 
     environment:
+      <<: [*mail-env, *ia-env]
       APP_NAME: ${APP_NAME:-SDC - Sistema de Defesa Civil}
       APP_ENV: production
       APP_DEBUG: "false"
@@ -157,6 +177,7 @@ services:
     stop_grace_period: 16m
 
     environment:
+      <<: [*mail-env, *ia-env]
       APP_ENV: production
       APP_KEY: ${APP_KEY}
 
