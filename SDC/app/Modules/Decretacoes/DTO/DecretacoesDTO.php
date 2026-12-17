@@ -186,7 +186,8 @@ class CampoData
      *
      * Tipos suportados:
      * - 'number': Remove pontos e converte para inteiro
-     * - 'currency': Remove formatacao BR e converte para float
+     * - 'currency': Remove formatacao BR e fixa duas casas ("1500.00"), como o
+     *   sistema antigo gravava; sem elas a tela relia 1500 como 15,00
      * - default: Retorna valor original
      *
      * @param mixed $value Valor original do frontend
@@ -201,7 +202,7 @@ class CampoData
 
         return match ($type) {
             'number'   => (int) str_replace('.', '', (string) $value),
-            'currency' => (float) str_replace(',', '.', str_replace('.', '', (string) $value)),
+            'currency' => number_format((float) str_replace(',', '.', str_replace('.', '', (string) $value)), 2, '.', ''),
             default    => $value,
         };
     }
