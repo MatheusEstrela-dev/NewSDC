@@ -4,10 +4,16 @@
 # ============================================================================
 # Uso: just <comando> ou just --list
 # ----------------------------------------------------------------------------
-# TRES AMBIENTES, TRES ALVOS:
-#   dev        -> docker/compose.dev.yml   (containers newsdc_dev_*)  [PADRAO]
-#   producao   -> Swarm via docker/jenkins/stack.*.onpremise.yml (VM)
-#   monitor    -> docker/docker-compose.yml (stack local LEGADA; so monitoring)
+# PRIMEIRA VEZ NO PROJETO: just setup   (so precisa de Docker e just)
+#
+# QUATRO ALVOS:
+#   dev        -> docker/compose.dev.yml     (containers newsdc_dev_*)  [PADRAO]
+#   homolog    -> docker/compose.homolog.yml (newsdc_homolog_*); homolog-ha soma
+#                 docker/compose.homolog-ha.yml (Postgres em Patroni)
+#   producao   -> Swarm via docker/jenkins/stack.*.onpremise.yml (so na VM)
+#   monitor    -> docker/docker-compose.yml (stack LEGADA; nao enxerga o dev)
+#
+# Mexeu aqui ou num .yml? just test-just confere um contra o outro.
 # ============================================================================
 
 # Windows: caminho explicito do Git Bash (o "bash" do PATH e o do WSL)
@@ -30,15 +36,38 @@ BOLD   := '\033[1m'
 RESET  := '\033[0m'
 
 # Variáveis
+# Gerenciador do frontend no host: npm, ou bun quando nao ha Node instalado.
+npm := `command -v npm >/dev/null 2>&1 && echo npm || { command -v bun >/dev/null 2>&1 && echo bun || echo nenhum; }`
+npx := if npm == "bun" { "bunx" } else { "npx" }
+
+# docker/.env cifrado (npm run secrets:encrypt): lido direto, o compose passaria
+# "encrypted:..." como se fosse o valor. Nesse caso o dotenvx decifra antes.
+cifrado := `grep -qs 'encrypted:' docker/.env && echo sim || echo nao`
+segredos := if cifrado == "sim" { npx + " dotenvx run -q -f docker/.env -- " } else { "" }
+
+# As SDC_* abaixo existem para scripts/testar-justfile.sh rodar as receitas numa
+# stack isolada. No uso normal ficam vazias.
 # Stack de DESENVOLVIMENTO (a unica que sobe localmente e na VM dev)
-compose := "docker compose -f docker/compose.dev.yml"
+compose := env('SDC_COMPOSE_DEV', segredos + "docker compose -f docker/compose.dev.yml")
+# HOMOLOGACAO local: forma da producao, codigo vindo da imagem
+compose_homolog := env('SDC_COMPOSE_HOMOLOG', segredos + "docker compose -f docker/compose.homolog.yml")
+compose_homolog_ha := compose_homolog + " -f docker/compose.homolog-ha.yml"
+# Pasta de configuracao da VM de producao. Os stacks montam /opt/sdc fixo.
+onprem := env('SDC_ONPREM_DIR', '/opt/sdc')
 # .env.prod na raiz do SDC e o env GLOBAL (app + CI); nunca commitado
 compose_jenkins := "docker compose -f docker/jenkins/docker-compose.jenkins.yml --env-file .env.prod"
 # Stack local LEGADA (mysql/nginx/node/db_ai): usada APENAS pelas receitas
 # monitor-* ate o monitoramento migrar. NAO usar para app/db.
 compose_legacy := "docker compose -f docker/docker-compose.yml"
 app := compose + " exec app"
-db := compose + " exec db"
+
+# A imagem do app e a de producao (composer --no-dev): nao tem PHPUnit. A suite
+# roda num container descartavel do mesmo servico, com as dependencias de
+# desenvolvimento num volume proprio. O banco e o do dev: os testes abrem
+# transacao e desfazem; nunca usar RefreshDatabase.
+vendor_testes := env('SDC_VOLUME_TESTES', 'newsdc-dev_vendor_testes')
+phpunit := compose + " run --rm -v " + vendor_testes + ":/var/www/vendor -e APP_ENV=testing -e CACHE_DRIVER=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync -e BROADCAST_CONNECTION=null -e MAIL_MAILER=array -e TELESCOPE_ENABLED=false -e PULSE_ENABLED=false -e APP_CONFIG_CACHE=/tmp/config.php -e APP_ROUTES_CACHE=/tmp/routes.php -e APP_EVENTS_CACHE=/tmp/events.php -e APP_PACKAGES_CACHE=/tmp/packages.php -e APP_SERVICES_CACHE=/tmp/services.php app"
+composer_testes := "composer install --quiet --no-interaction --no-scripts --ignore-platform-reqs"
 
 # Receita padrão
 [group('00 📚 AJUDA')]
@@ -57,20 +86,30 @@ db := compose + " exec db"
     printf "{{BOLD}}{{CYAN}}╚════════════════════════════════════════════════════════════════════╝{{RESET}}\n"
     echo ""
     printf "{{BOLD}}🔧 DESENVOLVIMENTO (docker/compose.dev.yml - newsdc_dev_*):{{RESET}}\n"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev" "Sobe a stack dev completa (app+db+redis+queue+mailhog)"
+    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev" "Sobe a stack dev completa (app, banco, filas, scheduler, reverb, mailhog)"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-minimal" "Apenas app + db + redis"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-build" "Rebuild imagens + recria stack dev"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-logs" "Logs da stack dev (follow)"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-ps" "Status dos containers dev"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-down" "Para a stack dev (volumes preservados)"
     echo ""
+    printf "{{BOLD}}HOMOLOGACAO LOCAL (docker/compose.homolog.yml - http://localhost:8090):{{RESET}}\n"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-build" "Builda as imagens (antes da primeira subida)"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog N" "Sobe com N replicas do app (padrao 2)"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-ha-build" "Builda as imagens do homolog com Patroni"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-ha" "Sobe com Postgres em Patroni (3 nos + BI)"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-ps" "Status dos containers"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-logs SVC" "Logs de um servico (padrao app)"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-urls" "URLs e portas do homolog"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-down" "Para o homolog (volumes preservados)"
+    echo ""
     printf "{{BOLD}}🐳 PRODUCAO ON-PREMISE (VM 10.160.131.50 - Docker Swarm):{{RESET}}\n"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-setup" "Infra de CI: Jenkins + registry (le .env.prod)"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-stack-data" "Stack sdc-data: Postgres + Redis (isolada)"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-stack-app T" "Stack sdc: app/queue/reverb/caddy (tag T)"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-status" "Status das stacks sdc e sdc-data no Swarm"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-logs SVC" "Logs de um service (app|queue|reverb|caddy)"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-update T" "Rolling update app+queue+reverb para tag T"
+    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-logs SVC" "Logs de um service (app|queue|queue-videos|reverb|caddy)"
+    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-update T" "Rolling update app+reverb+queue+queue-videos para tag T"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-rollback SVC" "Rollback de um service para a versao anterior"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-build" "Build + sobe infra de CI"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-up" "Sobe infra de CI sem rebuild"
@@ -78,12 +117,12 @@ db := compose + " exec db"
     printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-down" "Para infra de CI (volumes preservados)"
     echo ""
     printf "{{BOLD}}💾 BANCO DE DADOS (Postgres dev - localhost:5434):{{RESET}}\n"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-migrate" "Executar migrations"
+    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-migrate" "Migrations do sdc e dos bancos dedicados"
     printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-rollback" "Rollback migrations"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-fresh" "Fresh + seed (APAGA DADOS!)"
+    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-fresh" "Fresh + seed so do banco sdc (APAGA DADOS!)"
     printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-seed" "Executar seeds"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-backup" "pg_dump para storage/backups/"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-restore FILE" "Restore de um dump .sql"
+    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-backup" "pg_dump de todos os bancos sdc* em storage/backups/"
+    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-restore FILE" "Restore de um dump .sql (o nome do arquivo diz o banco)"
     printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "tables PADRAO" "Tabelas por modulo (ex: just tables tdap)"
     echo ""
     printf "{{BOLD}}⚙️ ARTISAN & TESTES (dentro do container app):{{RESET}}\n"
@@ -92,18 +131,19 @@ db := compose + " exec db"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "cache-optimize" "Reconstroi caches (config/route/view/event)"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "routes" "Lista rotas registradas"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "tinker" "REPL interativo do Laravel"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test" "PHPUnit"
+    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test" "PHPUnit em container descartavel (ex: just test tests/Unit)"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-coverage" "PHPUnit com coverage"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-filter F" "PHPUnit filtrado"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-e2e" "Playwright E2E (dotenvx vault)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-e2e-crud" "E2E apenas CRUD Decretacoes"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-e2e-ui" "E2E modo UI interativo"
+    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-just" "Confere este Justfile contra os .yml (completo = sobe stack isolada)"
     echo ""
     printf "{{BOLD}}🎨 FRONTEND (no HOST - bun/npm + Vite):{{RESET}}\n"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-install" "npm install no host"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-install" "Dependencias do frontend no host"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-dev" "Vite dev server (libera porta antes)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-build" "Build de producao (regenera ziggy antes)"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-build" "Build de producao dos assets"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-clean" "Limpa cache do Vite"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "dev-rebuild-assets" "Build dos assets em container (host sem Node/Bun)"
     echo ""
     printf "{{BOLD}}🐚 ACESSO & DEBUG:{{RESET}}\n"
     printf "  {{WHITE}}%-18s{{RESET}} %s\n" "shell" "Shell no container app"
@@ -118,11 +158,11 @@ db := compose + " exec db"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs" "Logs de todos (follow)"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-app" "Logs apenas app"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-db" "Logs apenas database"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-queue" "Logs queue worker"
+    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-queue" "Logs de todas as filas e do scheduler"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "health" "Healthcheck dos servicos dev"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "info" "Informacoes do ambiente"
     echo ""
-    printf "{{BOLD}}📊 MONITORAMENTO (stack local LEGADA):{{RESET}}\n"
+    printf "{{BOLD}}📊 MONITORAMENTO (stack LEGADA - nao enxerga o dev atual):{{RESET}}\n"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "monitor" "Sobe Prometheus/Grafana locais"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "monitor-down" "Para monitoramento"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "monitor-logs" "Logs do monitoramento"
@@ -133,7 +173,7 @@ db := compose + " exec db"
     printf "  {{RED}}%-18s{{RESET}} %s\n" "clean-system" "docker system prune GLOBAL (PERIGO: host inteiro)"
     echo ""
     printf "{{BOLD}}🔄 WORKFLOWS:{{RESET}}\n"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "setup" "Build + up + migrate + optimize (primeira vez)"
+    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "setup" "Primeira vez: .env, build, assets, stack, seed"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "reset" "Zera a stack dev e recria com seed (APAGA DADOS!)"
     printf "  {{GREEN}}%-18s{{RESET}} %s\n" "mobile-dev" "NativePHP Jump Server (QR Code)"
     printf "  {{CYAN}}%-18s{{RESET}} %s\n" "menu" "Menu interativo"
@@ -149,9 +189,34 @@ db := compose + " exec db"
 # 🔧 DESENVOLVIMENTO (docker/compose.dev.yml - newsdc_dev_*)
 # ============================================================================
 
-# 🔧 Sobe a stack dev completa (app + db + redis + queue + mailhog)
+# Cria docker/.env a partir do exemplo, com chaves novas. Nunca toca num existente.
+@_env-dev:
+    if [ ! -f docker/.env ]; then \
+        umask 077; \
+        sed -e "s|^APP_KEY=$|APP_KEY=base64:$(head -c 32 /dev/urandom | base64)|" \
+            -e "s|^DIRETORIO_CHAVE_ENTREGA=$|DIRETORIO_CHAVE_ENTREGA=base64:$(head -c 32 /dev/urandom | base64)|" \
+            docker/.env.example > docker/.env; \
+        printf "{{YELLOW}}docker/.env criado com chaves novas. Vai usar banco copiado de outra maquina? Troque a APP_KEY pela de la.{{RESET}}\n"; \
+    fi
+
+# Filas, scheduler e reverb usam a imagem do app sem saber builda-la.
+@_guard-imagem:
+    imagem=$({{compose}} config --images app 2>/dev/null | grep -m1 swoole) || { {{compose}} config -q; exit 1; }; \
+    docker image inspect "$imagem" >/dev/null 2>&1 || { printf "{{RED}}A imagem $imagem ainda nao existe. Primeira vez? Rode: just setup{{RESET}}\n"; exit 1; }
+
+# O primeiro boot migra centenas de tabelas: o healthcheck passa por unhealthy
+# antes de ficar healthy, por isso a espera e pelo estado final.
+@_espera-app:
+    printf "{{YELLOW}}→ Aguardando o app ficar pronto (o primeiro boot leva alguns minutos){{RESET}}"; \
+    n=0; until [ "$({{compose}} ps app --format '{{{{.Health}}')" = healthy ]; do \
+        n=$((n+1)); \
+        if [ $n -gt 180 ]; then printf "\n{{RED}}O app nao ficou pronto em 15 min. Veja: just logs-app{{RESET}}\n"; exit 1; fi; \
+        printf "."; sleep 5; \
+    done; printf " {{GREEN}}OK{{RESET}}\n"
+
+# 🔧 Sobe a stack dev completa (app, banco, filas, scheduler, reverb, mailhog)
 [group('01 🔧 DESENVOLVIMENTO')]
-@dev:
+@dev: _env-dev _guard-imagem
     printf "{{YELLOW}}→ Iniciando ambiente de desenvolvimento...{{RESET}}\n"
     {{compose}} up -d
     printf "{{GREEN}}✓ Ambiente de desenvolvimento iniciado!{{RESET}}\n"
@@ -160,17 +225,17 @@ db := compose + " exec db"
 
 # 🔧 Desenvolvimento mínimo (apenas app + db + redis)
 [group('01 🔧 DESENVOLVIMENTO')]
-@dev-minimal:
+@dev-minimal: _env-dev
     printf "{{YELLOW}}→ Iniciando ambiente mínimo...{{RESET}}\n"
     {{compose}} up -d app db redis
     printf "{{GREEN}}✓ Ambiente mínimo iniciado!{{RESET}}\n"
 
 # 🔧 Rebuild das imagens + recria a stack dev
 [group('01 🔧 DESENVOLVIMENTO')]
-@dev-build:
+@dev-build: _env-dev
     printf "{{YELLOW}}→ Rebuild e reinício do ambiente...{{RESET}}\n"
-    {{compose}} down
     {{compose}} build
+    {{compose}} down
     {{compose}} up -d
     printf "{{GREEN}}✓ Rebuild concluído{{RESET}}\n"
 
@@ -191,6 +256,66 @@ dev-logs:
     printf "{{GREEN}}✓ Stack dev parada{{RESET}}\n"
 
 # ============================================================================
+# HOMOLOGACAO LOCAL (docker/compose.homolog.yml - newsdc_homolog_*)
+# ----------------------------------------------------------------------------
+# Forma da producao numa maquina so: Caddy na frente, N replicas do app, codigo
+# vindo da IMAGEM (editar arquivo no host nao muda nada: rode homolog-build).
+# Pede uns 10 GB livres para o Docker. Banco proprio, separado do dev.
+# ============================================================================
+
+# Builda as imagens do homolog
+[group('01B HOMOLOG (LOCAL)')]
+@homolog-build: _env-dev
+    {{compose_homolog}} build
+
+# APP_INSTANCES e --scale andam juntos: o primeiro alimenta a trava de conexoes
+# do boot. Ate 8: o compose reserva as portas 8091 a 8098, uma por replica.
+# Sobe o homolog (uso: just homolog 3)
+[group('01B HOMOLOG (LOCAL)')]
+@homolog replicas="2": _env-dev
+    APP_INSTANCES={{replicas}} {{compose_homolog}} up -d --scale app={{replicas}}
+    just homolog-urls
+
+# Builda as imagens do homolog com Patroni
+[group('01B HOMOLOG (LOCAL)')]
+@homolog-ha-build: _env-dev
+    {{compose_homolog_ha}} build
+
+# Uma replica: com duas, as conexoes projetadas (447) passam do max_connections
+# 400 do Patroni e o app aborta no boot.
+# Sobe o homolog com Postgres em Patroni (3 nos + membro de BI)
+[group('01B HOMOLOG (LOCAL)')]
+@homolog-ha replicas="1": _env-dev
+    APP_INSTANCES={{replicas}} {{compose_homolog_ha}} up -d --scale app={{replicas}}
+    just homolog-urls
+
+# Status dos containers do homolog
+[group('01B HOMOLOG (LOCAL)')]
+@homolog-ps:
+    {{compose_homolog}} ps
+
+# Logs de um servico do homolog (uso: just homolog-logs caddy)
+[group('01B HOMOLOG (LOCAL)')]
+homolog-logs svc="app":
+    {{compose_homolog}} logs -f --tail 100 {{svc}}
+
+# URLs e portas do homolog
+[group('01B HOMOLOG (LOCAL)')]
+@homolog-urls:
+    printf "{{BOLD}}{{CYAN}}  URLS E PORTAS (homolog){{RESET}}\n"
+    printf "  Entrada (Caddy):   {{GREEN}}http://localhost:8090{{RESET}}\n"
+    printf "  Saude do Caddy:    {{GREEN}}http://localhost:8090/lb-health{{RESET}}\n"
+    printf "  Replicas do app:   {{GREEN}}http://localhost:8091{{RESET}} em diante, uma porta por replica\n"
+    printf "  PostgreSQL:        {{GREEN}}localhost:5435{{RESET}}\n"
+    printf "  Redis:             {{GREEN}}localhost:6381{{RESET}}\n"
+
+# O arquivo HA entra para alcancar tambem o db_bi quando ele existir.
+# Para o homolog, com ou sem Patroni (volumes preservados)
+[group('01B HOMOLOG (LOCAL)')]
+@homolog-down:
+    {{compose_homolog_ha}} down
+
+# ============================================================================
 # 🐳 PRODUCAO ON-PREMISE (VM 10.160.131.50 - Docker Swarm)
 # ----------------------------------------------------------------------------
 # Todas as receitas prod-* rodam NA VM. A guarda _guard-prod bloqueia a
@@ -199,10 +324,14 @@ dev-logs:
 # cobrem setup inicial, topologia e operacao manual (status/logs/rollback).
 # ============================================================================
 
-# Guarda: so prossegue se o Swarm esta ativo E /opt/sdc/.env.onprem existe
+# Guarda: so prossegue se o Swarm esta ativo E o .env.onprem existe
 @_guard-prod:
     docker info 2>/dev/null | grep -qi "swarm: active" || { printf "{{RED}}Swarm inativo - esta receita roda apenas na VM de producao (10.160.131.50){{RESET}}\n"; exit 1; }
-    test -f /opt/sdc/.env.onprem || { printf "{{RED}}/opt/sdc/.env.onprem nao encontrado - esta receita roda apenas na VM de producao{{RESET}}\n"; exit 1; }
+    test -f {{onprem}}/.env.onprem || { printf "{{RED}}{{onprem}}/.env.onprem nao encontrado - esta receita roda apenas na VM de producao{{RESET}}\n"; exit 1; }
+
+# Os stacks montam arquivos do host; sem eles o Swarm recusa a task.
+@_guard-arquivo arquivo origem:
+    test -f {{onprem}}/{{arquivo}} || { printf "{{RED}}Falta {{onprem}}/{{arquivo}}. Copie de {{origem}} e ajuste{{RESET}}\n"; exit 1; }
 
 # Build + sobe a infra de CI (Jenkins + socket-proxy + registry + backups)
 [group('03 🏗️ CI JENKINS')]
@@ -227,8 +356,13 @@ jenkins-logs:
 
 # Valida o Swarm, exige o .env.prod global (raiz do SDC) e builda a infra de CI.
 # As chaves de CI que o .env.prod precisa ter estao em docker/jenkins/.env.example.
-# Proximos passos: rodar o job SDC/deploy-onprem (publica a 1a imagem),
-# depois just prod-stack-data e just prod-stack-app.
+# Proximos passos, nesta ordem:
+#   1. preencher /opt/sdc/.env.onprem (modelo: docker/.env.onprem.example)
+#   2. copiar docker/postgres/onprem.conf e docker/caddy/Caddyfile para /opt/sdc
+#   3. just prod-stack-data  (cria a rede e o banco, que o job precisa)
+#   4. job SDC/deploy-onprem: publica a 1a imagem e migra. Na primeira vez ele
+#      termina em falha no Deploy, porque os services ainda nao existem
+#   5. just prod-stack-app TAG  (a tag que o job publicou)
 # Setup completo de producao on-premise (uma vez por VM)
 [group('02 🐳 PRODUCAO SWARM (VM)')]
 @prod-setup:
@@ -245,18 +379,18 @@ jenkins-logs:
 # O pipeline NUNCA toca esta stack.
 # Stack de DADOS sdc-data: PostgreSQL + Redis (isolada)
 [group('02 🐳 PRODUCAO SWARM (VM)')]
-@prod-stack-data: _guard-prod
+@prod-stack-data: _guard-prod (_guard-arquivo "postgres/onprem.conf" "docker/postgres/onprem.conf")
     docker network inspect sdc_internal >/dev/null 2>&1 || docker network create --driver overlay --attachable sdc_internal
-    sh -c 'set -a; . /opt/sdc/.env.onprem; set +a; docker stack deploy -c docker/jenkins/stack.data.onpremise.yml sdc-data'
+    sh -c 'set -a; . {{onprem}}/.env.onprem; set +a; docker stack deploy -c docker/jenkins/stack.data.onpremise.yml sdc-data'
     docker stack services sdc-data
 
 # Deploy inicial ou mudanca de topologia; rolling update do dia a dia
 # e via just prod-update (ou o Jenkins). Ex: just prod-stack-app ab12cd3-b42
 # Stack de APLICACAO sdc: app/queue/reverb/caddy (uso: just prod-stack-app TAG)
 [group('02 🐳 PRODUCAO SWARM (VM)')]
-@prod-stack-app version: _guard-prod
+@prod-stack-app version: _guard-prod (_guard-arquivo "caddy/Caddyfile" "docker/caddy/Caddyfile")
     docker network inspect sdc_internal >/dev/null 2>&1 || { printf "{{RED}}Rede sdc_internal ausente. Rode just prod-stack-data primeiro{{RESET}}\n"; exit 1; }
-    sh -c 'set -a; . /opt/sdc/.env.onprem; set +a; export VERSION={{version}}; docker stack deploy -c docker/jenkins/stack.app.onpremise.yml --with-registry-auth sdc'
+    sh -c 'set -a; . {{onprem}}/.env.onprem; set +a; export VERSION={{version}}; docker stack deploy -c docker/jenkins/stack.app.onpremise.yml --with-registry-auth sdc'
     docker stack services sdc
 
 # Status das stacks de producao (services + tasks recentes com erro)
@@ -271,20 +405,23 @@ jenkins-logs:
     printf "{{BOLD}}{{CYAN}}-> Tasks da stack sdc (estado atual){{RESET}}\n"
     docker stack ps sdc --no-trunc --filter "desired-state=running"
 
-# Logs de um service da stack sdc (uso: just prod-logs app|queue|reverb|caddy)
+# Logs de um service da stack sdc (uso: just prod-logs app|queue|queue-videos|reverb|caddy)
 [group('02 🐳 PRODUCAO SWARM (VM)')]
 prod-logs svc="app": _guard-prod
     docker service logs -f --tail 100 sdc_{{svc}}
 
 # Espelha o que o Jenkins faz. Ex: just prod-update ab12cd3-b42
-# Rolling update de app+queue+reverb para uma tag do pipeline
+# Rolling update de app+reverb+queue+queue-videos para uma tag do pipeline
 [group('02 🐳 PRODUCAO SWARM (VM)')]
 @prod-update version: _guard-prod
     printf "{{BOLD}}{{CYAN}}-> Rolling update para a tag {{version}}{{RESET}}\n"
-    sh -c 'set -a; . /opt/sdc/.env.onprem; set +a; REG=${REGISTRY:-127.0.0.1:5000}; \
+    sh -c 'set -a; . {{onprem}}/.env.onprem; set +a; REG=${REGISTRY:-127.0.0.1:5000}; \
         docker service update --with-registry-auth --image $REG/sdc-app:{{version}} sdc_app && \
+        docker service update --with-registry-auth --image $REG/sdc-app:{{version}} sdc_reverb && \
         docker service update --with-registry-auth --image $REG/sdc-queue:{{version}} sdc_queue && \
-        docker service update --with-registry-auth --image $REG/sdc-app:{{version}} sdc_reverb'
+        if docker service inspect sdc_queue-videos >/dev/null 2>&1; then \
+            docker service update --with-registry-auth --image $REG/sdc-queue:{{version}} sdc_queue-videos; \
+        else echo "AVISO: sdc_queue-videos nao existe; rode just prod-stack-app {{version}}"; fi'
     printf "{{GREEN}}Rolling update concluido para {{version}}{{RESET}}\n"
     docker stack services sdc
 
@@ -299,22 +436,34 @@ prod-logs svc="app": _guard-prod
 # 💾 BANCO DE DADOS (Postgres da stack dev)
 # ============================================================================
 
-# 💾 Executar migrations
+# Igual ao boot do app (docker/swoole/scripts/entrypoint.sh): o `migrate` puro
+# nao alcanca ranking, treinamento e geoespacial, que tem banco proprio.
+# 💾 Executar migrations (sdc e bancos dedicados)
 [group('04 💾 BANCO DE DADOS')]
 @db-migrate:
-    {{app}} php artisan migrate --force
+    {{compose}} exec -T app sh -c 'php artisan migrate --force || exit 1; \
+        php artisan db:bancos-dedicados --ativos --formato=linhas | while IFS="|" read -r conexao pasta; do \
+            [ -n "$conexao" ] || continue; \
+            php artisan db:provisionar "$conexao" --isolated </dev/null || exit 1; \
+            php artisan migrate --database="$conexao" --path="$pasta" --force </dev/null || exit 1; \
+        done'
 
-# 💾 Rollback migrations
+# 💾 Rollback do ultimo lote de migrations do banco sdc
 [group('04 💾 BANCO DE DADOS')]
 @db-rollback:
     {{app}} php artisan migrate:rollback --force
 
-# 💾 Fresh migrations + seed (APAGA DADOS!)
+# O migrate:fresh so limpa o schema public, e as migrations criam outros (log,
+# sismo_*...): sem apaga-los antes, recriar falha com "already exists".
+# Ranking, treinamento e geoespacial ficam como estao; para zerar tudo: just reset
+# 💾 Fresh migrations + seed do banco sdc (APAGA DADOS!)
 [group('04 💾 BANCO DE DADOS')]
 @db-fresh:
-    printf "{{RED}}⚠️  Isso vai APAGAR todos os dados do banco dev!{{RESET}}\n"
+    printf "{{RED}}⚠️  Isso vai APAGAR todos os dados do banco sdc do dev!{{RESET}}\n"
     printf "{{YELLOW}}Pressione Ctrl+C para cancelar...{{RESET}}\n"
     sleep 3
+    {{compose}} exec -T db psql -U sdc -d sdc -v ON_ERROR_STOP=1 -tAc "SELECT format('DROP SCHEMA %I CASCADE;', nspname) FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('public', 'information_schema', 'topology', 'tiger', 'tiger_data')" \
+        | {{compose}} exec -T db psql -q -U sdc -d sdc -v ON_ERROR_STOP=1
     {{app}} php artisan migrate:fresh --seed --force
 
 # 💾 Executar seeds
@@ -322,19 +471,30 @@ prod-logs svc="app": _guard-prod
 @db-seed:
     {{app}} php artisan db:seed --force
 
-# 💾 Backup do banco (pg_dump -> storage/backups/)
+# Um arquivo por banco: sdc, sdc_ranking, sdc_treinamento, sdc_geoespacial...
+# 💾 Backup de todos os bancos sdc* (pg_dump -> storage/backups/DATA/)
 [group('04 💾 BANCO DE DADOS')]
 @db-backup:
     printf "{{YELLOW}}→ Criando backup...{{RESET}}\n"
-    mkdir -p storage/backups
-    {{db}} pg_dump -U sdc -d sdc > storage/backups/backup-`date +%Y%m%d-%H%M%S`.sql
-    printf "{{GREEN}}✓ Backup criado em storage/backups/{{RESET}}\n"
+    pasta=storage/backups/$(date +%Y%m%d-%H%M%S); mkdir -p "$pasta"; \
+    bancos=$({{compose}} exec -T db psql -U sdc -d sdc -tAc "SELECT datname FROM pg_database WHERE datname = 'sdc' OR datname LIKE 'sdc\_%' ORDER BY 1" | tr -d '\r'); \
+    [ -n "$bancos" ] || { printf "{{RED}}Nenhum banco encontrado. A stack esta no ar? (just dev){{RESET}}\n"; exit 1; }; \
+    for banco in $bancos; do \
+        {{compose}} exec -T db pg_dump -U sdc -d "$banco" --clean --if-exists > "$pasta/$banco.sql" || { printf "{{RED}}Falhou: $banco{{RESET}}\n"; exit 1; }; \
+        printf "  $pasta/$banco.sql\n"; \
+    done
+    printf "{{GREEN}}✓ Backup criado{{RESET}}\n"
 
-# 💾 Restore backup (uso: just db-restore arquivo.sql)
+# Transacao unica: se algo falhar, o banco fica como estava. O destino sai do
+# nome do arquivo (sdc_ranking.sql -> sdc_ranking); outro nome vai para o sdc.
+# 💾 Restore de um backup (uso: just db-restore storage/backups/DATA/sdc.sql)
 [group('04 💾 BANCO DE DADOS')]
-@db-restore file:
-    printf "{{YELLOW}}→ Restaurando backup: {{file}}{{RESET}}\n"
-    {{compose}} exec -T db psql -U sdc -d sdc < {{file}}
+@db-restore file banco="":
+    test -f "{{file}}" || { printf "{{RED}}Arquivo nao encontrado: {{file}}{{RESET}}\n"; exit 1; }
+    banco="{{banco}}"; nome=$(basename "{{file}}" .sql); \
+    if [ -z "$banco" ]; then case "$nome" in sdc|sdc_*) banco=$nome;; *) banco=sdc;; esac; fi; \
+    printf "{{YELLOW}}→ Restaurando {{file}} no banco $banco{{RESET}}\n"; \
+    {{compose}} exec -T db psql -q -U sdc -d "$banco" -v ON_ERROR_STOP=1 --single-transaction < "{{file}}" > /dev/null || { printf "{{RED}}Restore desfeito: o banco $banco ficou como estava. Dump sem --clean so entra em banco vazio.{{RESET}}\n"; exit 1; }
     printf "{{GREEN}}✓ Backup restaurado{{RESET}}\n"
 
 # 💾 Lista tabelas por prefixo de modulo (uso: just tables tdap | rat | ajuda)
@@ -385,71 +545,84 @@ tinker:
 # 🧪 TESTES
 # ============================================================================
 
-# 🧪 Executar testes unitarios (PHPUnit)
+# 🧪 PHPUnit (uso: just test | just test tests/Unit | just test --testdox)
 [group('06 🧪 TESTES')]
-@test:
-    {{app}} php artisan test
+@test *args:
+    {{phpunit}} sh -c '{{composer_testes}} && exec php -d memory_limit=2G vendor/bin/phpunit "$@"' phpunit {{args}}
 
-# 🧪 Testes com coverage
+# O pcov nao faz parte da imagem: vem pronto do Alpine para o container descartavel.
+# 🧪 Testes com coverage (uso: just test-coverage tests/Unit)
 [group('06 🧪 TESTES')]
-@test-coverage:
-    {{app}} php artisan test --coverage
+@test-coverage *args:
+    {{phpunit}} sh -c '{{composer_testes}} && v=$(php -r "echo PHP_MAJOR_VERSION.PHP_MINOR_VERSION;") && apk add --quiet --no-cache php$v-pecl-pcov && exec php -d memory_limit=2G -d extension=/usr/lib/php$v/modules/pcov.so vendor/bin/phpunit --coverage-text "$@"' phpunit {{args}}
 
 # 🧪 Testes filtrados (uso: just test-filter NomeDoTeste)
 [group('06 🧪 TESTES')]
 @test-filter filter:
-    {{app}} php artisan test --filter={{filter}}
+    just test --filter={{filter}}
+
+@_guard-e2e:
+    test -f tests/e2e/.env.test || { printf "{{RED}}Falta tests/e2e/.env.test com E2E_GESTOR_CPF, E2E_GESTOR_SENHA e E2E_TREINAMENTO_ID{{RESET}}\n"; exit 1; }
 
 # 🧪 E2E - Testes Playwright (dotenvx injeta vault em runtime)
 [group('06 🧪 TESTES')]
-@test-e2e:
+@test-e2e: _guard-e2e
     printf "{{YELLOW}}-> Executando testes E2E (Playwright + dotenvx vault)...{{RESET}}\n"
-    npx dotenvx run -f .env -f tests/e2e/.env.test -- npx playwright test
+    {{npx}} dotenvx run -f tests/e2e/.env.test -- {{npx}} playwright test
     printf "{{GREEN}}✓ Testes E2E concluidos{{RESET}}\n"
-
-# 🧪 E2E - Apenas CRUD de Decretacoes
-[group('06 🧪 TESTES')]
-@test-e2e-crud:
-    npx dotenvx run -f .env -f tests/e2e/.env.test -- npx playwright test tests/e2e/decretacoes-crud.spec.js
 
 # 🧪 E2E - Modo UI interativo do Playwright
 [group('06 🧪 TESTES')]
-@test-e2e-ui:
-    npx dotenvx run -f .env -f tests/e2e/.env.test -- npx playwright test --ui
+@test-e2e-ui: _guard-e2e
+    {{npx}} dotenvx run -f tests/e2e/.env.test -- {{npx}} playwright test --ui
+
+# rapido: sem subir nada, menos de 1 min. completo: sobe uma stack isolada do
+# zero e roda as receitas de verdade (uns 15 min e 4 GB livres no Docker).
+# 🧪 Confere o Justfile contra os .yml e a documentacao (uso: just test-just completo)
+[group('06 🧪 TESTES')]
+@test-just nivel="rapido":
+    bash scripts/testar-justfile.sh {{nivel}}
 
 # ============================================================================
 # 🎨 FRONTEND (no HOST: o dev stack nao tem container node; Vite roda local)
 # ============================================================================
 
-# 🎨 Install dependências npm (host)
+@_guard-npm:
+    [ "{{npm}}" != nenhum ] || { printf "{{RED}}Nem npm nem bun neste host. Use: just dev-rebuild-assets{{RESET}}\n"; exit 1; }
+
+# 🎨 Instala as dependências do frontend (host)
 [group('07 🎨 FRONTEND')]
-@npm-install:
-    npm install --legacy-peer-deps
+@npm-install: _guard-npm
+    {{ if npm == "bun" { "bun install --frozen-lockfile" } else { "npm install --legacy-peer-deps" } }}
 
 # 🎨 Vite dev server (host; libera a porta antes via scripts/ensure-vite-port-free)
 [group('07 🎨 FRONTEND')]
-npm-dev:
-    npm run dev
+npm-dev: _guard-npm
+    {{npm}} run dev
 
-# 🎨 Build de produção dos assets (host; prebuild regenera ziggy)
+# 🎨 Build de produção dos assets (host)
 [group('07 🎨 FRONTEND')]
-@npm-build:
-    npm run build
+@npm-build: _guard-npm
+    {{npm}} run build
 
-# 🎨 Limpar cache do Vite e node_modules parciais
+# 🎨 Limpar cache do Vite e do gerenciador de pacotes
 [group('07 🎨 FRONTEND')]
-@npm-clean:
+@npm-clean: _guard-npm
     rm -rf node_modules/.vite
-    npm cache clean --force
+    {{ if npm == "bun" { "bun pm cache rm" } else { "npm cache clean --force" } }}
 
-# Alternativa as npm-* quando o host nao tem node/npm/bun instalado (ex.: VM
-# de producao). Builda num container oven/bun efemero; Docker CLI + socket
-# montados porque o prebuild (generate-ziggy.mjs) cai no fallback `docker exec
-# newsdc_dev_app php artisan ziggy:generate` quando nao acha PHP local >=8.3.
-# So funciona em host com Docker socket Unix (Linux/macOS) - no Windows use
-# npm-build direto (node local ja resolve o Ziggy sem precisar do fallback).
-# IMPORTANTE: so atualiza o dev (compose.dev.yml monta public/build do host
-# --ro no container); producao usa o que o Jenkins builda dentro da imagem.
+# public/ do host cobre o da imagem no dev: num clone novo, sem isto a tela abre
+# com "Vite manifest not found".
+@_assets:
+    if [ -f public/build/manifest.json ]; then echo "Assets ja existem em public/build"; \
+    elif [ "{{npm}}" = nenhum ]; then just dev-rebuild-assets; \
+    else just npm-install && just npm-build; fi
+
+# Alternativa as npm-* quando o host nao tem Node nem Bun (ex.: VM): builda num
+# container oven/bun descartavel, com o usuario do host para nao deixar arquivo
+# de root em node_modules e public/build.
+# IMPORTANTE: so atualiza o dev, que monta public/ do host; producao e homolog
+# usam o que foi buildado dentro da imagem.
 # 🎨 Rebuild de assets via container bun (sem node/npm no host)
 [group('07 🎨 FRONTEND')]
 @dev-rebuild-assets:
@@ -457,14 +630,13 @@ npm-dev:
     docker run --rm \
         -e HTTP_PROXY="${HTTP_PROXY:-}" -e HTTPS_PROXY="${HTTPS_PROXY:-}" -e NO_PROXY="${NO_PROXY:-}" \
         -e http_proxy="${http_proxy:-}" -e https_proxy="${https_proxy:-}" -e no_proxy="${no_proxy:-}" \
+        --user "$(id -u):$(id -g)" -e HOME=/tmp \
         -v "{{justfile_directory()}}":/app \
-        -v /var/run/docker.sock:/var/run/docker.sock \
-        -v "$(command -v docker)":/usr/bin/docker:ro \
         -w /app \
         oven/bun:1 \
         sh -c "bun install --frozen-lockfile && bun run build"
     printf "{{GREEN}}✓ Assets atualizados em public/build{{RESET}}\n"
-    printf "{{YELLOW}}Se o Octane tiver cacheado o manifest antigo: docker restart newsdc_dev_app{{RESET}}\n"
+    printf "{{YELLOW}}Se o Octane tiver cacheado o manifest antigo: docker compose -f docker/compose.dev.yml restart app{{RESET}}\n"
 
 # ============================================================================
 # 🐚 ACESSO & DEBUG (stack dev)
@@ -497,7 +669,8 @@ shell-queue:
 
 # ============================================================================
 # 📊 MONITORAMENTO (stack local LEGADA - docker/docker-compose.yml)
-# Unica secao que ainda usa o compose legado; migrar junto com a Fase 2.
+# Unica secao que ainda usa o compose legado; migrar junto com a Fase 2. Vigia o
+# newsdc_app antigo: os graficos da aplicacao ficam vazios com a stack dev.
 # ============================================================================
 
 # 📊 Sobe Prometheus/Grafana locais (rede sdc_network legada)
@@ -510,10 +683,11 @@ shell-queue:
     printf "  Prometheus:   {{GREEN}}http://localhost:19090{{RESET}}\n"
     printf "  Alertmanager: {{GREEN}}http://localhost:19093{{RESET}}\n"
 
+# O db legado entra porque o pg-exporter o sobe junto (depends_on).
 # 📊 Para monitoramento
 [group('09 📊 MONITORAMENTO')]
 @monitor-down:
-    {{compose_legacy}} stop prometheus grafana alertmanager node-exporter cadvisor pg-exporter redis-exporter blackbox-exporter
+    {{compose_legacy}} stop prometheus grafana alertmanager node-exporter cadvisor pg-exporter redis-exporter blackbox-exporter db
     printf "{{GREEN}}✓ Monitoramento parado{{RESET}}\n"
 
 # 📊 Logs do monitoramento
@@ -586,7 +760,8 @@ ps: status
     printf "  Redis:             {{GREEN}}localhost:6380{{RESET}}\n"
     echo ""
     printf "{{BOLD}}📧 FERRAMENTAS:{{RESET}}\n"
-    printf "  Mailhog UI:        {{GREEN}}http://localhost:8025{{RESET}} (SMTP: 1025)\n"
+    printf "  Mailhog UI:        {{GREEN}}http://localhost:8027{{RESET}} (SMTP: 1027)\n"
+    printf "  Reverb (WebSocket):{{GREEN}} localhost:8080{{RESET}}\n"
 
 # 📋 Logs de todos containers (follow)
 [group('11 📋 STATUS & INFO')]
@@ -603,23 +778,25 @@ logs-app:
 logs-db:
     {{compose}} logs -f db
 
-# 📋 Logs queue worker
+# 📋 Logs de todas as filas e do scheduler
 [group('11 📋 STATUS & INFO')]
 logs-queue:
-    {{compose}} logs -f queue
+    {{compose}} logs -f queue queue_critical queue_webhooks queue_low queue_auditoria queue_medalhao queue_notificacoes scheduler
 
+# Pergunta a porta ao compose em vez de repetir o numero aqui. Sai com erro se
+# algum servico falhar.
 # 🏥 Healthcheck dos serviços dev
 [group('11 📋 STATUS & INFO')]
 @health:
     printf "{{BOLD}}{{CYAN}}Verificando saúde dos serviços...{{RESET}}\n"
-    printf "{{YELLOW}}App /health: {{RESET}}"
-    curl -sf http://localhost:8000/health > /dev/null && printf "{{GREEN}}✓ OK{{RESET}}\n" || printf "{{RED}}✗ FALHOU{{RESET}}\n"
-    printf "{{YELLOW}}Mailhog:     {{RESET}}"
-    curl -sf http://localhost:8025 > /dev/null && printf "{{GREEN}}✓ OK{{RESET}}\n" || printf "{{RED}}✗ FALHOU{{RESET}}\n"
-    printf "{{YELLOW}}Postgres:    {{RESET}}"
-    {{compose}} exec db pg_isready -U sdc -d sdc > /dev/null 2>&1 && printf "{{GREEN}}✓ OK{{RESET}}\n" || printf "{{RED}}✗ FALHOU{{RESET}}\n"
-    printf "{{YELLOW}}Redis:       {{RESET}}"
-    {{compose}} exec redis redis-cli ping > /dev/null 2>&1 && printf "{{GREEN}}✓ OK{{RESET}}\n" || printf "{{RED}}✗ FALHOU{{RESET}}\n"
+    falhou=0; \
+    http() { porta=$({{compose}} port "$1" "$2" | sed 's/.*://'); [ -n "$porta" ] && curl -sf "http://localhost:$porta$3"; }; \
+    ver() { printf "{{YELLOW}}%-13s{{RESET}}" "$1"; shift; if "$@" > /dev/null 2>&1; then printf "{{GREEN}}✓ OK{{RESET}}\n"; else printf "{{RED}}✗ FALHOU{{RESET}}\n"; falhou=1; fi; }; \
+    ver "App /health:" http app 8000 /health; \
+    ver "Mailhog:" http mailhog 8025 /; \
+    ver "Postgres:" {{compose}} exec -T db pg_isready -U sdc -d sdc; \
+    ver "Redis:" {{compose}} exec -T redis redis-cli ping; \
+    exit $falhou
 
 # 📝 Informações do ambiente
 [group('11 📋 STATUS & INFO')]
@@ -638,23 +815,24 @@ logs-queue:
 # 🔄 WORKFLOWS COMPLETOS
 # ============================================================================
 
-# 🔄 Setup inicial completo da stack dev
+# Sem db-migrate: o proprio boot do app migra o sdc e os bancos dedicados, e
+# rodar os dois ao mesmo tempo disputa as mesmas tabelas.
+# 🔄 Primeira vez: docker/.env, imagem, assets, stack e dados iniciais
 [group('12 🔄 WORKFLOWS')]
-@setup:
+@setup: _env-dev
     {{compose}} build
-    just dev
-    just db-migrate
-    just cache-optimize
+    just _assets
+    {{compose}} up -d
+    just _espera-app
+    just db-seed
+    just urls
     printf "{{BOLD}}{{GREEN}}  ✓ SETUP COMPLETO FINALIZADO!{{RESET}}\n"
 
 # 🔄 Reset completo da stack dev (⚠️ APAGA DADOS!)
 [group('12 🔄 WORKFLOWS')]
 @reset:
     just clean-volumes
-    {{compose}} build
-    just dev
-    just db-migrate
-    just db-seed
+    just setup
     printf "{{BOLD}}{{GREEN}}✓ RESET COMPLETO FINALIZADO!{{RESET}}\n"
 
 # 📱 Inicia NativePHP Jump Server (QR Code para conectar celular)

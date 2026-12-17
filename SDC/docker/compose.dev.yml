@@ -1,17 +1,18 @@
 # ============================================================================
 # SDC - Compose DEV self-contained (Swoole + PG18+PostGIS + Redis + Mailhog)
 #
-# Uso (da raiz NewSDC/):
-#   just dev-build       # primeira vez (build da imagem)
-#   just dev-up
-#   just dev-status
+# Uso (da pasta SDC/, onde fica o Justfile):
+#   just setup           # primeira vez (docker/.env, imagem, assets, stack, seed)
+#   just dev             # sobe a stack
+#   just dev-ps
 #   just dev-logs
 #
 # App:     http://localhost:8000
-# Mailhog: http://localhost:8025
+# Mailhog: http://localhost:8027
 # Postgres host:5434  Redis host:6380
 #
-# Vite roda no HOST em http://localhost:8081 (just dev-vite), nao neste compose.
+# Vite roda no HOST em http://localhost:8081 (just npm-dev), nao neste compose.
+# Mexeu em porta ou nome de servico? Rode just test-just.
 # ============================================================================
 
 name: newsdc-dev
@@ -329,7 +330,7 @@ services:
       SESSION_DRIVER: redis
       QUEUE_CONNECTION: redis
 
-      # Mail. Default: Mailhog (capturado em http://localhost:8025).
+      # Mail. Default: Mailhog (capturado em http://localhost:8027).
       # Para usar SMTP real (Prodemge, etc.) sobrescreva via docker/.env:
       #   MAIL_HOST=smtpprdm.prodemge.gov.br
       #   MAIL_PORT=587
@@ -852,7 +853,13 @@ services:
 
   # Cluster do backup 2026-07-27 restaurado lado a lado (somente conferencia e
   # reimportacao de dados). Schema pre-Cisterna: nao usar como banco da aplicacao.
+  #
+  # Opt-in: so serve a quem tem o volume restaurado. Num volume vazio o Postgres
+  # se recusa a iniciar sem senha e reiniciava para sempre, e a porta 5435 e a
+  # mesma do homolog. Para docker/scripts/merge_bkp_2607.sh:
+  #   docker compose -f docker/compose.dev.yml --profile bkp up -d db_bkp
   db_bkp:
+    profiles: ["bkp"]
     image: postgis/postgis:18-3.6-alpine
     container_name: newsdc_dev_db_bkp
     hostname: db_bkp
