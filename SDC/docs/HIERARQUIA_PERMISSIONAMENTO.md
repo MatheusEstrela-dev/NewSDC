@@ -1056,14 +1056,14 @@ Todas as melhorias estao na migration:
 **Comandos Just:**
 
 ```bash
-# Executar migration
-just perm-migrate
+# Executar migrations
+just db-migrate
 
-# Rollback
-just perm-rollback
+# Rollback do ultimo lote
+just db-rollback
 
-# Limpar cache de permissoes
-just perm-cache-clear
+# Limpar caches
+just cache-clear
 ```
 
 ---
