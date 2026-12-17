@@ -9,6 +9,7 @@ use App\Modules\Decretacoes\Observers\ProcessoObserver;
 use App\Modules\Decretacoes\Services\DesastreDataService;
 use App\Modules\Decretacoes\Services\EntradaProcessoService;
 use App\Modules\Decretacoes\Services\HexagonIntegrationService;
+use App\Modules\Decretacoes\Services\MunicipiosDoProcessoService;
 use App\Modules\Decretacoes\Services\ProcessoExportBIService;
 use App\Modules\Decretacoes\Services\ProcessoQueryService;
 use App\Modules\Decretacoes\Services\ProcessoStatsService;
@@ -41,7 +42,8 @@ class DecretacoesServiceProvider extends ServiceProvider
                 $app->make(HexagonIntegrationService::class),
                 $app->make(ProcessoQueryService::class),
                 $app->make(ProcessoStatsService::class),
-                $app->make(ProcessoExportBIService::class)
+                $app->make(ProcessoExportBIService::class),
+                $app->make(MunicipiosDoProcessoService::class)
             );
         });
     }

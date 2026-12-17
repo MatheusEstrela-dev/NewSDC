@@ -12,6 +12,7 @@ use App\Modules\Decretacoes\Requests\UpdateProcessoRequest;
 use App\Modules\Decretacoes\Services\DanosAmbientaisService;
 use App\Modules\Decretacoes\Services\DesastreDataService;
 use App\Modules\Decretacoes\Services\EntradaProcessoService;
+use App\Modules\Decretacoes\Services\MunicipiosDoProcessoService;
 use App\Modules\Decretacoes\Services\ProcessoExportRedecService;
 use App\Modules\Decretacoes\DTO\DesastreSubmissionDTO;
 use App\Modules\Decretacoes\DTO\ProcessoRequestDTO;
@@ -43,7 +44,8 @@ class DecretacoesController extends Controller
     public function __construct(
         private readonly EntradaProcessoService $processoService,
         private readonly DesastreDataService $desastreService,
-        private readonly PedidosAhPorDecretoService $pedidosAhPorDecreto
+        private readonly PedidosAhPorDecretoService $pedidosAhPorDecreto,
+        private readonly MunicipiosDoProcessoService $municipiosDoProcesso
     ) {
     }
 
@@ -169,22 +171,19 @@ class DecretacoesController extends Controller
             return [];
         }
 
-        // Extrai codigos IBGE do n_protocolo_fide (formato MG-F-{7-digitos}-...)
-        $ibgeCodes    = [];
-        $directIds    = [];
-        $rowMap       = []; // municipio_id => ['ibge' => ..., 'direct_id' => ...]
+        // Codigo IBGE de cada vinculo, pelo n_protocolo_fide (formato MG-F-{7-digitos}-...)
+        $ibges     = [];
+        $ibgeCodes = [];
+        $directIds = [];
 
-        foreach ($decRows as $row) {
-            $mid   = (int) $row->municipio_id;
+        foreach ($decRows as $i => $row) {
             $parts = explode('-', (string) $row->n_protocolo_fide);
-            $ibge  = (isset($parts[2]) && strlen($parts[2]) === 7) ? $parts[2] : null;
 
-            if ($ibge) {
-                $ibgeCodes[$ibge]  = true;
-                $rowMap[$mid]      = ['ibge' => $ibge];
+            if (isset($parts[2]) && strlen($parts[2]) === 7) {
+                $ibges[$i] = $parts[2];
+                $ibgeCodes[$parts[2]] = true;
             } else {
-                $directIds[$mid]   = true;
-                $rowMap[$mid]      = ['direct_id' => $mid];
+                $directIds[(int) $row->municipio_id] = true;
             }
         }
 
@@ -206,28 +205,17 @@ class DecretacoesController extends Controller
                 ->keyBy('id')
             : collect();
 
-        // Monta mapa: municipio_id => dados do municipio
-        $municipioMap = [];
-        foreach ($rowMap as $mid => $meta) {
-            if (isset($meta['ibge']) && isset($byIbge[$meta['ibge']])) {
-                $m = $byIbge[$meta['ibge']];
-                $municipioMap[$mid] = ['id' => $m->id, 'nome' => $m->nome, 'codigo_ibge' => $m->codigo_ibge ?? null];
-            } elseif (isset($meta['direct_id']) && isset($byId[$meta['direct_id']])) {
-                $m = $byId[$meta['direct_id']];
-                $municipioMap[$mid] = ['id' => $m->id, 'nome' => $m->nome, 'codigo_ibge' => $m->codigo_ibge ?? null];
-            } else {
-                // Fallback para processos TEMPORARIO: municipio_id CEDEC sem correspondencia na tabela municipios
-                $municipioMap[$mid] = ['id' => $mid, 'nome' => "Municipio $mid", 'codigo_ibge' => null];
-            }
-        }
-
-        // Agrupa por processo_id, eliminando duplicatas
+        // Cada vinculo se resolve sozinho: o mesmo municipio_id e um municipio no
+        // processo do sistema antigo e outro no criado (ou ja convertido) aqui.
         $result = [];
-        foreach ($decRows as $par) {
-            $pid = (int) $par->processo_id;
-            $mid = (int) $par->municipio_id;
-            $mun = $municipioMap[$mid];
-            $result[$pid][$mid] = $mun;
+        foreach ($decRows as $i => $row) {
+            $mid = (int) $row->municipio_id;
+            $m   = isset($ibges[$i]) ? ($byIbge[$ibges[$i]] ?? null) : ($byId[$mid] ?? null);
+
+            $result[(int) $row->processo_id][$mid] = $m !== null
+                ? ['id' => $m->id, 'nome' => $m->nome, 'codigo_ibge' => $m->codigo_ibge]
+                // Id da CEDEC sem correspondencia na tabela municipios
+                : ['id' => $mid, 'nome' => "Municipio $mid", 'codigo_ibge' => null];
         }
 
         // Ordena municipios por nome em cada processo
@@ -299,6 +287,7 @@ class DecretacoesController extends Controller
             $found = $this->processoService->findById((int) $id);
             if ($found) {
                 $municipiosDesastres = $this->processoService->loadMunicipiosWithDesastreData($found);
+                $found->setAttribute('_municipios', $this->municipiosDoProcesso->doProcesso($found->id));
                 $processo = ProcessoResource::make($found)->resolve();
             }
         }
@@ -331,6 +320,10 @@ class DecretacoesController extends Controller
         if (!$processo) {
             abort(404, 'Processo nao encontrado');
         }
+
+        // O resource le daqui o municipio do formulario: pela relacao, processo do
+        // sistema antigo abria sem municipio ou com o de outro lugar.
+        $processo->setAttribute('_municipios', $this->municipiosDoProcesso->doProcesso($id));
 
         $filterOptions = $this->processoService->getFilterOptions();
 
@@ -453,8 +446,10 @@ class DecretacoesController extends Controller
         $dto = DesastreSubmissionDTO::fromArray($request->validated());
         $result = $this->desastreService->processDesastresData($dto, $processo);
 
+        // Erro de validacao, e nao flash: com flash o Inertia considera a visita um
+        // sucesso, e a tela avisava "salvos com sucesso" sem ter gravado nada.
         if (!$result['success']) {
-            return redirect()->back()->with('error', $result['message']);
+            return redirect()->back()->withErrors(['desastres' => $result['message']]);
         }
 
         // Sem flash de sucesso: o toast da pagina ja informa o salvamento.

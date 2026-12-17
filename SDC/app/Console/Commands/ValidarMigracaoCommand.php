@@ -350,6 +350,7 @@ class ValidarMigracaoCommand extends Command
                     ->orWhereNotExists(fn (Builder $s) => $s->selectRaw('1')->from('municipios as m')->whereColumn('m.id', 'dm.municipio_id'))),
             self::ERRO,
             coluna: 'dm.id',
+            dica: 'migracao:converter-municipios-decretacoes',
         );
 
         $this->registrar(

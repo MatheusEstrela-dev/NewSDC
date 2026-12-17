@@ -15,6 +15,7 @@ use App\Modules\Decretacoes\DTO\ItemData;
 use App\Modules\Decretacoes\DTO\MunicipioData;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -31,6 +32,10 @@ use Throwable;
  */
 class DesastreDataService
 {
+    public function __construct(private readonly MunicipiosDoProcessoService $municipios)
+    {
+    }
+
     /**
      * Processa todos os dados de desastre de uma submissao.
      *
@@ -45,6 +50,10 @@ class DesastreDataService
         try {
             DB::beginTransaction();
 
+            // A tela manda o id atual do municipio; o processo antigo ainda pode ter o outro.
+            $this->municipios->converter($processo->id);
+            $this->exigirMunicipiosDoProcesso($dto, $processo);
+
             foreach ($dto->municipios as $municipioData) {
                 $this->processMunicipio($municipioData, $processo);
             }
@@ -55,6 +64,10 @@ class DesastreDataService
                 'success' => true,
                 'message' => 'Dados de desastres processados com sucesso',
             ];
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (Throwable $e) {
             DB::rollBack();
 
@@ -66,8 +79,28 @@ class DesastreDataService
 
             return [
                 'success' => false,
-                'message' => 'Erro ao processar dados de desastres: ' . $e->getMessage(),
+                'message' => 'Não foi possível salvar os dados de desastre. Nada foi gravado; tente de novo.',
             ];
+        }
+    }
+
+    /**
+     * Dano so entra em municipio que ja e do processo. Sem isso, um id trocado criaria
+     * o vinculo com outro municipio em vez de falhar.
+     */
+    private function exigirMunicipiosDoProcesso(DesastreSubmissionDTO $dto, Processo $processo): void
+    {
+        $doProcesso = DecretoMunicipio::where('entrada_processos_id', $processo->id)
+            ->pluck('municipio_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        foreach ($dto->municipios as $municipio) {
+            if (! in_array($municipio->id, $doProcesso, true)) {
+                throw ValidationException::withMessages([
+                    'municipios' => 'Um dos municípios não é deste processo. Recarregue a página e tente de novo.',
+                ]);
+            }
         }
     }
 

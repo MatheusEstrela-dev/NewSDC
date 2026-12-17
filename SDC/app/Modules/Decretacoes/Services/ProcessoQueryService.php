@@ -43,7 +43,8 @@ class ProcessoQueryService
 {
     public function __construct(
         private readonly DanosAmbientaisService $danosAmbientais = new DanosAmbientaisService(),
-        private readonly PedidosAhPorDecretoService $pedidosAhPorDecreto = new PedidosAhPorDecretoService()
+        private readonly PedidosAhPorDecretoService $pedidosAhPorDecreto = new PedidosAhPorDecretoService(),
+        private readonly MunicipiosDoProcessoService $municipiosDoProcesso = new MunicipiosDoProcessoService()
     ) {
     }
 
@@ -313,6 +314,10 @@ class ProcessoQueryService
             return collect();
         }
 
+        // Processo do sistema antigo guarda o id de cedec_municipio: os danos sao lidos
+        // por ele, mas a tela recebe (e devolve) o id atual.
+        $idsAtuais = $this->municipiosDoProcesso->idsAtuais($processoId);
+
         // Extrai codigos IBGE (formato MG-F-{7-digitos}-...)
         $ibgeCodes = [];
         $directIds = [];
@@ -327,8 +332,9 @@ class ProcessoQueryService
                 $ibgeCodes[$ibge] = true;
                 $rowMap[$mid]     = ['ibge' => $ibge];
             } else {
-                $directIds[$mid]  = true;
-                $rowMap[$mid]     = ['direct_id' => $mid];
+                $atual            = $idsAtuais[$mid] ?? $mid;
+                $directIds[$atual] = true;
+                $rowMap[$mid]     = ['direct_id' => $atual];
             }
         }
 
@@ -358,8 +364,9 @@ class ProcessoQueryService
 
         $municipios = collect($resolvedList)->sortBy('nome')->values();
 
-        return collect($municipios)->transform(function ($municipio) use ($processoId) {
+        return collect($municipios)->transform(function ($municipio) use ($processoId, $idsAtuais) {
             $municipioId = $municipio->id;
+            $municipio->id = $idsAtuais[$municipioId] ?? $municipioId;
 
             // Carrega protocolo FIDE do municipio
             $decretoMunicipio = DecretoMunicipio::where('entrada_processos_id', $processoId)

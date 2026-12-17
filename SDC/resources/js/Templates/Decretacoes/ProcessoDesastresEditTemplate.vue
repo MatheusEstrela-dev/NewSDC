@@ -91,14 +91,13 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue';
 import { ExclamationTriangleIcon, MapPinIcon } from '@heroicons/vue/24/outline';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
 import Button from '@/Components/Atoms/Button/Button.vue';
 import StatusBadge from '@/Components/Molecules/Decretacoes/StatusBadge.vue';
 import MunicipioDesastreSection from '@/Components/Organisms/Decretacoes/MunicipioDesastreSection.vue';
-import { formatOnLoad } from '@/Composables/ui/useDesastreMask';
+import { useArvoreDeDanos } from '@/Composables/decretacoes/useArvoreDeDanos';
 
 const props = defineProps({
   processo: {
@@ -117,15 +116,7 @@ const props = defineProps({
 
 const emit = defineEmits(['submit', 'cancel']);
 
-const localMunicipios = ref(JSON.parse(JSON.stringify(props.municipios)));
-
-watch(() => props.municipios, (val) => {
-  localMunicipios.value = JSON.parse(JSON.stringify(val));
-}, { deep: true });
-
-onMounted(() => {
-  formatOnLoad(localMunicipios.value);
-});
+const localMunicipios = useArvoreDeDanos(() => props.municipios);
 
 function handleSubmit() {
   props.form.municipios = localMunicipios.value;

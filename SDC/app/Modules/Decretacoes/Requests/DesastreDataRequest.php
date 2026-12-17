@@ -28,7 +28,7 @@ class DesastreDataRequest extends FormRequest
     {
         return [
             'municipios'               => 'required|array',
-            'municipios.*.id'          => 'required|integer|exists:cedec_municipio,id',
+            'municipios.*.id'          => 'required|integer|exists:municipios,id',
             'municipios.*.n_protocolo_fide' => 'nullable|string',
             'municipios.*.categorias'  => 'nullable|array',
             'municipios.*.categorias.*.id' => 'required|integer',
@@ -43,6 +43,14 @@ class DesastreDataRequest extends FormRequest
             'municipios.*.categorias.*.desastres.*.items.*.campos.*.titulo' => 'required|string',
             'municipios.*.categorias.*.desastres.*.items.*.campos.*.valor' => 'nullable',
             'municipios.*.categorias.*.desastres.*.items.*.campos.*.tipo' => 'required|string|in:number,currency,text,radio,select,textarea',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'municipios.*.id.exists' => 'Município não encontrado no cadastro. Recarregue a página e tente de novo.',
         ];
     }
 }

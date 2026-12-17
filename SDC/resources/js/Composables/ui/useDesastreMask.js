@@ -37,9 +37,10 @@ export function formatOnLoad(municipios) {
             (categoria.desastres ?? []).forEach((desastre) => {
                 (desastre.items ?? []).forEach((item) => {
                     (item.campos ?? []).forEach((campo) => {
-                        if (campo.tipo === 'currency' && campo.valor != null) {
-                            const raw = String(campo.valor).replace(/\D/g, '');
-                            campo.valor = formatCurrency(parseFloat(raw) / 100);
+                        if (campo.tipo === 'currency' && campo.valor) {
+                            // Do banco vem "1500.50" ou, em valor redondo, "1500": ler so
+                            // os digitos transformava este ultimo em 15,00.
+                            campo.valor = formatCurrency(Number(campo.valor));
                         } else if (campo.tipo === 'number' && campo.valor != null) {
                             campo.valor = formatNumber(String(campo.valor));
                         }
