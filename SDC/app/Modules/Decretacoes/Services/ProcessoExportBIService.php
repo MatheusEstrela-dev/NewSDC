@@ -144,6 +144,10 @@ class ProcessoExportBIService
             ->join('dec_desastre_categorias as dc', 'ecd.categoria_id', '=', 'dc.id')
             ->whereIn('ecd.entrada_processo_id', $processoIds)
             ->whereIn('dic.tipo', ['number', 'currency'])
+            // Cada gravacao manda o valor anterior para a lixeira: sem isto, salvar tres
+            // vezes o mesmo dano triplicava o total.
+            ->whereNull('ecd.deleted_at')
+            ->whereNull('ed.deleted_at')
             ->select(
                 'ecd.entrada_processo_id as processo_id',
                 'ed.municipio_id',
