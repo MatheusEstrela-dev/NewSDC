@@ -14,6 +14,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import ProcessoDesastresEditTemplate from '@/Templates/Decretacoes/ProcessoDesastresEditTemplate.vue';
+import { useToast } from '@/Composables/useToast';
 import { Head, router, useForm } from '@inertiajs/vue3';
 
 defineOptions({ layout: AuthenticatedLayout });
@@ -33,6 +34,8 @@ const props = defineProps({
   },
 });
 
+const { show: toast } = useToast();
+
 const form = useForm({
   municipios: props.municipios || [],
 });
@@ -43,6 +46,7 @@ function handleSubmit() {
     onSuccess: () => {
       router.visit(route('decretacoes.show', props.processo.id));
     },
+    onError: (erros) => toast(Object.values(erros)[0] || 'Não foi possível salvar os dados de desastre.', 'error'),
   });
 }
 

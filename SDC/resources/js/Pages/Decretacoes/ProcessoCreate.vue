@@ -10,6 +10,7 @@
           :status-options="statusOptions"
           :analistas="analistas"
           :processo="processo"
+          :municipios-do-processo="processo?.municipios ?? []"
           :municipios-desastres="municipiosDesastres"
           @submit="handleSubmit"
           @submit-desastres="handleSubmitDesastres"
@@ -74,7 +75,11 @@ const form = useForm({
 function handleSubmit() {
   // Se ja existe processo (post-store), Aba 1 atualiza; senao, cria.
   if (props.processo?.id) {
-    form.put(route('decretacoes.update', props.processo.id), {
+    // Com varios municipios o campo nao e uma escolha: sem ele, o servidor mantem todos.
+    const varios = (props.processo.municipios?.length ?? 0) > 1;
+    form.transform((dados) => (
+      varios ? { ...dados, municipio_id: undefined } : dados
+    )).put(route('decretacoes.update', props.processo.id), {
       preserveScroll: true,
       onSuccess: () => toast('Identificacao atualizada.'),
     });
@@ -100,6 +105,7 @@ function handleSubmitDesastres(payloadMunicipios) {
     {
       preserveScroll: true,
       onSuccess: () => toast('Dados de desastre salvos com sucesso.'),
+      onError: (erros) => toast(Object.values(erros)[0] || 'Não foi possível salvar os dados de desastre.', 'error'),
     },
   );
 }

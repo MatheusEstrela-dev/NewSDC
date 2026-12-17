@@ -9,6 +9,7 @@
           :redecs="redecs"
           :status-options="statusOptions"
           :analistas="analistas"
+          :municipios-do-processo="municipiosDoProcesso"
           :is-editing="true"
           @submit="handleSubmit"
           @cancel="handleCancel"
@@ -62,6 +63,7 @@ const formatDate = (date) => {
 };
 
 const processoData = props.processo?.data || props.processo;
+const municipiosDoProcesso = processoData?.municipios ?? [];
 
 const form = useForm({
   tipo_desastre_id: processoData?.tipo_desastre_id || '',
@@ -94,7 +96,10 @@ const form = useForm({
 
 function handleSubmit() {
   const pId = processoData?.id;
-  form.put(route('decretacoes.update', pId), {
+  // Com varios municipios o campo nao e uma escolha: sem ele, o servidor mantem todos.
+  form.transform((dados) => (
+    municipiosDoProcesso.length > 1 ? { ...dados, municipio_id: undefined } : dados
+  )).put(route('decretacoes.update', pId), {
     preserveScroll: true,
     onSuccess: () => {
       router.visit(route('decretacoes.show', pId));

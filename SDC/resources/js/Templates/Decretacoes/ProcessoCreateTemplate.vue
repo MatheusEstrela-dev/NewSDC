@@ -29,6 +29,7 @@
           :redecs="redecs"
           :status-options="statusOptions"
           :analistas="analistas"
+          :municipios-do-processo="municipiosDoProcesso"
           :submit-label="processo?.id ? 'Atualizar Identificacao' : 'Criar Processo'"
           :is-editing="!!processo?.id"
           @submit="handleSubmitIdentificacao"
@@ -121,7 +122,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, computed } from 'vue';
+import { ref, computed } from 'vue';
 import { ExclamationTriangleIcon, MapPinIcon } from '@heroicons/vue/24/outline';
 import Heading from '@/Components/Atoms/Typography/Heading.vue';
 import Text from '@/Components/Atoms/Typography/Text.vue';
@@ -131,7 +132,7 @@ import ProcessoForm from '@/Components/Organisms/Decretacoes/ProcessoForm.vue';
 import MunicipioDesastreSection from '@/Components/Organisms/Decretacoes/MunicipioDesastreSection.vue';
 import DecretacaoTabs from '@/Components/Organisms/Decretacoes/DecretacaoTabs.vue';
 import { useDecretacaoTabs } from '@/Composables/decretacoes/useDecretacaoTabs';
-import { formatOnLoad } from '@/Composables/ui/useDesastreMask';
+import { useArvoreDeDanos } from '@/Composables/decretacoes/useArvoreDeDanos';
 
 const props = defineProps({
   form:                { type: Object, required: true },
@@ -142,6 +143,7 @@ const props = defineProps({
   statusOptions:       { type: Array,  default: () => [] },
   analistas:           { type: Array,  default: () => [] },
   processo:            { type: Object, default: null },
+  municipiosDoProcesso:{ type: Array,  default: () => [] },
   municipiosDesastres: { type: Array,  default: () => [] },
 });
 
@@ -157,19 +159,9 @@ const { activeTab, setActiveTab, tabs } = useDecretacaoTabs({
   processo: computed(() => props.processo),
 });
 
-// Estado local da Aba 2 - clone profundo dos municipios vindos do backend.
-const localMunicipios = ref(JSON.parse(JSON.stringify(props.municipiosDesastres || [])));
+// Estado local da Aba 2.
+const localMunicipios = useArvoreDeDanos(() => props.municipiosDesastres);
 const saving = ref(false);
-
-watch(() => props.municipiosDesastres, (val) => {
-  localMunicipios.value = JSON.parse(JSON.stringify(val || []));
-}, { deep: true });
-
-onMounted(() => {
-  if (localMunicipios.value.length > 0) {
-    formatOnLoad(localMunicipios.value);
-  }
-});
 
 function handleSubmitIdentificacao() {
   emit('submit');

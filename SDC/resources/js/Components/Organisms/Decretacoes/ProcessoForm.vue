@@ -35,12 +35,22 @@
         label="REDEC"
         :options="redecs"
         placeholder="Selecione a REDEC..."
-        required
+        :required="!variosMunicipios"
         :error="form.errors.redec_id"
         :hint="redecHint"
       />
 
+      <FormField
+        v-if="variosMunicipios"
+        :model-value="`${municipiosDoProcesso.length} municipios`"
+        label="Municipios"
+        readonly
+        :error="form.errors.municipio_id"
+        :hint="`${primeirosMunicipios}. Esta tela nao altera a lista.`"
+      />
+
       <FormSelect
+        v-else
         v-model="form.municipio_id"
         label="Municipio"
         :options="municipiosFiltrados"
@@ -374,6 +384,12 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  // Municipios ja vinculados ao processo em edicao. Decreto estadual do sistema antigo
+  // tem dezenas, e o campo de escolha so comporta um.
+  municipiosDoProcesso: {
+    type: Array,
+    default: () => [],
+  },
   analistas: {
     type: Array,
     default: () => [],
@@ -473,6 +489,13 @@ watch(() => props.form.tipo_desastre_id, (valor) => {
 // (ProcessoFilter::getMunicipiosOptions, a partir de cedec_municipio).
 // =============================================================================
 
+const variosMunicipios = computed(() => props.municipiosDoProcesso.length > 1);
+
+const primeirosMunicipios = computed(() => {
+  const nomes = props.municipiosDoProcesso.map(m => m.nome);
+  return nomes.length > 3 ? `${nomes.slice(0, 3).join(', ')} e mais ${nomes.length - 3}` : nomes.join(', ');
+});
+
 const temMapeamentoRedec = computed(
   () => props.municipios.some(m => m.redec_id)
 );
@@ -544,12 +567,17 @@ const redecHint = computed(() => {
   return sigla ? `Atencao: ${nome} corresponde a ${sigla}` : '';
 });
 
-// Municipio escolhido define a REDEC (fonte da verdade da correspondencia).
-watch(redecDoMunicipio, (redecId) => {
-  if (redecId && String(props.form.redec_id) !== String(redecId)) {
+// Municipio escolhido define a REDEC (fonte da verdade da correspondencia). Ao abrir um
+// processo ja com municipio, so completa a REDEC vazia: a gravada prevalece.
+watch(redecDoMunicipio, (redecId, anterior) => {
+  const abrindo = anterior === undefined;
+
+  if (!redecId || variosMunicipios.value || (abrindo && props.form.redec_id)) return;
+
+  if (String(props.form.redec_id) !== String(redecId)) {
     props.form.redec_id = redecId;
   }
-});
+}, { immediate: true });
 
 // Trocar a REDEC nao mexe no municipio escolhido: todos os municipios de MG
 // permanecem validos e a divergencia fica visivel no aviso abaixo do campo.

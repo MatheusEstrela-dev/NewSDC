@@ -11,6 +11,7 @@ use App\Modules\Decretacoes\Models\EntradaDesastre;
 use App\Modules\Decretacoes\Models\Processo;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Service principal de EntradaProcesso - Gerencia CRUD e sincronizacao de dados.
@@ -30,6 +31,7 @@ use Illuminate\Support\Facades\DB;
  * - ProcessoStatsService: Estatisticas do dashboard
  * - ProcessoExportBIService: Exportacao para PowerBI
  * - HexagonIntegrationService: Integracao externa
+ * - MunicipiosDoProcessoService: Id do municipio sempre pelo cadastro atual
  */
 class EntradaProcessoService
 {
@@ -37,7 +39,8 @@ class EntradaProcessoService
         private readonly HexagonIntegrationService $hexagonService,
         private readonly ProcessoQueryService $queryService,
         private readonly ProcessoStatsService $statsService,
-        private readonly ProcessoExportBIService $exportService
+        private readonly ProcessoExportBIService $exportService,
+        private readonly MunicipiosDoProcessoService $municipiosService
     ) {
     }
 
@@ -115,6 +118,9 @@ class EntradaProcessoService
             $processo->fill($dto->allData);
             // null = municipio nao enviado: manter os vinculos (e os desastres deles).
             if ($dto->municipios !== null) {
+                // Antes de comparar: o id antigo e o atual do MESMO municipio sao numeros
+                // diferentes, e o sync removeria o vinculo com os danos dele.
+                $this->municipiosService->converter($processo->id);
                 $this->syncMunicipalities($processo, $dto->municipios);
             }
             $this->syncInformacoesDecreto($processo, $dto->informacoesDecreto);
@@ -275,6 +281,9 @@ class EntradaProcessoService
      * 2. Remove os que nao estao mais na lista (+ desastres associados)
      * 3. Adiciona os novos (com protocolo FIDE se municipio unico)
      *
+     * A tela envia um municipio so. Em processo com varios (decreto estadual) ele nao
+     * substitui a lista, o que removeria os demais com os danos deles.
+     *
      * DESTINO: Tabelas dec_decreto_municipios, dec_entrada_desastres
      *
      * @param Processo $processo Processo pai
@@ -286,6 +295,17 @@ class EntradaProcessoService
         $currentMunicipios = DecretoMunicipio::where('entrada_processos_id', $processo->id)->pluck('municipio_id')->toArray();
         $municipiosToRemove = array_diff($currentMunicipios, $municipios);
         $municipiosToAdd = array_diff($municipios, $currentMunicipios);
+
+        $quantos = count(array_unique($currentMunicipios));
+        if ($quantos > 1) {
+            if ($municipiosToAdd !== []) {
+                throw ValidationException::withMessages([
+                    'municipio_id' => "Este processo tem {$quantos} municípios. Trocar por um só removeria os outros e os danos deles.",
+                ]);
+            }
+
+            return;
+        }
 
         // Remove municipios e seus desastres associados
         if (!empty($municipiosToRemove)) {
