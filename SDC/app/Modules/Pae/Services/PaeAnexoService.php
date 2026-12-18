@@ -50,7 +50,7 @@ final class PaeAnexoService
 
             return DB::transaction(function () use ($protocolo, $dto, $user, $nome, $path): PaeAnexo {
                 // De novo, agora travado: o envio de um mapa grande leva minutos.
-                $protocolo = TravaProtocolo::tomar($protocolo);
+                $protocolo = TravaProtocolo::tomar($protocolo, $user);
                 $this->exigirLiberado(EdicaoAnexos::bloqueioEnvio($protocolo));
 
                 $anexo = $protocolo->anexos()->create([
@@ -81,7 +81,7 @@ final class PaeAnexoService
     public function remover(PaeProtocolo $protocolo, PaeAnexo $anexo, User $user): void
     {
         DB::transaction(function () use ($protocolo, $anexo, $user): void {
-            $protocolo = TravaProtocolo::tomar($protocolo);
+            $protocolo = TravaProtocolo::tomar($protocolo, $user);
             $this->exigirLiberado(EdicaoAnexos::bloqueioRemocao($protocolo));
 
             $anexo->update(['removido_por' => $user->id]);

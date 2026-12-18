@@ -21,12 +21,18 @@ use App\Modules\Pae\Support\Checklist\LeitorChecklist;
  */
 final class ProximasEtapas
 {
-    /** @return list<array<string, mixed>> */
+    /**
+     * Com o protocolo de outro analista, a gestao ve so os seus atos (atribuir e as
+     * decisoes da CEDEC); quem altera o conteudo e o analista.
+     *
+     * @return list<array<string, mixed>>
+     */
     public static function de(PaeProtocolo $protocolo, ?User $user): array
     {
-        if ($user === null || $protocolo->arquivado || AcessoProtocolo::bloqueio($user, $protocolo) !== null) {
+        if ($user === null || $protocolo->arquivado || AcessoProtocolo::bloqueioParaGerir($user, $protocolo) !== null) {
             return [];
         }
+        $alteraConteudo = AcessoProtocolo::bloqueio($user, $protocolo) === null;
 
         $acoes = match ($protocolo->status) {
             PaeProtocoloStatus::NOVO,
@@ -44,7 +50,8 @@ final class ProximasEtapas
 
         return array_values(array_map(
             static fn (array $acao): array => array_diff_key($acao, ['permissao' => true]),
-            array_filter($acoes, static fn (array $acao): bool => $user->can($acao['permissao'])),
+            array_filter($acoes, static fn (array $acao): bool => $user->can($acao['permissao'])
+                && ($alteraConteudo || in_array($acao['permissao'], AcessoProtocolo::PERMISSOES_DE_GESTAO, true))),
         ));
     }
 

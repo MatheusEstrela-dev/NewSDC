@@ -73,7 +73,7 @@ final class PaeAdmissibilidadeService
     private function gravarIdentificacao(PaeProtocolo $protocolo, Closure $dadosPara, User $user): bool
     {
         return DB::transaction(function () use ($protocolo, $dadosPara, $user): bool {
-            $locked = TravaProtocolo::tomar($protocolo);
+            $locked = TravaProtocolo::tomar($protocolo, $user);
             $bloqueio = EdicaoInformacoes::bloqueio($locked);
             if ($bloqueio !== null) {
                 throw ValidationException::withMessages(['protocolo' => $bloqueio]);
@@ -101,7 +101,7 @@ final class PaeAdmissibilidadeService
     /** @param  list<array{municipio_id: int, na_zas: bool, na_zss: bool}>  $municipios */
     private function gravarMunicipios(PaeProtocolo $protocolo, array $municipios, User $user): void
     {
-        $locked = TravaProtocolo::tomarAtivo($protocolo);
+        $locked = TravaProtocolo::tomarAtivo($protocolo, $user);
         if (! self::mudaramMunicipios($locked, $municipios)) {
             return;
         }
@@ -221,7 +221,7 @@ final class PaeAdmissibilidadeService
         $validados['fundamentacao'] = trim((string) ($validados['fundamentacao'] ?? ''));
 
         return DB::transaction(function () use ($protocolo, $validados, $user): PaeAdmissibilidadeDecisao {
-            $locked = TravaProtocolo::tomarAtivo($protocolo);
+            $locked = TravaProtocolo::tomarAtivo($protocolo, $user, gestao: true);
             $repetida = $locked->decisoesAdmissibilidade()
                 ->where('chave_idempotencia', $validados['chave_idempotencia'])->first();
             if ($repetida !== null) {

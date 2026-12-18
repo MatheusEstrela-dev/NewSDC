@@ -242,23 +242,23 @@ class PaeProtocoloController extends Controller
             ->with('success', "Protocolo {$novo->num_protocolo} criado como versão relacionada.");
     }
 
-    public function destroy(PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
+    public function destroy(Request $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
     {
-        $this->service->delete($paeProtocolo);
+        $this->service->delete($paeProtocolo, $request->user());
 
         return redirect()->back()->with('success', 'Protocolo excluído com sucesso.');
     }
 
-    public function arquivar(PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
+    public function arquivar(Request $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
     {
-        $this->service->arquivar($paeProtocolo);
+        $this->service->arquivar($paeProtocolo, $request->user());
 
         return redirect()->back()->with('success', 'Protocolo arquivado com sucesso.');
     }
 
-    public function desarquivar(PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
+    public function desarquivar(Request $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
     {
-        $this->service->desarquivar($paeProtocolo);
+        $this->service->desarquivar($paeProtocolo, $request->user());
 
         return redirect()->back()->with('success', 'Protocolo desarquivado com sucesso.');
     }

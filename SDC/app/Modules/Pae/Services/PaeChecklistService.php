@@ -68,7 +68,7 @@ final class PaeChecklistService
         $this->validar($itens, $respostas);
 
         DB::transaction(function () use ($protocolo, $pasta, $itens, $respostas, $user): void {
-            $locked = TravaProtocolo::tomar($protocolo);
+            $locked = TravaProtocolo::tomar($protocolo, $user);
             $bloqueio = EdicaoChecklist::bloqueio($locked, $pasta);
             if ($bloqueio !== null) {
                 throw ValidationException::withMessages(['protocolo' => $bloqueio]);

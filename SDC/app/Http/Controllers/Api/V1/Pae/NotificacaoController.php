@@ -112,6 +112,13 @@ class NotificacaoController extends Controller
      *         )
      *     ),
      *     @OA\Response(
+     *         response=403,
+     *         description="Protocolo com analista atribuido: so ele altera",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="message", type="string", example="Protocolo com Fulano: só essa pessoa altera. A gestão pode reatribuir.")
+     *         )
+     *     ),
+     *     @OA\Response(
      *         response=422,
      *         description="Erro de validacao (sem analista delegado, ciclo em aberto, checklist sem pendencia ou com pendencia sem descricao, protocolo fora das etapas de Gerenciamento, Analise ou Notificacao)",
      *         @OA\JsonContent(
@@ -157,6 +164,13 @@ class NotificacaoController extends Controller
      *         description="Devolutiva registrada com sucesso",
      *         @OA\JsonContent(
      *             @OA\Property(property="data", ref="#/components/schemas/PaeNotificacao")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=403,
+     *         description="Protocolo com analista atribuido: so ele altera",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="message", type="string", example="Protocolo com Fulano: só essa pessoa altera. A gestão pode reatribuir.")
      *         )
      *     ),
      *     @OA\Response(
