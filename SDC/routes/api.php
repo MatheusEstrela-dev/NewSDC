@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\Rat\OcorrenciaController as RatOcorrenciaApiCont
 use App\Http\Controllers\Api\V1\Webhook\WebhookController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationPreferencesController;
+use App\Modules\Pae\Http\Middleware\SoResponsavelAltera;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -132,8 +133,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', \App\Http\Middleware\CheckUserA
             ->whereUuid('traceId');
     });
 
-    // Módulo PAE
-    Route::prefix('pae')->name('api.v1.pae.')->group(function () {
+    // Módulo PAE. Protocolo com analista: so ele grava (SoResponsavelAltera).
+    Route::prefix('pae')->name('api.v1.pae.')->middleware(SoResponsavelAltera::class)->group(function () {
         Route::get('empreendimentos', [EmpreendimentoController::class, 'index'])
             ->name('empreendimentos.index')
             ->middleware('can:pae.empreendimentos.view');

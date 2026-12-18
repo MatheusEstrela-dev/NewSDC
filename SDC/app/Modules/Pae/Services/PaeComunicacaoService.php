@@ -9,6 +9,7 @@ use App\Modules\Pae\Models\PaeComunicacao;
 use App\Modules\Pae\Models\PaeNotificacao;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\TimelinePae;
+use App\Modules\Pae\Support\TravaProtocolo;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -90,8 +91,9 @@ final class PaeComunicacaoService
         $path = null;
         try {
             return DB::transaction(function () use ($comunicacao, $data, $sei, $comprovante, $user, &$path): PaeComunicacao {
+                // Protocolo antes da comunicacao, como em toda escrita do PAE.
+                $protocolo = TravaProtocolo::tomar((int) $comunicacao->protocolo_id, $user);
                 $locked = PaeComunicacao::query()->whereKey($comunicacao->id)->lockForUpdate()->firstOrFail();
-                $protocolo = PaeProtocolo::query()->whereKey($locked->protocolo_id)->firstOrFail();
                 if ($locked->status === 'registrada') {
                     return $locked;
                 }

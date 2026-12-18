@@ -119,10 +119,11 @@ class PaeProtocoloService extends BaseService
         $pagina->getCollection()->each(static function (PaeProtocolo $protocolo) use ($hoje, $user): void {
             $decisao = $protocolo->decisaoAdmissibilidadeVigente;
             $podeAlterar = $user === null || AcessoProtocolo::bloqueio($user, $protocolo) === null;
+            $podeGerir = $user === null || AcessoProtocolo::bloqueioParaGerir($user, $protocolo) === null;
             $protocolo->setAttribute('pode_alterar', $podeAlterar);
             // Na entrada o botao tambem aparece e leva a decisao, onde se admite ja com o analista.
             $protocolo->setAttribute('aguarda_admissao', $protocolo->aguardaAdmissao());
-            $protocolo->setAttribute('pode_atribuir', $podeAlterar && ($protocolo->aceitaAtribuicao() || $protocolo->aguarda_admissao));
+            $protocolo->setAttribute('pode_atribuir', $podeGerir && ($protocolo->aceitaAtribuicao() || $protocolo->aguarda_admissao));
             $protocolo->setAttribute('pode_emitir_ccpae', $podeAlterar && PaeProtocoloWorkflow::transicaoPermitida(
                 $protocolo->status, PaeProtocoloStatus::CCPAE, (bool) $protocolo->admissibilidade_legada_sem_triagem,
             ));
@@ -296,7 +297,9 @@ class PaeProtocoloService extends BaseService
         }
 
         try {
-            return $this->workflow->transitar($protocolo, $novo, $user, $obs);
+            return DB::transaction(fn (): PaeProtocolo => $this->workflow->transitar(
+                TravaProtocolo::tomar($protocolo, $user), $novo, $user, $obs,
+            ));
         } catch (TransicaoProibidaException $e) {
             throw ValidationException::withMessages(['status' => $e->getMessage()]);
         }
@@ -306,9 +309,10 @@ class PaeProtocoloService extends BaseService
     public function reabrirAnalise(PaeProtocolo $protocolo, User $user, string $justificativa): PaeProtocolo
     {
         try {
-            return $this->workflow->transitar(
-                $protocolo, PaeProtocoloStatus::ANALISE, $user, "Análise reaberta: {$justificativa}", ContextoTransicao::reabertura(),
-            );
+            return DB::transaction(fn (): PaeProtocolo => $this->workflow->transitar(
+                TravaProtocolo::tomar($protocolo, $user, gestao: true),
+                PaeProtocoloStatus::ANALISE, $user, "Análise reaberta: {$justificativa}", ContextoTransicao::reabertura(),
+            ));
         } catch (TransicaoProibidaException $e) {
             throw ValidationException::withMessages(['status' => $e->getMessage()]);
         }
@@ -323,7 +327,7 @@ class PaeProtocoloService extends BaseService
     {
         try {
             return DB::transaction(function () use ($protocolo, $analista, $user): PaeProtocolo {
-                $protocolo = TravaProtocolo::tomarAtivo($protocolo);
+                $protocolo = TravaProtocolo::tomarAtivo($protocolo, $user, gestao: true);
                 if ($protocolo->analista_atual_id === $analista->id && ! $protocolo->status->ehEntrada()) {
                     return $protocolo;
                 }
@@ -410,27 +414,31 @@ class PaeProtocoloService extends BaseService
         return $max + 1;
     }
 
-    public function delete(PaeProtocolo $paeProtocolo): void
+    public function delete(PaeProtocolo $paeProtocolo, User $user): void
     {
-        $paeProtocolo->delete();
+        DB::transaction(static fn () => TravaProtocolo::tomar($paeProtocolo, $user)->delete());
     }
 
-    public function arquivar(PaeProtocolo $paeProtocolo): PaeProtocolo
+    public function arquivar(PaeProtocolo $paeProtocolo, User $user): PaeProtocolo
     {
-        if (! $paeProtocolo->arquivado) {
-            $paeProtocolo->update(['arquivado' => true]);
-        }
-
-        return $paeProtocolo->fresh();
+        return $this->marcarArquivado($paeProtocolo, $user, true);
     }
 
-    public function desarquivar(PaeProtocolo $paeProtocolo): PaeProtocolo
+    public function desarquivar(PaeProtocolo $paeProtocolo, User $user): PaeProtocolo
     {
-        if ($paeProtocolo->arquivado) {
-            $paeProtocolo->update(['arquivado' => false]);
-        }
+        return $this->marcarArquivado($paeProtocolo, $user, false);
+    }
 
-        return $paeProtocolo->fresh();
+    private function marcarArquivado(PaeProtocolo $paeProtocolo, User $user, bool $arquivado): PaeProtocolo
+    {
+        return DB::transaction(static function () use ($paeProtocolo, $user, $arquivado): PaeProtocolo {
+            $protocolo = TravaProtocolo::tomar($paeProtocolo, $user);
+            if ($protocolo->arquivado !== $arquivado) {
+                $protocolo->update(['arquivado' => $arquivado]);
+            }
+
+            return $protocolo->fresh();
+        });
     }
 
     public function getStatistics(User $user): array

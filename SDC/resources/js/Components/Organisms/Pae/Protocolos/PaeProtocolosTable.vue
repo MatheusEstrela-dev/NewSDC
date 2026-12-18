@@ -79,7 +79,7 @@
                     { action: 'pdf',    placement: 'menu', handler: () => $emit('pdf', protocolo.id),    allowed: canPdf },
                     { action: 'relate', placement: 'menu', handler: () => $emit('relate', protocolo.id), allowed: canCreate },
                     { action: 'archive', placement: 'menu', label: protocolo.arquivado ? 'Desarquivar' : 'Arquivar', handler: () => $emit('archive', protocolo.id), oculto: !protocolo.podeAlterar },
-                    { action: 'delete', placement: 'menu', handler: () => $emit('delete', protocolo.id), allowed: canDelete },
+                    { action: 'delete', placement: 'menu', handler: () => $emit('delete', protocolo.id), allowed: canDelete, oculto: !protocolo.podeAlterar },
                   ]"
                 />
               </div>

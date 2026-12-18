@@ -66,7 +66,7 @@ class PaeNotificacaoService extends BaseService
     public function emitir(PaeProtocolo $protocolo, User $user, array $dados, bool $automatica = false): PaeNotificacao
     {
         return DB::transaction(function () use ($protocolo, $user, $dados, $automatica): PaeNotificacao {
-            $protocolo = TravaProtocolo::tomar($protocolo);
+            $protocolo = TravaProtocolo::tomar($protocolo, $user);
             $this->assertPodeEmitir($protocolo);
 
             $analise = PaeAnalise::firstOrCreate(
@@ -138,7 +138,7 @@ class PaeNotificacaoService extends BaseService
     public function encerrarEspera(PaeProtocolo $protocolo, User $user, string $justificativa): PaeProtocolo
     {
         return DB::transaction(function () use ($protocolo, $user, $justificativa): PaeProtocolo {
-            $protocolo = TravaProtocolo::tomarAtivo($protocolo);
+            $protocolo = TravaProtocolo::tomarAtivo($protocolo, $user, gestao: true);
             if ($protocolo->status !== PaeProtocoloStatus::NOTIFICACAO || $protocolo->ciclos_esgotados_em === null) {
                 throw ValidationException::withMessages([
                     'status' => 'A espera só pode ser encerrada depois de esgotados os ciclos automáticos de notificação.',
@@ -262,10 +262,11 @@ class PaeNotificacaoService extends BaseService
     /**
      * Protocolo primeiro, notificacao depois: a mesma ordem da emissao e do fim
      * da espera. A integracao usa a mesma trava para conferir antes de gravar.
+     * Com $quemAltera, so o analista do protocolo passa (TravaProtocolo).
      *
      * @return array{PaeProtocolo, PaeNotificacao}
      */
-    public function travar(int $notificacaoId): array
+    public function travar(int $notificacaoId, ?User $quemAltera = null): array
     {
         $protocoloId = PaeAnalise::query()
             ->whereHas('notificacoes', fn ($q) => $q->whereKey($notificacaoId))
@@ -273,7 +274,7 @@ class PaeNotificacaoService extends BaseService
             ?? throw (new ModelNotFoundException())->setModel(PaeNotificacao::class, [$notificacaoId]);
 
         return [
-            TravaProtocolo::tomarAtivo((int) $protocoloId),
+            TravaProtocolo::tomarAtivo((int) $protocoloId, $quemAltera),
             PaeNotificacao::query()->lockForUpdate()->findOrFail($notificacaoId),
         ];
     }
@@ -281,7 +282,7 @@ class PaeNotificacaoService extends BaseService
     public function registrarDevolutiva(PaeNotificacao $notificacao, User $user, string $dtDevolutiva): PaeNotificacao
     {
         return DB::transaction(function () use ($notificacao, $user, $dtDevolutiva): PaeNotificacao {
-            [$protocolo, $notificacao] = $this->travar((int) $notificacao->getKey());
+            [$protocolo, $notificacao] = $this->travar((int) $notificacao->getKey(), $user);
 
             if ($notificacao->dt_devolutiva) {
                 throw ValidationException::withMessages([
@@ -338,7 +339,7 @@ class PaeNotificacaoService extends BaseService
     public function registrarDilacao(PaeNotificacao $notificacao, int $dias, string $justificativa, User $user): PaeDilacao
     {
         return DB::transaction(function () use ($notificacao, $dias, $justificativa, $user): PaeDilacao {
-            [$protocolo, $notificacao] = $this->travar((int) $notificacao->getKey());
+            [$protocolo, $notificacao] = $this->travar((int) $notificacao->getKey(), $user);
             if (! $notificacao->emAberto()) {
                 throw ValidationException::withMessages([
                     'dilacao' => 'Este ciclo ja tem devolutiva ou foi encerrado: nao cabe dilacao.',

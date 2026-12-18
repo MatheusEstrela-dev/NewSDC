@@ -4302,6 +4302,22 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "Protocolo com analista atribuido: so ele altera",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Protocolo com Fulano: só essa pessoa altera. A gestão pode reatribuir."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Erro de validacao (sem analista delegado, ciclo em aberto ou limite de 3 ciclos atingido)",
                         "content": {
@@ -4378,6 +4394,22 @@
                                     "properties": {
                                         "data": {
                                             "$ref": "#/components/schemas/PaeNotificacao"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Protocolo com analista atribuido: so ele altera",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Protocolo com Fulano: só essa pessoa altera. A gestão pode reatribuir."
                                         }
                                     },
                                     "type": "object"

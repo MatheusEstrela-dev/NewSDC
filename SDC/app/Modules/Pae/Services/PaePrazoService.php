@@ -47,7 +47,7 @@ final class PaePrazoService
     public function definirNotificacaoFeam(PaeProtocolo $protocolo, string $data, User $user): PaeProtocolo
     {
         return DB::transaction(function () use ($protocolo, $data, $user): PaeProtocolo {
-            $protocolo = TravaProtocolo::tomarAtivo($protocolo);
+            $protocolo = TravaProtocolo::tomarAtivo($protocolo, $user);
             $protocolo->update([
                 'dt_notificacao_feam' => $data,
                 'dt_notificacao_feam_estimada' => false,
