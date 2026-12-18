@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Pae;
 
 use App\Mail\PaeNotificacaoMail;
-use App\Models\User;
 use App\Modules\Pae\Models\PaeEmpnto;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Services\PaeNotificacaoService;
@@ -34,7 +33,7 @@ class PaeNotificacaoCommandTest extends TestCase
         $protocolo = $this->protocoloDelegadoComEmail();
 
         app(PaeNotificacaoService::class)
-            ->emitir($protocolo, User::factory()->create(), ['num_sei' => 'SEI-1']);
+            ->emitir($protocolo, $protocolo->analistaAtual, ['num_sei' => 'SEI-1']);
 
         Mail::assertQueued(PaeNotificacaoMail::class, function (PaeNotificacaoMail $mail) {
             return $mail->hasTo('coord@example.com') && $mail->hasCc('sub@example.com');
@@ -49,7 +48,7 @@ class PaeNotificacaoCommandTest extends TestCase
         $service = app(PaeNotificacaoService::class);
 
         $this->travelTo(now()->subDays(31), function () use ($service, $protocolo) {
-            $service->emitir($protocolo, User::factory()->create(), ['num_sei' => 'SEI-1']);
+            $service->emitir($protocolo, $protocolo->analistaAtual, ['num_sei' => 'SEI-1']);
         });
 
         $this->artisan('pae:verificar-notificacoes')->assertSuccessful();
@@ -66,7 +65,7 @@ class PaeNotificacaoCommandTest extends TestCase
 
         $protocolo = $this->protocoloDelegadoComEmail();
         $service = app(PaeNotificacaoService::class);
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         $this->travelTo(now()->subDays(95), fn () => $service->emitir($protocolo, $user, ['num_sei' => 'SEI-1']));
         $this->artisan('pae:verificar-notificacoes'); // emite ciclo 2
@@ -92,7 +91,7 @@ class PaeNotificacaoCommandTest extends TestCase
         $protocolo = $this->protocoloDelegadoComEmail();
         $service = app(PaeNotificacaoService::class);
 
-        $this->travelTo(now()->subDays(31), fn () => $service->emitir($protocolo, User::factory()->create(), ['num_sei' => 'SEI-1']));
+        $this->travelTo(now()->subDays(31), fn () => $service->emitir($protocolo, $protocolo->analistaAtual, ['num_sei' => 'SEI-1']));
 
         $this->artisan('pae:verificar-notificacoes');
         $this->artisan('pae:verificar-notificacoes');

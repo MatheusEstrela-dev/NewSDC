@@ -28,15 +28,16 @@ class NotificacaoApiTest extends TestCase
         return $user;
     }
 
-    private function protocoloDelegado(): PaeProtocolo
+    /** Protocolo com analista: so ele grava (SoResponsavelAltera). */
+    private function protocoloDelegado(User $analista): PaeProtocolo
     {
-        return PaeProtocolo::factory()->comAnalista()->comPendencia()->create();
+        return PaeProtocolo::factory()->comAnalista()->comPendencia()->create(['analista_atual_id' => $analista->id]);
     }
 
     public function test_index_lista_notificacoes(): void
     {
         $user = $this->usuarioComPermissao('pae.protocolos.view');
-        $protocolo = $this->protocoloDelegado();
+        $protocolo = $this->protocoloDelegado($user);
 
         app(PaeNotificacaoService::class)->emitir($protocolo, $user, ['num_sei' => 'SEI-API-1']);
 
@@ -50,7 +51,7 @@ class NotificacaoApiTest extends TestCase
     public function test_store_emite_notificacao(): void
     {
         $user = $this->usuarioComPermissao('pae.protocolos.edit');
-        $protocolo = $this->protocoloDelegado();
+        $protocolo = $this->protocoloDelegado($user);
 
         $this->actingAs($user, 'sanctum')
             ->postJson("/api/v1/pae/protocolos/{$protocolo->id}/notificacoes", [
@@ -75,7 +76,7 @@ class NotificacaoApiTest extends TestCase
     public function test_devolutiva_fecha_ciclo(): void
     {
         $user = $this->usuarioComPermissao('pae.protocolos.edit');
-        $protocolo = $this->protocoloDelegado();
+        $protocolo = $this->protocoloDelegado($user);
 
         $notificacao = app(PaeNotificacaoService::class)
             ->emitir($protocolo, $user, ['num_sei' => 'SEI-API-4']);

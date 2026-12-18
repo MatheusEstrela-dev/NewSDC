@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Pae\Enums;
 
 /**
- * Forma de preencher um item do checklist GMG 83: pergunta com resposta,
- * marcacao (opcao da conclusao preliminar) ou texto livre (so observacao).
+ * Forma de preencher um item do checklist GMG 83: pergunta com resposta ou texto
+ * livre (so observacao). A conclusao preliminar (CP), que era marcacao, saiu.
  */
 enum TipoItemChecklist: string
 {
     case Resposta = 'resposta';
-    case Marcacao = 'marcacao';
     case Texto = 'texto';
 
     /** Teto geral, para a validacao da requisicao. */
@@ -21,7 +20,6 @@ enum TipoItemChecklist: string
     {
         return $resposta === null || match ($this) {
             self::Resposta => true,
-            self::Marcacao => $resposta === RespostaChecklist::Sim,
             self::Texto => false,
         };
     }

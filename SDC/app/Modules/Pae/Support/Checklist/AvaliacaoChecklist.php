@@ -20,19 +20,14 @@ use App\Modules\Pae\Enums\TipoItemChecklist;
  */
 final class AvaliacaoChecklist
 {
-    private const APTA = 'CP.1';
-
-    private const APTA_COM_RESSALVAS = 'CP.2';
-
-    private const PASSIVEL_DE_REPROVACAO = 'CP.5';
-
-    /** Conclusoes que negam que a documentacao esta apta. */
-    private const CONCLUSOES_DE_PENDENCIA = ['CP.3', 'CP.4', self::PASSIVEL_DE_REPROVACAO];
-
     /** "Todos os requisitos aplicaveis foram atendidos?" */
     private const TODOS_ATENDIDOS = 'R.1';
 
-    /** "Existem itens Nao que exigem notificacao do empreendedor?" */
+    /**
+     * "Existem itens Nao que exigem notificacao do empreendedor?" Decide o que a
+     * pendencia leve vira: com Sim, notifica-se antes de aprovar; com Nao, ela fica
+     * como ressalva da aprovacao (papel da antiga conclusao preliminar, que saiu).
+     */
     private const EXIGE_NOTIFICACAO = 'R.2';
 
     /**
@@ -85,7 +80,7 @@ final class AvaliacaoChecklist
     }
 
     /**
-     * Perguntas respondidas sobre o total: marcacao e texto livre ficam fora, como no ProgressoChecklist.
+     * Perguntas respondidas sobre o total: texto livre fica fora, como no ProgressoChecklist.
      *
      * @return array{respondidos: int, total: int}
      */
@@ -107,17 +102,6 @@ final class AvaliacaoChecklist
     public function naoAplicaveis(): array
     {
         return $this->filtrar(static fn (array $i): bool => $i['resposta'] === RespostaChecklist::NaoAplicavel->value);
-    }
-
-    /**
-     * Opcoes marcadas da conclusao preliminar (CP).
-     *
-     * @return list<Item>
-     */
-    public function conclusoesMarcadas(): array
-    {
-        return $this->filtrar(static fn (array $i): bool => $i['tipo'] === TipoItemChecklist::Marcacao->value
-            && $i['resposta'] === RespostaChecklist::Sim->value);
     }
 
     /**
@@ -222,14 +206,13 @@ final class AvaliacaoChecklist
             static fn (array $i): bool => in_array($i['gravidade'], $gravidades, true),
         ));
 
-        $apta = $this->marcado(self::APTA);
         $impedimentos = [...$this->completude(), ...$this->descricoes()];
         if ($impeditivas !== []) {
             $impedimentos[] = self::impedimento($mensagem, $impeditivas);
         }
         array_push($impedimentos, ...$this->inconsistencia('R.3 aponta inconsistência que compromete a aprovação.'));
-        if (! $apta && ! $this->marcado(self::APTA_COM_RESSALVAS)) {
-            $impedimentos[] = $this->impedimentoDoCodigo('Marque a conclusão: documentação apta (CP.1) ou apta com ressalvas (CP.2).', self::APTA);
+        if ($this->marcado(self::EXIGE_NOTIFICACAO)) {
+            $impedimentos[] = $this->impedimentoDoCodigo('R.2 diz que há itens a notificar: notifique o empreendedor antes de aprovar.', self::EXIGE_NOTIFICACAO);
         }
 
         return [...$impedimentos, ...$this->contradicoes()];
@@ -241,9 +224,6 @@ final class AvaliacaoChecklist
         $impedimentos = [];
         if ($this->pendencias() === [] && ! $this->marcado(self::INCONSISTENCIA)) {
             $impedimentos[] = self::impedimento('A reprovação exige ao menos uma pendência registrada no checklist.');
-        }
-        if (! $this->marcado(self::PASSIVEL_DE_REPROVACAO)) {
-            $impedimentos[] = $this->impedimentoDoCodigo('Marque a conclusão "Situação passível de reprovação" (CP.5).', self::PASSIVEL_DE_REPROVACAO);
         }
 
         return [...$impedimentos, ...$this->descricoes(), ...$this->contradicoes()];
@@ -280,43 +260,21 @@ final class AvaliacaoChecklist
     }
 
     /**
-     * Conclusoes que se desmentem entre si ou desmentem as respostas.
+     * Respostas de sintese que desmentem o proprio checklist.
      *
      * @return list<Impedimento>
      */
     private function contradicoes(): array
     {
-        // R.3 com Sim desmente "apta", R.1 Sim e R.2 Nao do mesmo jeito que uma pendencia.
+        // R.3 com Sim desmente R.1 Sim do mesmo jeito que uma pendencia.
         $haPendencia = $this->pendencias() !== [] || $this->marcado(self::INCONSISTENCIA);
-        $apta = $this->marcado(self::APTA);
-        $comRessalvas = $this->marcado(self::APTA_COM_RESSALVAS);
-        $conflitantes = array_values(array_filter(self::CONCLUSOES_DE_PENDENCIA, $this->marcado(...)));
-        $resultado = [];
 
-        if ($apta && $comRessalvas) {
-            $resultado[] = $this->impedimentoDoCodigo('Escolha uma só conclusão: apta (CP.1) ou apta com ressalvas (CP.2).', self::APTA, self::APTA_COM_RESSALVAS);
-        }
-        if (($apta || $comRessalvas) && $conflitantes !== []) {
-            $resultado[] = $this->impedimentoDoCodigo(
-                'A conclusão "apta" não convive com '.implode(', ', $conflitantes).'.',
-                $apta ? self::APTA : self::APTA_COM_RESSALVAS,
-                ...$conflitantes,
-            );
-        }
-        if ($apta && $haPendencia) {
-            $resultado[] = $this->impedimentoDoCodigo('Com pendência em aberto a conclusão não pode ser "apta" (CP.1); use "apta com ressalvas" (CP.2) se couber.', self::APTA);
-        }
-        if ($haPendencia && $this->resposta(self::TODOS_ATENDIDOS) === RespostaChecklist::Sim->value) {
-            $resultado[] = $this->impedimentoDoCodigo('R.1 diz que todos os requisitos foram atendidos, mas há pendências.', self::TODOS_ATENDIDOS);
-        }
-        // Ressalva e justamente a pendencia que nao exige notificacao.
-        if ($haPendencia && ! $comRessalvas && $this->resposta(self::EXIGE_NOTIFICACAO) === RespostaChecklist::Nao->value) {
-            $resultado[] = $this->impedimentoDoCodigo('R.2 diz que não há itens a notificar, mas há pendências.', self::EXIGE_NOTIFICACAO);
-        }
-
-        return $resultado;
+        return $haPendencia && $this->marcado(self::TODOS_ATENDIDOS)
+            ? [$this->impedimentoDoCodigo('R.1 diz que todos os requisitos foram atendidos, mas há pendências.', self::TODOS_ATENDIDOS)]
+            : [];
     }
 
+    /** Item respondido com Sim. */
     private function marcado(string $codigo): bool
     {
         return $this->resposta($codigo) === RespostaChecklist::Sim->value;

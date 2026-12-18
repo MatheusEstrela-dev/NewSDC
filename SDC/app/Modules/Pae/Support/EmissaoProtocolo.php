@@ -185,10 +185,9 @@ final class EmissaoProtocolo
         $item = static fn (array $i): array => ['codigo' => $i['codigo'], 'pasta' => $i['pasta'], 'texto' => $i['texto']];
 
         $naoAplicaveis = array_map(static fn (array $i): array => [...$item($i), 'justificativa' => self::texto($i['observacao'])], $avaliacao->naoAplicaveis());
-        $conclusoes = array_map(static fn (array $i): array => ['codigo' => $i['codigo'], 'texto' => $i['texto']], $avaliacao->conclusoesMarcadas());
         $observacoes = self::texto(implode("\n\n", array_map(static fn (array $i): string => trim((string) $i['observacao']), $avaliacao->textosLivres())));
 
-        if ($progresso['respondidos'] === 0 && $naoAplicaveis === [] && $conclusoes === [] && $observacoes === null) {
+        if ($progresso['respondidos'] === 0 && $naoAplicaveis === [] && $observacoes === null) {
             return null;
         }
 
@@ -200,7 +199,6 @@ final class EmissaoProtocolo
                 'observacao' => self::texto($i['observacao']),
             ], $avaliacao->cobraveis()),
             'nao_aplicaveis' => $naoAplicaveis,
-            'conclusoes' => $conclusoes,
             'observacoes_gerais' => $observacoes,
         ];
     }

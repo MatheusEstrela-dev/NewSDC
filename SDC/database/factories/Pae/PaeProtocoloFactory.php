@@ -49,7 +49,7 @@ class PaeProtocoloFactory extends Factory
         });
     }
 
-    /** Checklist todo favoravel ao PAE, concluido como "apta" (CP.1). */
+    /** Checklist todo favoravel ao PAE. */
     public function comChecklistFavoravel(array $ajustes = []): static
     {
         $favoravel = PaeChecklistItem::query()->avaliaveis()->get(['codigo', 'resposta_desfavoravel'])
@@ -58,7 +58,7 @@ class PaeProtocoloFactory extends Factory
                 $item->codigo => $item->resposta_desfavoravel === 'sim' || in_array($item->codigo, ['R.2', 'R.3'], true) ? 'nao' : 'sim',
             ])->all();
 
-        return $this->comChecklist([...$favoravel, 'CP.1' => 'sim', ...$ajustes]);
+        return $this->comChecklist([...$favoravel, ...$ajustes]);
     }
 
     public function comPendencia(string $codigo = 'A.1', string $observacao = 'Corrigir as placas.'): static

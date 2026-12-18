@@ -42,7 +42,7 @@ final class PaeChecklistItem extends Model
             ->orWhereHas('respostas', static fn (Builder $r) => $r->where('protocolo_id', $protocolo->id)));
     }
 
-    /** So perguntas contam no progresso; marcacao e texto livre ficam fora. */
+    /** So perguntas contam no progresso; texto livre fica fora. */
     public function scopeAvaliaveis(Builder $query): void
     {
         $query->where('tipo', TipoItemChecklist::Resposta);
