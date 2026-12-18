@@ -624,6 +624,12 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.queue
+      # Mesmo repasse do app: atras de proxy o pecl install redis do
+      # Dockerfile.queue falha com "No releases available" sem ele.
+      args:
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        no_proxy: ${no_proxy:-}
     image: newsdc-queue-dev:latest
     container_name: newsdc_homolog_queue_videos
     restart: unless-stopped
@@ -643,6 +649,14 @@ services:
     volumes:
       - homolog_storage:/var/www/storage/app
       - homolog_logs:/var/www/storage/logs
+      # O ffmpeg grava o HLS no volume de storage: como www-data o worker nao
+      # escreve ali nem em storage/logs e reinicia em loop. Variante root do
+      # supervisor, a mesma que o homolog da intranet monta.
+      - ./supervisor/videos-worker.homolog.conf:/etc/supervisor/conf.d/videos-worker.conf:ro
+    # A imagem de fila sai sem bootstrap/cache (o .dockerignore esvazia a
+    # pasta) e o Laravel nao boota sem ela.
+    tmpfs:
+      - /var/www/bootstrap/cache
     networks:
       - homolog
     depends_on:
