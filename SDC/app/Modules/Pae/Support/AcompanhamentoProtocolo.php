@@ -29,6 +29,16 @@ final class AcompanhamentoProtocolo
         ['ordem' => 6, 'value' => 'ccpae', 'label' => 'CCPAE', 'responsavel' => 'Empreendedor'],
     ];
 
+    /** Status em que a analise ja concluiu: o ciclo de notificacoes, se houve, fechou. */
+    private const ANALISE_CONCLUIDA = [
+        PaeProtocoloStatus::APROVADO,
+        PaeProtocoloStatus::REPROVADO,
+        PaeProtocoloStatus::CCPAE,
+        PaeProtocoloStatus::ATIVO_3_ANOS,
+        PaeProtocoloStatus::SUSPENSO,
+        PaeProtocoloStatus::REVOGADO,
+    ];
+
     /**
      * @return array<string, mixed>
      */
@@ -51,6 +61,7 @@ final class AcompanhamentoProtocolo
             'arquivado' => (bool) $protocolo->arquivado,
             'bloqueio' => AcessoProtocolo::aviso($user, $protocolo),
             'max_ciclos_automaticos' => PaeNotificacaoService::MAX_CICLOS_AUTOMATICOS,
+            'ciclo_notificacoes' => self::cicloDeNotificacoes($protocolo),
             'etapas' => self::ETAPAS,
             'proximas_etapas' => ProximasEtapas::de($protocolo, $user),
         ];
@@ -75,6 +86,31 @@ final class AcompanhamentoProtocolo
             PaeProtocoloStatus::SUSPENSO,
             PaeProtocoloStatus::REVOGADO => 6,
         };
+    }
+
+    /**
+     * O protocolo vai e volta entre Notificacao e Analise ate a analise concluir.
+     * Enquanto isso o ciclo segue em andamento, mesmo com a ultima notificacao
+     * respondida: a tela nao pode dar a etapa Notificacao por encerrada.
+     *
+     * @return 'em_andamento'|'encerrado'|null  null: nenhuma notificacao emitida.
+     */
+    private static function cicloDeNotificacoes(PaeProtocolo $protocolo): ?string
+    {
+        $status = $protocolo->status;
+        if ($status === PaeProtocoloStatus::NOTIFICACAO) {
+            return 'em_andamento';
+        }
+
+        $emAnalise = $status === PaeProtocoloStatus::ANALISE;
+        if (! $emAnalise && ! in_array($status, self::ANALISE_CONCLUIDA, true)) {
+            return null;
+        }
+        if (! ($protocolo->analise()->first()?->notificacoes()->exists() ?? false)) {
+            return null;
+        }
+
+        return $emAnalise ? 'em_andamento' : 'encerrado';
     }
 
     /** 'normal' segue o fluxo; 'alerta' esta parado aguardando alguem; 'erro' saiu do fluxo. */
