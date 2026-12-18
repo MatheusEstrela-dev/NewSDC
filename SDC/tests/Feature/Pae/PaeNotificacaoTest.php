@@ -37,7 +37,7 @@ class PaeNotificacaoTest extends TestCase
     public function test_emitir_cria_analise_e_notificacao_ciclo_1(): void
     {
         $protocolo = $this->protocoloDelegado();
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         $notificacao = $this->service()->emitir($protocolo, $user, ['num_sei' => 'SEI-1']);
 
@@ -62,7 +62,7 @@ class PaeNotificacaoTest extends TestCase
     public function test_emitir_bloqueia_com_ciclo_aberto(): void
     {
         $protocolo = $this->protocoloDelegado();
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         $this->service()->emitir($protocolo, $user, ['num_sei' => 'SEI-1']);
 
@@ -74,7 +74,7 @@ class PaeNotificacaoTest extends TestCase
     public function test_emitir_manual_nao_tem_limite_de_ciclos(): void
     {
         $protocolo = $this->protocoloDelegado();
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         foreach ([1, 2, 3] as $ciclo) {
             $n = $this->service()->emitir($protocolo, $user, ['num_sei' => "SEI-{$ciclo}"]);
@@ -89,7 +89,7 @@ class PaeNotificacaoTest extends TestCase
     public function test_devolutiva_fecha_ciclo(): void
     {
         $protocolo = $this->protocoloDelegado();
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         $n = $this->service()->emitir($protocolo, $user, ['num_sei' => 'SEI-1']);
         $this->service()->registrarDevolutiva($n, $user, now()->toDateString());
@@ -100,7 +100,7 @@ class PaeNotificacaoTest extends TestCase
     public function test_devolutiva_bloqueia_ciclo_ja_fechado(): void
     {
         $protocolo = $this->protocoloDelegado();
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         $n = $this->service()->emitir($protocolo, $user, ['num_sei' => 'SEI-1']);
         $this->service()->registrarDevolutiva($n, $user, now()->toDateString());
@@ -113,7 +113,7 @@ class PaeNotificacaoTest extends TestCase
     public function test_listar_por_protocolo_retorna_ciclos(): void
     {
         $protocolo = $this->protocoloDelegado();
-        $user = User::factory()->create();
+        $user = $protocolo->analistaAtual;
 
         $this->service()->emitir($protocolo, $user, ['num_sei' => 'SEI-1']);
 
