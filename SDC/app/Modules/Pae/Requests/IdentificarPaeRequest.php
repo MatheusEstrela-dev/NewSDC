@@ -25,7 +25,6 @@ final class IdentificarPaeRequest extends FormRequest
             'coord_pae_nome' => ['nullable', 'string', 'max:255'],
             'coord_pae_email' => ['nullable', 'email', 'max:255'],
             'coord_mun_def_civ' => ['nullable', 'string', 'max:255'],
-            'coord_mun_compdec' => ['nullable', 'string', 'max:255'],
             // O valor que ja estava gravado segue aceito: o campo era de texto livre.
             'metodo_construtivo' => ['nullable', 'string', Rule::in([
                 ...array_column(MetodoConstrutivo::cases(), 'value'), $this->route('paeProtocolo')?->metodo_construtivo,
@@ -54,7 +53,6 @@ final class IdentificarPaeRequest extends FormRequest
             'coord_pae_nome' => 'coordenador do PAE',
             'coord_pae_email' => 'e-mail do coordenador',
             'coord_mun_def_civ' => 'coordenador municipal de defesa civil',
-            'coord_mun_compdec' => 'coordenador municipal (COMPDEC)',
             'metodo_construtivo' => 'método construtivo',
             'num_zas' => 'número de ZAS',
             'nivel_emergencia' => 'nível de emergência',

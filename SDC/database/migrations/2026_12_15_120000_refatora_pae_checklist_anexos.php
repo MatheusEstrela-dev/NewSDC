@@ -76,7 +76,7 @@ return new class extends Migration
             $table->dropConstrainedForeignId('municipio_id');
             $table->dropColumn([
                 'barragem_nome', 'empreendedor_nome', 'coord_pae_nome', 'coord_pae_email', 'coord_mun_def_civ',
-                'coord_mun_compdec', 'metodo_construtivo', 'num_zas', 'nivel_emergencia',
+                'metodo_construtivo', 'num_zas', 'nivel_emergencia',
             ]);
         });
     }
@@ -90,7 +90,6 @@ return new class extends Migration
             $table->string('coord_pae_nome', 255)->nullable();
             $table->string('coord_pae_email', 255)->nullable();
             $table->string('coord_mun_def_civ', 255)->nullable();
-            $table->string('coord_mun_compdec', 255)->nullable();
             $table->string('metodo_construtivo', 100)->nullable();
             $table->integer('num_zas')->nullable();
             $table->smallInteger('nivel_emergencia')->nullable()->comment('0 sem emergencia, 1 alerta, 2 a 4 niveis 1 a 3');
@@ -100,6 +99,8 @@ return new class extends Migration
         // podiam criar um segundo formulario, vazio. Faltando, vale o cadastro de
         // empreendimentos. O formulario criado pelo primeiro anexo copiava a coluna
         // de busca ("Empreendedor - Barragem") no empreendedor: essa copia nao serve.
+        // O coordenador da COMPDEC e o mesmo da Defesa Civil municipal: completa a
+        // Defesa Civil quando ela falta; diferente, vai para Observacoes gerais.
         DB::statement(<<<'SQL'
             WITH ficha AS (
                 SELECT f.pae_protocolo_id,
@@ -125,8 +126,7 @@ return new class extends Migration
                 municipio_id = COALESCE(ficha.municipio_id, e.municipio_id),
                 coord_pae_nome = LEFT(COALESCE(ficha.coordenador, NULLIF(TRIM(e.coordenador), '')), 255),
                 coord_pae_email = LEFT(COALESCE(ficha.email, NULLIF(TRIM(e.email_coord), '')), 255),
-                coord_mun_def_civ = ficha.def_civ,
-                coord_mun_compdec = ficha.compdec,
+                coord_mun_def_civ = LEFT(COALESCE(ficha.def_civ, ficha.compdec), 255),
                 metodo_construtivo = ficha.metodo,
                 num_zas = ficha.zas,
                 nivel_emergencia = ficha.nivel
@@ -239,7 +239,7 @@ return new class extends Migration
             'Coordenador do PAE' => [$form->coord_pae_nome, $protocolo->coord_pae_nome],
             'E-mail do coordenador' => [$form->coord_pae_email, $protocolo->coord_pae_email],
             'Coordenador Municipal de Defesa Civil' => [$form->coord_mun_def_civ, $protocolo->coord_mun_def_civ],
-            'Coordenador Municipal (Compdec)' => [$form->coord_mun_compdec, $protocolo->coord_mun_compdec],
+            'Coordenador Municipal (Compdec)' => [$form->coord_mun_compdec, $protocolo->coord_mun_def_civ],
             'Método construtivo' => [$form->metodo_construtivo, $protocolo->metodo_construtivo],
             'Número de ZAS' => [$form->num_zas, $protocolo->num_zas],
             'Nível de emergência' => [$form->nivel_emergencia, $protocolo->nivel_emergencia],

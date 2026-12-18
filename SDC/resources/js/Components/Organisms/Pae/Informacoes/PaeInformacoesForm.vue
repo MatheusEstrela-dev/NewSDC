@@ -18,10 +18,17 @@
           :disabled="!podeEditar"
           :error="form.errors[campo.nome]"
         />
+        <!-- Ao lado do coordenador municipal: os municipios da ZAS e da ZSS. -->
+        <PaeMunicipiosCampo
+          v-if="bloco.municipios"
+          v-model="form.municipios"
+          :opcoes="opcoes.municipio_id"
+          :pode-editar="municipios.pode_editar"
+          :regulariza="municipios.regulariza"
+          :erros="form.errors"
+        />
       </div>
     </fieldset>
-
-    <PaeMunicipiosCampo v-model="form.municipios" :opcoes="opcoes.municipio_id" :pode-editar="municipios.pode_editar" :regulariza="municipios.regulariza" :erros="form.errors" />
 
     <div v-if="podeEditar || municipios.pode_editar" class="flex flex-col gap-3 border-t border-slate-200 pt-4 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
       <p v-if="!municipios.regulariza" class="text-xs text-slate-500 dark:text-slate-400">Os campos com * são exigidos para a CEDEC admitir o protocolo. Você pode salvar antes de ter todos.</p>
@@ -70,11 +77,11 @@ const BLOCOS = [
   },
   {
     titulo: 'Contatos',
+    municipios: true,
     campos: [
       { nome: 'coord_pae_nome', rotulo: 'Coordenador do PAE' },
       { nome: 'coord_pae_email', rotulo: 'E-mail do coordenador do PAE', tipo: 'email', dica: 'As notificações são enviadas para este endereço.' },
       { nome: 'coord_mun_def_civ', rotulo: 'Coordenador municipal de Defesa Civil' },
-      { nome: 'coord_mun_compdec', rotulo: 'Coordenador municipal (COMPDEC)' },
     ],
   },
 ];

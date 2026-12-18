@@ -13,13 +13,19 @@
 
     <ol class="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-6">
       <li v-for="etapa in acompanhamento.etapas" :key="etapa.value" class="flex flex-col items-center gap-1 text-center">
-        <span class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold" :class="classeEtapa(etapa)">
+        <span
+          class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold"
+          :class="classeEtapa(etapa)"
+          :title="emAndamento(etapa) ? 'Ciclo de notificações em andamento: fecha quando a análise for concluída' : undefined"
+        >
           <XMarkIcon v-if="etapa.ordem === acompanhamento.etapa && acompanhamento.tom === 'erro'" class="h-4 w-4" />
+          <ArrowPathIcon v-else-if="emAndamento(etapa)" class="h-4 w-4" />
           <CheckIcon v-else-if="concluida(etapa)" class="h-4 w-4" />
           <template v-else>{{ etapa.ordem }}</template>
         </span>
         <span class="text-xs font-medium leading-tight modal-serie-titulo">{{ etapa.label }}</span>
-        <span class="text-[11px] leading-tight modal-serie-apoio">{{ etapa.responsavel }}</span>
+        <span v-if="emAndamento(etapa)" class="text-[11px] font-medium leading-tight text-amber-700 dark:text-amber-300">Em andamento</span>
+        <span v-else class="text-[11px] leading-tight modal-serie-apoio">{{ etapa.responsavel }}</span>
       </li>
     </ol>
 
@@ -45,21 +51,38 @@
             ({{ notificacoes.length }} de {{ acompanhamento.max_ciclos_automaticos }} automáticos)
           </span>
         </p>
-        <Badge v-if="ciclosEsgotadosEm" variant="danger" size="sm">Ciclos esgotados</Badge>
+        <Badge v-if="cicloEncerrado" variant="success" size="sm">Encerrado</Badge>
+        <Badge v-else-if="ciclosEsgotadosEm" variant="danger" size="sm">Ciclos esgotados</Badge>
         <Badge v-else-if="cicloAberto?.vencida" variant="danger" size="sm">Prazo vencido</Badge>
         <Badge v-else-if="cicloAberto" variant="warning" size="sm">Aguardando resposta</Badge>
+        <Badge v-else-if="cicloEmAndamento" variant="warning" size="sm">Em andamento</Badge>
       </div>
 
-      <ol class="mt-3 flex flex-wrap items-center gap-2">
-        <li v-for="ciclo in ciclos" :key="ciclo.numero" class="flex items-center gap-2">
+      <!-- Um circulo por ciclo, como as etapas acima; o amarelo fica ate a analise concluir. -->
+      <ol class="mt-3 flex max-w-md items-start overflow-x-auto pb-1">
+        <li
+          v-for="(ciclo, indice) in ciclos"
+          :key="ciclo.numero"
+          class="flex items-start"
+          :class="indice < ciclos.length - 1 ? 'min-w-0 flex-1' : 'flex-none'"
+        >
+          <div class="flex w-24 shrink-0 flex-col items-center gap-1 text-center" :title="ciclo.dica">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold" :class="classeCiclo(ciclo.estado)">
+              <CheckIcon v-if="ciclo.estado === 'respondido'" class="h-4 w-4" />
+              <ArrowPathIcon v-else-if="ciclo.estado === 'em_analise' || ciclo.estado === 'aberto'" class="h-4 w-4" />
+              <ClockIcon v-else-if="ciclo.estado === 'vencido'" class="h-4 w-4" />
+              <XMarkIcon v-else-if="ciclo.estado === 'encerrado'" class="h-4 w-4" />
+              <template v-else>{{ ciclo.numero }}</template>
+            </span>
+            <span class="text-xs font-medium leading-tight modal-serie-titulo">{{ ciclo.numero }}º ciclo</span>
+            <span class="text-[11px] leading-tight" :class="classeRotuloCiclo(ciclo.estado)">{{ ROTULO_CICLO[ciclo.estado] }}</span>
+          </div>
           <span
-            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
-            :class="classeCiclo(ciclo.estado)"
-            :title="ciclo.dica"
-          >
-            <BellIcon class="h-3.5 w-3.5" />
-            {{ ciclo.numero }}º · {{ ROTULO_CICLO[ciclo.estado] }}
-          </span>
+            v-if="indice < ciclos.length - 1"
+            aria-hidden="true"
+            class="mt-[17px] h-0.5 min-w-4 flex-1 rounded-full"
+            :class="ciclos[indice + 1].estado === 'futuro' ? 'bg-slate-200 dark:bg-slate-700' : 'bg-emerald-500'"
+          />
         </li>
       </ol>
 
@@ -71,7 +94,7 @@
 <script setup>
 import { computed } from 'vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
-import BellIcon from '@/Components/Icons/BellIcon.vue';
+import ArrowPathIcon from '@/Components/Icons/ArrowPathIcon.vue';
 import CheckIcon from '@/Components/Icons/CheckIcon.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
 import UsersIcon from '@/Components/Icons/UsersIcon.vue';
@@ -87,8 +110,9 @@ const props = defineProps({
 
 const ROTULO_CICLO = {
   respondido: 'respondido',
-  aberto: 'em aberto',
-  vencido: 'vencido',
+  em_analise: 'resposta em análise',
+  aberto: 'aguardando resposta',
+  vencido: 'prazo vencido',
   encerrado: 'sem resposta',
   futuro: 'não emitido',
 };
@@ -101,23 +125,33 @@ const ciclosEsgotadosEm = computed(() => props.prazos?.ciclos_esgotados_em ?? nu
 
 const prazoAnalise = computed(() => (props.prazos?.limite_analise ? formatarData(props.prazos.limite_analise) : null));
 
+// Notificacao e Analise vao e voltam: o ciclo so fecha quando a analise conclui.
+const cicloEmAndamento = computed(() => props.acompanhamento?.ciclo_notificacoes === 'em_andamento');
+const cicloEncerrado = computed(() => props.acompanhamento?.ciclo_notificacoes === 'encerrado');
+
 const cicloAberto = computed(() => {
   const ultima = props.notificacoes.at(-1);
   return ultima && !ultima.dt_devolutiva && !ultima.dt_encerramento ? ultima : null;
 });
 
-function estadoDoCiclo(n) {
-  if (n.dt_devolutiva) return 'respondido';
+// A ultima resposta segue em analise enquanto o ciclo nao fecha: pode vir outro ciclo.
+function estadoDoCiclo(n, ultima) {
+  if (n.dt_devolutiva) return ultima && cicloEmAndamento.value ? 'em_analise' : 'respondido';
   if (n.dt_encerramento) return 'encerrado';
   return n.vencida ? 'vencido' : 'aberto';
 }
 
+function dicaDoCiclo(n) {
+  const dilacao = n.dias_dilacao > 0 ? ` (com ${n.dias_dilacao} dias de dilação)` : '';
+  return `SEI ${n.num_sei} · notificado em ${formatarData(n.dt_notificacao)} · prazo ${formatarData(n.prazo_final)}${dilacao}`;
+}
+
 // Os ciclos emitidos e, ate o limite automatico, os que ainda podem vir.
 const ciclos = computed(() => {
-  const emitidos = props.notificacoes.map((n) => ({
+  const emitidos = props.notificacoes.map((n, i, todas) => ({
     numero: n.ciclo,
-    estado: estadoDoCiclo(n),
-    dica: `SEI ${n.num_sei} · notificado em ${formatarData(n.dt_notificacao)} · prazo ${formatarData(n.prazo_final)}`,
+    estado: estadoDoCiclo(n, i === todas.length - 1),
+    dica: dicaDoCiclo(n),
   }));
   const limite = props.acompanhamento?.max_ciclos_automaticos ?? 0;
   const futuros = Array.from({ length: Math.max(0, limite - emitidos.length) }, (_, i) => ({
@@ -129,6 +163,9 @@ const ciclos = computed(() => {
 });
 
 const resumoCiclo = computed(() => {
+  if (cicloEncerrado.value) {
+    return 'Ciclo de notificações encerrado: a análise foi concluída.';
+  }
   if (ciclosEsgotadosEm.value) {
     return `Ciclos automáticos esgotados em ${formatarData(ciclosEsgotadosEm.value)}: a próxima notificação é decisão da CEDEC.`;
   }
@@ -141,10 +178,20 @@ const resumoCiclo = computed(() => {
   if (!props.notificacoes.length) {
     return 'Nenhuma notificação emitida para este protocolo.';
   }
-  return props.notificacoes.at(-1).dt_devolutiva
+  const ultima = props.notificacoes.at(-1);
+  if (cicloEmAndamento.value) {
+    return ultima.dt_devolutiva
+      ? `O empreendedor respondeu o ${ultima.ciclo}º ciclo e a resposta está em análise. Até a análise ser concluída, pode haver outro ciclo.`
+      : `A CEDEC encerrou a espera do ${ultima.ciclo}º ciclo sem resposta. Até a análise ser concluída, pode haver outro ciclo.`;
+  }
+  return ultima.dt_devolutiva
     ? 'Sem ciclo em aberto: a última notificação já foi respondida.'
     : 'A CEDEC encerrou a espera sem resposta do empreendedor.';
 });
+
+function emAndamento(etapa) {
+  return etapa.value === 'notificacao' && cicloEmAndamento.value;
+}
 
 function concluida(etapa) {
   const atual = props.acompanhamento.etapa;
@@ -152,6 +199,7 @@ function concluida(etapa) {
 }
 
 function classeEtapa(etapa) {
+  if (emAndamento(etapa)) return 'bg-amber-500 text-white ring-4 ring-amber-500/20';
   if (concluida(etapa)) return 'bg-emerald-600 text-white';
   if (etapa.ordem !== props.acompanhamento.etapa) return 'bg-slate-200 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400';
 
@@ -161,13 +209,23 @@ function classeEtapa(etapa) {
   }[props.acompanhamento.tom] ?? 'bg-blue-600 text-white ring-4 ring-blue-500/20';
 }
 
+// Mesmas cores das etapas acima: verde fechou, amarelo em andamento, vermelho venceu.
 function classeCiclo(estado) {
   return {
-    respondido: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
-    aberto: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-    encerrado: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
-    vencido: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300',
-    futuro: 'bg-slate-100 text-slate-500 dark:bg-slate-700/50 dark:text-slate-400',
+    respondido: 'bg-emerald-600 text-white',
+    em_analise: 'bg-amber-500 text-white ring-4 ring-amber-500/20',
+    aberto: 'bg-amber-500 text-white ring-4 ring-amber-500/20',
+    vencido: 'bg-red-600 text-white ring-4 ring-red-500/20',
+    encerrado: 'bg-slate-500 text-white dark:bg-slate-600',
+    futuro: 'bg-slate-200 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400',
   }[estado];
+}
+
+function classeRotuloCiclo(estado) {
+  return {
+    em_analise: 'font-medium text-amber-700 dark:text-amber-300',
+    aberto: 'font-medium text-amber-700 dark:text-amber-300',
+    vencido: 'font-medium text-red-700 dark:text-red-300',
+  }[estado] ?? 'modal-serie-apoio';
 }
 </script>
