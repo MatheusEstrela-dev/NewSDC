@@ -2,7 +2,7 @@
 
 Todos rodam da pasta `SDC/`, onde fica o `Justfile`. Não existe Makefile.
 
-`just` mostra a ajuda, `just --list` lista as receitas e `just menu` abre um menu. Esta página é conferida contra o Justfile por `just test-just`: receita nova sem linha aqui faz o teste falhar.
+`just` lista os comandos com uma linha sobre o que cada um faz; `[VM]` marca os que só rodam na VM de produção e `APAGA`, os que perdem dados. `just menu` abre um menu numerado. Esta página é conferida contra o Justfile por `just test-just`: receita nova sem linha aqui faz o teste falhar.
 
 ## Primeira vez
 
@@ -48,13 +48,16 @@ No dev o código entra por montagem: salvou, vale. No homolog o código vem da i
 | Comando | O que faz |
 |---|---|
 | `just homolog-build` | Builda as imagens. Obrigatório antes da primeira subida |
-| `just homolog` | Sobe com 2 réplicas do app. `just homolog 3` sobe com 3. Vai até 8 |
+| `just homolog` | Sobe os containers essenciais, com 2 réplicas do app. `just homolog 3` sobe com 3; vai até 8 |
+| `just homolog-tudo` | Sobe o homolog inteiro: essenciais, réplicas do banco, PgBouncer, Power BI e integração. Precisa de uns 12 GB livres |
 | `just homolog-ha-build` | Builda as imagens da versão com Patroni |
-| `just homolog-ha` | Sobe com 3 nós de Postgres e 1 réplica do app |
+| `just homolog-ha` | Sobe os essenciais com o Postgres em 3 nós Patroni e 1 réplica do app |
 | `just homolog-ps` | Status dos containers |
 | `just homolog-logs` | Logs do app. Outro serviço: `just homolog-logs caddy` |
 | `just homolog-urls` | Endereços e portas |
 | `just homolog-down` | Para tudo e mantém os dados |
+
+Os essenciais são os mesmos containers da produção: Caddy, app, banco, Redis, as filas (principal, meteorologia, ranking e vídeo), o scheduler e o Reverb. As rotas de integração (`/api/v1/integracao`, `/api/v1/bi`...) só respondem com `just homolog-tudo`.
 
 Com e-mail configurado no `docker/.env`, o homolog envia e-mail de verdade: ele não tem Mailhog.
 
@@ -90,7 +93,8 @@ Com e-mail configurado no `docker/.env`, o homolog envia e-mail de verdade: ele 
 | `just test-e2e` | Playwright. Precisa de `tests/e2e/.env.test` |
 | `just test-e2e-ui` | Playwright com interface |
 | `just test-just` | Confere o Justfile contra os `.yml` e a documentação, em segundos |
-| `just test-just completo` | O mesmo, e ainda sobe uma stack isolada do zero e roda as receitas de verdade |
+| `just test-just completo` | O mesmo, e ainda sobe do zero um dev e um homolog isolados e roda as receitas de verdade (de 30 min a 1 h, conforme o cache do Docker) |
+| `just test-just homolog` | O rápido mais só o homolog isolado: build, essenciais no ar, login pelo Caddy, 3 réplicas (10 a 25 min) |
 
 O PHPUnit roda num container descartável, contra o banco do dev. Os testes abrem transação e desfazem no fim: não use `RefreshDatabase`, que apagaria os seus dados.
 
