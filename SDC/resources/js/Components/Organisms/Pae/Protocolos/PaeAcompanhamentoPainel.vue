@@ -67,12 +67,9 @@
           :class="indice < ciclos.length - 1 ? 'min-w-0 flex-1' : 'flex-none'"
         >
           <div class="flex w-24 shrink-0 flex-col items-center gap-1 text-center" :title="ciclo.dica">
-            <span class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold" :class="classeCiclo(ciclo.estado)">
-              <CheckIcon v-if="ciclo.estado === 'respondido'" class="h-4 w-4" />
-              <ArrowPathIcon v-else-if="ciclo.estado === 'em_analise' || ciclo.estado === 'aberto'" class="h-4 w-4" />
-              <ClockIcon v-else-if="ciclo.estado === 'vencido'" class="h-4 w-4" />
-              <XMarkIcon v-else-if="ciclo.estado === 'encerrado'" class="h-4 w-4" />
-              <template v-else>{{ ciclo.numero }}</template>
+            <!-- O sininho identifica a notificacao; a cor e a legenda dizem em que pe ela esta. -->
+            <span class="flex h-9 w-9 items-center justify-center rounded-full" :class="classeCiclo(ciclo.estado)">
+              <BellIcon class="h-4 w-4" />
             </span>
             <span class="text-xs font-medium leading-tight modal-serie-titulo">{{ ciclo.numero }}º ciclo</span>
             <span class="text-[11px] leading-tight" :class="classeRotuloCiclo(ciclo.estado)">{{ ROTULO_CICLO[ciclo.estado] }}</span>
@@ -95,6 +92,7 @@
 import { computed } from 'vue';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import ArrowPathIcon from '@/Components/Icons/ArrowPathIcon.vue';
+import BellIcon from '@/Components/Icons/BellIcon.vue';
 import CheckIcon from '@/Components/Icons/CheckIcon.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
 import UsersIcon from '@/Components/Icons/UsersIcon.vue';
