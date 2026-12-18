@@ -84,6 +84,53 @@ final class AvaliacaoChecklist
         return array_values(array_filter($this->pendencias(), static fn (array $i): bool => $i['codigo'] !== self::RESOLVIDO_NA_ADMISSAO));
     }
 
+    /**
+     * Perguntas respondidas sobre o total: marcacao e texto livre ficam fora, como no ProgressoChecklist.
+     *
+     * @return array{respondidos: int, total: int}
+     */
+    public function progresso(): array
+    {
+        $perguntas = $this->filtrar(static fn (array $i): bool => $i['tipo'] === TipoItemChecklist::Resposta->value);
+
+        return [
+            'respondidos' => count(array_filter($perguntas, static fn (array $i): bool => $i['resposta'] !== null)),
+            'total' => count($perguntas),
+        ];
+    }
+
+    /**
+     * "Nao se aplica", com a justificativa na observacao.
+     *
+     * @return list<Item>
+     */
+    public function naoAplicaveis(): array
+    {
+        return $this->filtrar(static fn (array $i): bool => $i['resposta'] === RespostaChecklist::NaoAplicavel->value);
+    }
+
+    /**
+     * Opcoes marcadas da conclusao preliminar (CP).
+     *
+     * @return list<Item>
+     */
+    public function conclusoesMarcadas(): array
+    {
+        return $this->filtrar(static fn (array $i): bool => $i['tipo'] === TipoItemChecklist::Marcacao->value
+            && $i['resposta'] === RespostaChecklist::Sim->value);
+    }
+
+    /**
+     * Textos livres escritos, como as observacoes gerais (OG).
+     *
+     * @return list<Item>
+     */
+    public function textosLivres(): array
+    {
+        return $this->filtrar(static fn (array $i): bool => $i['tipo'] === TipoItemChecklist::Texto->value
+            && trim((string) $i['observacao']) !== '');
+    }
+
     /** @return list<Item> */
     public function semResposta(): array
     {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Pae;
 
 use App\Core\Outbox\OutboxDispatcher;
+use App\Modules\Pae\Console\TestarEmailPae;
 use App\Modules\Pae\Console\VerificarNotificacoesPae;
 use App\Modules\Pae\Domain\Events\FormularioValidadoV1;
 use App\Modules\Pae\Domain\Events\ParecerConcluidoV1;
@@ -77,7 +78,7 @@ class PaeServiceProvider extends ServiceProvider
         $this->app->make(HttpKernel::class)->addToMiddlewarePriorityAfter(Authorize::class, SoResponsavelAltera::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([VerificarNotificacoesPae::class]);
+            $this->commands([VerificarNotificacoesPae::class, TestarEmailPae::class]);
         }
     }
 }

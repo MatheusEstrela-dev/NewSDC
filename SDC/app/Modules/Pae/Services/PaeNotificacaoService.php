@@ -20,6 +20,7 @@ use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\LeitorChecklist;
 use App\Modules\Pae\Support\CicloProtocolo;
 use App\Modules\Pae\Support\Datas;
+use App\Modules\Pae\Support\EmissaoProtocolo;
 use App\Modules\Pae\Support\PrazoNotificacao;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
@@ -120,11 +121,12 @@ class PaeNotificacaoService extends BaseService
                 $user
             );
 
-            $this->transitar($protocolo, PaeProtocoloStatus::NOTIFICACAO, $user,
+            $atual = $this->transitar($protocolo, PaeProtocoloStatus::NOTIFICACAO, $user,
                 "Notificação {$ciclo} emitida. SEI {$notificacao->num_sei}.", ContextoTransicao::notificacaoEmitida());
 
             $this->comunicacoes->abrir($protocolo, 'notificacao', $notificacao->id);
-            $this->enviarEmail($protocolo, $notificacao, $ciclo, $user);
+            // O e-mail descreve o protocolo ja em Notificacao, com o prazo recalculado.
+            $this->enviarEmail($atual, $notificacao, $ciclo, $user);
             $this->avisarAnalistaNoInbox($protocolo, $ciclo, $automatica);
 
             return $notificacao;
@@ -591,6 +593,26 @@ class PaeNotificacaoService extends BaseService
             dtNotificacao: $notificacao->dt_notificacao->format('d/m/Y'),
             prazoFinal: PrazoNotificacao::vencimento($notificacao->dt_notificacao)->format('d/m/Y'),
             pendencias: $notificacao->pendencias ?? [],
+            emissao: $this->emissaoParaEmail($protocolo),
         ))->afterCommit());
+    }
+
+    /**
+     * Resumo do protocolo no corpo do e-mail (a mesma fonte da impressao). Falha
+     * aqui nao pode desfazer a notificacao ja gravada: o e-mail sai so com as
+     * pendencias. O savepoint mantem a transacao da emissao viva mesmo se a
+     * leitura falhar no banco (no PostgreSQL um erro aborta a transacao inteira).
+     *
+     * @return array<string, mixed>
+     */
+    private function emissaoParaEmail(PaeProtocolo $protocolo): array
+    {
+        try {
+            return DB::transaction(static fn (): array => EmissaoProtocolo::basica($protocolo));
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
     }
 }

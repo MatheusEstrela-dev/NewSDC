@@ -21,6 +21,7 @@ use App\Modules\Pae\Services\PaeProtocoloService;
 use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\AcompanhamentoProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
+use App\Modules\Pae\Support\EmissaoProtocolo;
 use App\Modules\Pae\Support\PastaProtocolo;
 use App\Modules\Pae\Support\TriagemPae;
 use App\Services\Export\CsvExportService;
@@ -190,6 +191,12 @@ class PaeProtocoloController extends Controller
             'comunicacoes' => $this->comunicacoes->resumo($protocolo),
             'timeline'     => $timeline,
         ]);
+    }
+
+    /** Dados da impressao do protocolo: a mesma fonte do e-mail da notificacao (EmissaoProtocolo). */
+    public function emissao(PaeProtocolo $paeProtocolo): JsonResponse
+    {
+        return response()->json(EmissaoProtocolo::completa($paeProtocolo));
     }
 
     public function changeStatus(AlterarStatusRequest $request, PaeProtocolo $paeProtocolo): \Illuminate\Http\RedirectResponse
