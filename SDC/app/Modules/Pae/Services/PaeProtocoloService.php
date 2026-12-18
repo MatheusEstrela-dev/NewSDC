@@ -13,11 +13,16 @@ use App\Modules\Pae\Domain\Exceptions\TransicaoProibidaException;
 use App\Modules\Pae\Domain\Workflows\PaeProtocoloWorkflow;
 use App\Modules\Pae\DTOs\IdentificacaoPaeDTO;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
+use App\Modules\Pae\Models\PaeChecklistPasta;
+use App\Modules\Pae\Models\PaeChecklistResposta;
+use App\Modules\Pae\Models\PaeComunicacao;
 use App\Modules\Pae\Models\PaeEmpnto;
+use App\Modules\Pae\Models\PaeMunicipioImpactado;
 use App\Modules\Pae\Models\PaeProtocolo;
 use Carbon\CarbonImmutable;
 use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\CicloProtocolo;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Shared\BaseService;
@@ -34,6 +39,23 @@ class PaeProtocoloService extends BaseService
         PaeProtocoloStatus::ANALISE,
         PaeProtocoloStatus::APROVADO,
         PaeProtocoloStatus::REPROVADO,
+    ];
+
+    /** O que a versao do ciclo seguinte leva da anterior, alem das informacoes basicas (abrirNovoCiclo). */
+    private const HERDADOS_NO_CICLO = [
+        'analista_atual_id',
+        'user_id',
+        'created_by',
+        'pae_empnto_id',
+        'empnto_search',
+        'sei_numero',
+        'obs',
+        // Os prazos contam do processo: entrada (Art. 7) e notificacao da FEAM (Art. 9).
+        'dt_entrada',
+        'dt_notificacao_feam',
+        'dt_notificacao_feam_estimada',
+        // A admissao e da versao que passou pela triagem (ProcessoPae::raiz); a nova nunca e legada.
+        'admissibilidade_triagem_versao',
     ];
 
     public function __construct(
@@ -118,14 +140,16 @@ class PaeProtocoloService extends BaseService
         $hoje = CarbonImmutable::today();
         $pagina->getCollection()->each(static function (PaeProtocolo $protocolo) use ($hoje, $user): void {
             $decisao = $protocolo->decisaoAdmissibilidadeVigente;
-            $podeAlterar = $user === null || AcessoProtocolo::bloqueio($user, $protocolo) === null;
-            $podeGerir = $user === null || AcessoProtocolo::bloqueioParaGerir($user, $protocolo) === null;
+            // A versao encerrada pela devolutiva so se consulta (ProcessoPae): nem desarquivar, nem editar, nem atribuir.
+            $ativa = ProcessoPae::avisoDeHistorico($protocolo) === null;
+            $podeAlterar = $ativa && ($user === null || AcessoProtocolo::bloqueio($user, $protocolo) === null);
+            $podeGerir = $ativa && ($user === null || AcessoProtocolo::bloqueioParaGerir($user, $protocolo) === null);
             $protocolo->setAttribute('pode_alterar', $podeAlterar);
             // Na entrada o botao tambem aparece e leva a decisao, onde se admite ja com o analista.
             $protocolo->setAttribute('aguarda_admissao', $protocolo->aguardaAdmissao());
             $protocolo->setAttribute('pode_atribuir', $podeGerir && ($protocolo->aceitaAtribuicao() || $protocolo->aguarda_admissao));
             $protocolo->setAttribute('pode_emitir_ccpae', $podeAlterar && PaeProtocoloWorkflow::transicaoPermitida(
-                $protocolo->status, PaeProtocoloStatus::CCPAE, (bool) $protocolo->admissibilidade_legada_sem_triagem,
+                $protocolo->status, PaeProtocoloStatus::CCPAE, ProcessoPae::legado($protocolo),
             ));
             $protocolo->setAttribute('correcao_prazo_vencido', $decisao?->tipo === 'correcao_solicitada'
                 && $decisao->prazo_correcao_em?->isBefore($hoje));
@@ -356,10 +380,8 @@ class PaeProtocoloService extends BaseService
         return DB::transaction(function () use ($base, $user) {
             $this->travarSequencialProtocolo();
 
-            $prefixo = $this->prefixoVersionavel($base->num_protocolo);
-
             $novo = PaeProtocolo::create([
-                'num_protocolo'       => sprintf('%s-%03d', $prefixo, $this->proximaVersao($prefixo)),
+                'num_protocolo'       => $this->numeroDaProximaVersao($base->num_protocolo),
                 'status'              => PaeProtocoloStatus::NOVO->value,
                 'user_id'             => $user->id,
                 'created_by'          => $user->id,
@@ -387,15 +409,96 @@ class PaeProtocoloService extends BaseService
         });
     }
 
-    private function prefixoVersionavel(string $numProtocolo): string
+    /**
+     * A devolutiva encerra o ciclo de analise: o seguinte continua numa versao nova do
+     * mesmo processo (-001 -> -002), na etapa em que a anterior estava, com o checklist
+     * de analise vazio. Ela herda as informacoes basicas, os municipios da ZAS e da ZSS,
+     * o Anexo J da triagem, o analista e as datas dos prazos; a admissao e a contagem
+     * dos ciclos sao do processo (ProcessoPae). A anterior fica arquivada so para
+     * consulta, com o checklist, as notificacoes, os anexos e a linha do tempo do ciclo;
+     * os envios as COMPDECs ainda pendentes passam para a nova, onde se trabalha.
+     *
+     * Numero fora do padrao dd.mm.aaaa-NNNN-VVV (formato antigo) nao versiona: o ciclo
+     * segue no mesmo protocolo, como antes. Chamado com o protocolo ja travado, na
+     * transacao da devolutiva.
+     *
+     * @param  string  $motivo  O que abriu o ciclo, para a tramitacao e a linha do tempo.
+     */
+    public function abrirNovoCiclo(PaeProtocolo $anterior, User $user, string $motivo): ?PaeProtocolo
     {
-        if (preg_match('/^(\d{2}\.\d{2}\.\d{4}-\d{4})-\d{3}$/', $numProtocolo, $m)) {
-            return $m[1];
+        if (self::prefixo((string) $anterior->num_protocolo) === null) {
+            return null;
         }
 
-        throw ValidationException::withMessages([
+        return DB::transaction(function () use ($anterior, $user, $motivo): PaeProtocolo {
+            $this->travarSequencialProtocolo();
+
+            $novo = PaeProtocolo::create([
+                ...$anterior->only([...IdentificacaoPaeDTO::campos(), ...self::HERDADOS_NO_CICLO]),
+                'num_protocolo'       => $this->numeroDaProximaVersao($anterior->num_protocolo),
+                'status'              => $anterior->status->value,
+                'arquivado'           => false,
+                'protocolo_origem_id' => $anterior->id,
+                'updated_by'          => $user->id,
+            ]);
+            $this->copiarDaTriagem($anterior, $novo);
+            $envios = PaeComunicacao::query()
+                ->where('protocolo_id', $anterior->id)
+                ->where('status', 'pendente')
+                ->update(['protocolo_id' => $novo->id]);
+
+            // Query direta: arquivar aqui e consequencia do ciclo, nao edicao de alguem (sem trilha de avisos).
+            PaeProtocolo::query()->whereKey($anterior->getKey())->update(['arquivado' => true, 'updated_by' => $user->id]);
+
+            $this->workflow->registrarContinuacao($novo, $user, "Versão aberta pela {$motivo}, a partir de {$anterior->num_protocolo}.");
+            TimelinePae::registrar($anterior, 'ciclo_analise', "Ciclo de análise encerrado pela {$motivo}. "
+                ."O ciclo seguinte segue na versão {$novo->num_protocolo}, com o checklist reiniciado; "
+                .'esta versão fica arquivada como histórico, só para consulta.'
+                .($envios > 0 ? " {$envios} envio(s) pendente(s) às COMPDECs passaram para a nova versão." : ''), $user);
+            TimelinePae::registrar($novo, 'ciclo_analise', "Versão aberta pela {$motivo}, a partir de {$anterior->num_protocolo}. "
+                .'Herdou as informações básicas, os municípios da ZAS e da ZSS, o Anexo J, o analista, os prazos e a admissão; '
+                .'o checklist de análise recomeça vazio.', $user);
+
+            return $novo;
+        });
+    }
+
+    /**
+     * Municipios da ZAS e da ZSS e respostas do Anexo J vao como estavam, com quem
+     * confirmou e quando: sao a base da admissao, que a nova versao herda.
+     */
+    private function copiarDaTriagem(PaeProtocolo $anterior, PaeProtocolo $novo): void
+    {
+        $comNovoProtocolo = static fn (Collection $linhas): array => $linhas
+            ->map(static fn (object $linha): array => ['protocolo_id' => $novo->id, ...(array) $linha])
+            ->all();
+
+        PaeMunicipioImpactado::query()->insert($comNovoProtocolo(
+            $anterior->municipiosImpactados()->toBase()
+                ->get(['municipio_id', 'na_zas', 'na_zss', 'confirmado_por', 'confirmado_em', 'created_at', 'updated_at']),
+        ));
+
+        PaeChecklistResposta::query()->insert($comNovoProtocolo(
+            $anterior->checklistRespostas()
+                ->whereHas('item.pasta', static fn ($pasta) => $pasta->where('slug', PaeChecklistPasta::SLUG_TRIAGEM))
+                ->toBase()
+                ->get(['item_id', 'resposta', 'observacao', 'updated_by', 'created_at', 'updated_at']),
+        ));
+    }
+
+    /** Prefixo dd.mm.aaaa-NNNN de um numero versionavel; null no formato antigo. */
+    private static function prefixo(string $numProtocolo): ?string
+    {
+        return preg_match('/^(\d{2}\.\d{2}\.\d{4}-\d{4})-\d{3}$/', $numProtocolo, $m) === 1 ? $m[1] : null;
+    }
+
+    private function numeroDaProximaVersao(string $numProtocolo): string
+    {
+        $prefixo = self::prefixo($numProtocolo) ?? throw ValidationException::withMessages([
             'protocolo' => 'Somente protocolos no formato dd.mm.aaaa-XXXX-VVV podem ser relacionados.',
         ]);
+
+        return sprintf('%s-%03d', $prefixo, $this->proximaVersao($prefixo));
     }
 
     private function proximaVersao(string $prefixo): int
@@ -426,6 +529,12 @@ class PaeProtocoloService extends BaseService
 
     public function desarquivar(PaeProtocolo $paeProtocolo, User $user): PaeProtocolo
     {
+        // Duas versoes ativas do mesmo processo dividiriam o ciclo, a notificacao e o prazo.
+        $historico = ProcessoPae::avisoDeHistorico($paeProtocolo);
+        if ($historico !== null) {
+            throw ValidationException::withMessages(['protocolo' => $historico]);
+        }
+
         return $this->marcarArquivado($paeProtocolo, $user, false);
     }
 

@@ -139,7 +139,7 @@
                 class="flex-shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium"
                 :class="versao.atual ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'"
               >
-                {{ versao.arquivado ? 'Arquivado' : versao.status_label }}
+                {{ rotuloDaVersao(versao) }}
               </span>
             </Link>
           </li>
@@ -231,6 +231,12 @@ const versoes = computed(() => (props.protocolo.versoes ?? []).map((versao) => (
   sufixo: versao.num_protocolo.split('-').pop(),
   href: hrefDoItem(props.atual, versao.id),
 })));
+
+// A versao encerrada pela devolutiva e historico do ciclo; as outras arquivadas foram arquivadas a mao.
+function rotuloDaVersao(versao) {
+  if (versao.historico) return 'Histórico';
+  return versao.arquivado ? 'Arquivado' : versao.status_label;
+}
 
 function classeProgresso({ total, respondidos, pendencias }) {
   if (pendencias) return 'bg-red-100 text-red-800 dark:bg-red-500/25 dark:text-red-200';

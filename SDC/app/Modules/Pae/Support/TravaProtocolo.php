@@ -44,7 +44,9 @@ final class TravaProtocolo
     {
         $travado = self::tomar($protocolo, $quem, $gestao);
         if ($travado->arquivado) {
-            throw ValidationException::withMessages(['protocolo' => 'Protocolo arquivado: desarquive antes de alterar.']);
+            throw ValidationException::withMessages([
+                'protocolo' => ProcessoPae::avisoDeHistorico($travado) ?? 'Protocolo arquivado: desarquive antes de alterar.',
+            ]);
         }
 
         return $travado;

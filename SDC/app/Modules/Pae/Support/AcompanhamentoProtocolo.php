@@ -48,6 +48,9 @@ final class AcompanhamentoProtocolo
         $status = $protocolo->status;
         $etapa = self::etapa($status);
         $analista = $protocolo->analistaAtual?->name;
+        // Versao anterior do processo: so historico, ninguem responde mais por ela.
+        $vigente = ProcessoPae::vigente($protocolo);
+        $historico = ! $vigente->is($protocolo);
 
         return [
             'status' => $status->value,
@@ -56,12 +59,13 @@ final class AcompanhamentoProtocolo
             'tom' => self::tom($status),
             'encerrado' => $status->isTerminal(),
             'concluido' => in_array($status, [PaeProtocoloStatus::CCPAE, PaeProtocoloStatus::ATIVO_3_ANOS], true),
-            'responsavel_agora' => self::responsavel($status, $analista, $protocolo->ciclos_esgotados_em !== null),
+            'responsavel_agora' => $historico ? null : self::responsavel($status, $analista, $protocolo->ciclos_esgotados_em !== null),
             'analista' => $analista,
             'arquivado' => (bool) $protocolo->arquivado,
             'bloqueio' => AcessoProtocolo::aviso($user, $protocolo),
             'max_ciclos_automaticos' => PaeNotificacaoService::MAX_CICLOS_AUTOMATICOS,
-            'ciclo_notificacoes' => self::cicloDeNotificacoes($protocolo),
+            'ciclo_notificacoes' => self::cicloDeNotificacoes($protocolo, $vigente),
+            'versao_vigente' => $historico ? ['id' => $vigente->id, 'num_protocolo' => $vigente->num_protocolo] : null,
             'etapas' => self::ETAPAS,
             'proximas_etapas' => ProximasEtapas::de($protocolo, $user),
         ];
@@ -89,15 +93,16 @@ final class AcompanhamentoProtocolo
     }
 
     /**
-     * O protocolo vai e volta entre Notificacao e Analise ate a analise concluir.
-     * Enquanto isso o ciclo segue em andamento, mesmo com a ultima notificacao
-     * respondida: a tela nao pode dar a etapa Notificacao por encerrada.
+     * O processo vai e volta entre Notificacao e Analise ate a analise concluir,
+     * de versao em versao (ProcessoPae). Enquanto isso o ciclo segue em andamento,
+     * mesmo com a ultima notificacao respondida: a tela nao pode dar a etapa
+     * Notificacao por encerrada. A versao anterior acompanha a que segue.
      *
      * @return 'em_andamento'|'encerrado'|null  null: nenhuma notificacao emitida.
      */
-    private static function cicloDeNotificacoes(PaeProtocolo $protocolo): ?string
+    private static function cicloDeNotificacoes(PaeProtocolo $protocolo, PaeProtocolo $vigente): ?string
     {
-        $status = $protocolo->status;
+        $status = $vigente->status;
         if ($status === PaeProtocoloStatus::NOTIFICACAO) {
             return 'em_andamento';
         }
@@ -106,7 +111,7 @@ final class AcompanhamentoProtocolo
         if (! $emAnalise && ! in_array($status, self::ANALISE_CONCLUIDA, true)) {
             return null;
         }
-        if (! ($protocolo->analise()->first()?->notificacoes()->exists() ?? false)) {
+        if (! ProcessoPae::notificacoes($protocolo)->exists()) {
             return null;
         }
 

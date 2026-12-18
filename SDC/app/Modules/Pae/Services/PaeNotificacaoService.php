@@ -22,6 +22,7 @@ use App\Modules\Pae\Support\CicloProtocolo;
 use App\Modules\Pae\Support\Datas;
 use App\Modules\Pae\Support\EmissaoProtocolo;
 use App\Modules\Pae\Support\PrazoNotificacao;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Notificacoes\DTO\NotificacaoSpec;
@@ -40,9 +41,9 @@ class PaeNotificacaoService extends BaseService
     public const PRAZO_DIAS = PrazoNotificacao::PRAZO_DIAS;
 
     /**
-     * A renovacao AUTOMATICA para no 3o ciclo. A Resolucao GMG 83/2024 nao
-     * limita ciclos; depois disso a decisao e da CEDEC (Art. 139), e a emissao
-     * manual continua livre.
+     * A renovacao AUTOMATICA para no 3o ciclo do processo (todas as versoes, ver
+     * ProcessoPae). A Resolucao GMG 83/2024 nao limita ciclos; depois disso a decisao
+     * e da CEDEC (Art. 139), e a emissao manual continua livre.
      */
     public const MAX_CICLOS_AUTOMATICOS = 3;
 
@@ -57,6 +58,7 @@ class PaeNotificacaoService extends BaseService
         private readonly PaePrazoService $prazos,
         private readonly PaeComunicacaoService $comunicacoes,
         private readonly PaeProtocoloWorkflow $workflow,
+        private readonly PaeProtocoloService $protocolos,
     ) {}
 
     /**
@@ -79,7 +81,8 @@ class PaeNotificacaoService extends BaseService
                 ]
             );
 
-            $ciclo = $analise->notificacoes()->count() + 1;
+            // O ciclo e do processo: a primeira notificacao da versao -002 e o 2o ciclo.
+            $ciclo = ProcessoPae::notificacoes($protocolo)->count() + 1;
 
             if ($automatica && $ciclo > self::MAX_CICLOS_AUTOMATICOS) {
                 throw ValidationException::withMessages([
@@ -323,9 +326,19 @@ class PaeNotificacaoService extends BaseService
             PaeProtocolo::query()->whereKey($protocolo->getKey())->update(['ciclos_esgotados_em' => null]);
             $this->prazos->recalcular($protocolo);
 
+            // A resposta do empreendedor encerra o ciclo: a analise do que ele mandou
+            // recomeca o checklist numa versao nova, e esta vira historico.
             if ($protocolo->status === PaeProtocoloStatus::NOTIFICACAO) {
-                $this->transitar($protocolo, PaeProtocoloStatus::ANALISE, $user,
+                $protocolo = $this->transitar($protocolo, PaeProtocoloStatus::ANALISE, $user,
                     "Devolutiva recebida. SEI {$notificacao->num_sei}.", ContextoTransicao::fimDaEspera());
+                $novo = $this->protocolos->abrirNovoCiclo($protocolo, $user, sprintf(
+                    'devolutiva de %s à notificação SEI %s',
+                    Datas::dia($dtDevolutiva)->format('d/m/Y'),
+                    $notificacao->num_sei,
+                ));
+                if ($novo !== null) {
+                    $this->prazos->recalcular($novo);
+                }
             }
 
             $this->publicarRevisaoAceita($notificacao, $protocolo, $user);
@@ -412,7 +425,7 @@ class PaeNotificacaoService extends BaseService
                 'protocolo_id'      => $protocolo === null ? null : (int) $protocolo->id,
                 // Ciclo real da notificacao (1..n), nao o ciclo do
                 // protocolo: aqui o recurso premiado e o ciclo de notificacao.
-                'ciclo'             => $this->cicloDaNotificacao($notificacao),
+                'ciclo'             => $this->cicloDaNotificacao($notificacao, $protocolo),
                 'ciclo_protocolo'   => CicloProtocolo::de($protocolo?->num_protocolo),
                 'num_sei'           => $notificacao->num_sei,
                 'actor_user_id'     => (int) $user->id,
@@ -425,19 +438,17 @@ class PaeNotificacaoService extends BaseService
     }
 
     /**
-     * Posicao da notificacao na fila da analise (1..n), a mesma
-     * contagem que listarPorProtocolo mostra na tela. Sem analise vinculada
+     * Posicao da notificacao no processo (1..n, todas as versoes), a mesma
+     * contagem que listarPorProtocolo mostra na tela. Sem protocolo vinculado
      * cai em 1 -- o ciclo compoe a chave canonica e nao pode ficar indefinido.
      */
-    private function cicloDaNotificacao(PaeNotificacao $notificacao): int
+    private function cicloDaNotificacao(PaeNotificacao $notificacao, ?PaeProtocolo $protocolo): int
     {
-        $analise = $notificacao->analise;
-
-        if ($analise === null) {
+        if ($protocolo === null) {
             return 1;
         }
 
-        $ids = array_map('intval', $analise->notificacoes()->pluck('id')->all());
+        $ids = array_map('intval', ProcessoPae::notificacoes($protocolo)->pluck('id')->all());
         $posicao = array_search((int) $notificacao->id, $ids, true);
 
         return $posicao === false ? 1 : $posicao + 1;
@@ -477,7 +488,8 @@ class PaeNotificacaoService extends BaseService
             return false;
         }
 
-        $ciclo = $notificacoes->count();
+        // A ultima desta versao e a ultima do processo; o ciclo conta as versoes anteriores.
+        $ciclo = ProcessoPae::notificacoes($protocolo)->count();
         $autor = $protocolo->analistaAtual
             ?? throw new RuntimeException("Protocolo PAE {$protocolo->num_protocolo} sem analista: o ciclo {$ciclo} venceu e nao foi renovado.");
 
@@ -507,24 +519,29 @@ class PaeNotificacaoService extends BaseService
         return true;
     }
 
+    /**
+     * Ciclos do processo inteiro, de todas as versoes: o numero e a posicao no
+     * processo, e cada um diz em que versao foi emitido.
+     */
     public function listarPorProtocolo(PaeProtocolo $protocolo): array
     {
-        $analise = PaeAnalise::with('notificacoes.dilacoes.aprovador:id,name')
-            ->where('pae_protocolo_id', $protocolo->id)
-            ->first();
-
-        if (! $analise) {
-            return [];
-        }
-
-        return $analise->notificacoes
+        return ProcessoPae::notificacoes($protocolo)
+            ->with([
+                'dilacoes.aprovador:id,name',
+                'analise.protocolo' => static fn ($versao) => $versao->withTrashed()->select('id', 'num_protocolo'),
+            ])
+            ->get()
             ->values()
-            ->map(function (PaeNotificacao $n, int $i): array {
+            ->map(function (PaeNotificacao $n, int $i) use ($protocolo): array {
                 $dias = $n->diasDilacao();
+                $versao = $n->analise?->protocolo;
 
                 return [
                     'id' => $n->id,
                     'ciclo' => $i + 1,
+                    'protocolo_id' => $versao?->id,
+                    'num_protocolo' => $versao?->num_protocolo,
+                    'desta_versao' => $versao !== null && (int) $versao->id === (int) $protocolo->id,
                     'num_sei' => $n->num_sei,
                     'dt_notificacao' => $n->dt_notificacao->toDateString(),
                     'prazo_final' => PrazoNotificacao::vencimento($n->dt_notificacao, $dias)->toDateString(),

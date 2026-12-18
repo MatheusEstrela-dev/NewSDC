@@ -7,9 +7,15 @@
       </div>
       <div class="flex items-center gap-2">
         <Badge :variant="varianteTom" size="sm">{{ etapaAtual?.label }}</Badge>
-        <Badge v-if="acompanhamento.arquivado" variant="neutral" size="sm">Arquivado</Badge>
+        <Badge v-if="acompanhamento.arquivado" variant="neutral" size="sm">{{ acompanhamento.versao_vigente ? 'Histórico' : 'Arquivado' }}</Badge>
       </div>
     </div>
+
+    <!-- Versao que a devolutiva encerrou: o processo, os prazos e os ciclos seguem na mais nova. -->
+    <p v-if="acompanhamento.versao_vigente" class="rounded-lg bg-slate-100 px-3 py-2 text-xs modal-serie-texto dark:bg-slate-800/60">
+      Versão anterior do processo, guardada como histórico só para consulta. O processo segue na versão
+      <Link :href="route('pae.index', { protocolo_id: acompanhamento.versao_vigente.id })" class="font-semibold tabular-nums text-blue-700 hover:underline dark:text-blue-300">{{ acompanhamento.versao_vigente.num_protocolo }}</Link>.
+    </p>
 
     <ol class="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-6">
       <li v-for="etapa in acompanhamento.etapas" :key="etapa.value" class="flex flex-col items-center gap-1 text-center">
@@ -67,15 +73,13 @@
           :class="indice < ciclos.length - 1 ? 'min-w-0 flex-1' : 'flex-none'"
         >
           <div class="flex w-24 shrink-0 flex-col items-center gap-1 text-center" :title="ciclo.dica">
-            <span class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold" :class="classeCiclo(ciclo.estado)">
-              <CheckIcon v-if="ciclo.estado === 'respondido'" class="h-4 w-4" />
-              <ArrowPathIcon v-else-if="ciclo.estado === 'em_analise' || ciclo.estado === 'aberto'" class="h-4 w-4" />
-              <ClockIcon v-else-if="ciclo.estado === 'vencido'" class="h-4 w-4" />
-              <XMarkIcon v-else-if="ciclo.estado === 'encerrado'" class="h-4 w-4" />
-              <template v-else>{{ ciclo.numero }}</template>
+            <!-- O sininho identifica a notificacao; a cor e a legenda dizem em que pe ela esta. -->
+            <span class="flex h-9 w-9 items-center justify-center rounded-full" :class="classeCiclo(ciclo.estado)">
+              <BellIcon class="h-4 w-4" />
             </span>
             <span class="text-xs font-medium leading-tight modal-serie-titulo">{{ ciclo.numero }}º ciclo</span>
             <span class="text-[11px] leading-tight" :class="classeRotuloCiclo(ciclo.estado)">{{ ROTULO_CICLO[ciclo.estado] }}</span>
+            <span v-if="variasVersoes && ciclo.versao" class="text-[10px] leading-tight tabular-nums modal-serie-apoio">versão {{ ciclo.versao }}</span>
           </div>
           <span
             v-if="indice < ciclos.length - 1"
@@ -93,8 +97,10 @@
 
 <script setup>
 import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import Badge from '@/Components/Atoms/Badge/Badge.vue';
 import ArrowPathIcon from '@/Components/Icons/ArrowPathIcon.vue';
+import BellIcon from '@/Components/Icons/BellIcon.vue';
 import CheckIcon from '@/Components/Icons/CheckIcon.vue';
 import ClockIcon from '@/Components/Icons/ClockIcon.vue';
 import UsersIcon from '@/Components/Icons/UsersIcon.vue';
@@ -141,9 +147,18 @@ function estadoDoCiclo(n, ultima) {
   return n.vencida ? 'vencido' : 'aberto';
 }
 
+// Cada devolutiva abre uma versao do processo (-001, -002...): o ciclo diz em qual foi emitido.
+function sufixoDaVersao(n) {
+  return n.num_protocolo?.split('-').pop() ?? null;
+}
+
+// Com ciclo emitido em outra versao, cada circulo diz a sua.
+const variasVersoes = computed(() => props.notificacoes.some((n) => n.num_protocolo && !n.desta_versao));
+
 function dicaDoCiclo(n) {
   const dilacao = n.dias_dilacao > 0 ? ` (com ${n.dias_dilacao} dias de dilação)` : '';
-  return `SEI ${n.num_sei} · notificado em ${formatarData(n.dt_notificacao)} · prazo ${formatarData(n.prazo_final)}${dilacao}`;
+  const versao = n.num_protocolo ? ` · versão ${n.num_protocolo}` : '';
+  return `SEI ${n.num_sei} · notificado em ${formatarData(n.dt_notificacao)} · prazo ${formatarData(n.prazo_final)}${dilacao}${versao}`;
 }
 
 // Os ciclos emitidos e, ate o limite automatico, os que ainda podem vir.
@@ -152,6 +167,7 @@ const ciclos = computed(() => {
     numero: n.ciclo,
     estado: estadoDoCiclo(n, i === todas.length - 1),
     dica: dicaDoCiclo(n),
+    versao: sufixoDaVersao(n),
   }));
   const limite = props.acompanhamento?.max_ciclos_automaticos ?? 0;
   const futuros = Array.from({ length: Math.max(0, limite - emitidos.length) }, (_, i) => ({

@@ -15,6 +15,7 @@ use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Models\PaeTramitacao;
 use App\Modules\Pae\Support\CicloProtocolo;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Pae\Services\PaeComunicacaoService;
@@ -77,7 +78,12 @@ final class PaeProtocoloWorkflow
             if ($anterior === $novo) {
                 return $protocolo;
             }
-            if (! self::transicaoPermitida($anterior, $novo, (bool) $protocolo->admissibilidade_legada_sem_triagem)) {
+            // A versao que deu lugar a seguinte nao anda mais, nem para o CCPAE: o processo segue na nova.
+            $historico = ProcessoPae::avisoDeHistorico($protocolo);
+            if ($historico !== null) {
+                throw new TransicaoProibidaException($historico);
+            }
+            if (! self::transicaoPermitida($anterior, $novo, ProcessoPae::legado($protocolo))) {
                 throw TransicaoProibidaException::entre($anterior->getLabel(), $novo->getLabel());
             }
             // A emissao do CCPAE desarquiva sozinha, logo abaixo; o resto exige o protocolo ativo.
@@ -118,6 +124,21 @@ final class PaeProtocoloWorkflow
 
             return $protocolo->fresh();
         });
+    }
+
+    /**
+     * A versao que continua o processo de outra (PaeProtocoloService::abrirNovoCiclo)
+     * nasce na etapa em que a anterior chegou por esta maquina: nao ha transicao a
+     * validar, so a tramitacao que diz de onde ela veio.
+     */
+    public function registrarContinuacao(PaeProtocolo $novo, User $user, string $obs): void
+    {
+        PaeTramitacao::create([
+            'protocolo_id' => $novo->id,
+            'user_id' => $user->id,
+            'status' => $novo->status->value,
+            'obs' => $obs,
+        ]);
     }
 
     /** O primeiro dado da triagem tira o protocolo de "Novo". */

@@ -9,6 +9,7 @@ use App\Modules\Notificacoes\Support\TrilhaDeAcoes;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Support\AcessoProtocolo;
 use App\Modules\Pae\Support\PrazoAnalise;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -224,6 +225,21 @@ class PaeProtocolo extends Model implements Rastreavel
     public function scopeAtivo($query)
     {
         return $query->where('arquivado', false);
+    }
+
+    /**
+     * Versoes que a devolutiva abriu para continuar o processo de outra (ProcessoPae):
+     * tem origem, nasceram no sistema novo (nunca legadas), nunca passaram pela triagem
+     * e nao tem decisao de admissibilidade propria, porque herdam a da versao de que
+     * vieram. A relacionada a mao nasce na triagem e ganha a sua decisao, e a versao
+     * importada do sistema antigo e legada: cada uma e outro processo.
+     */
+    public function scopeContinuacoes(Builder $query): void
+    {
+        $query->whereNotNull('protocolo_origem_id')
+            ->where('admissibilidade_legada_sem_triagem', false)
+            ->whereNotIn('status', PaeProtocoloStatus::valoresDaEntrada())
+            ->whereDoesntHave('decisoesAdmissibilidade');
     }
 
     /** O que a pessoa enxerga na lista (AcessoProtocolo): tudo, ou os seus e, se ela atribui, os que esperam analista. */

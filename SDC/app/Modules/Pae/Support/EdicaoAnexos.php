@@ -24,7 +24,9 @@ final class EdicaoAnexos
     public static function bloqueioEnvio(PaeProtocolo $protocolo): ?string
     {
         return match (true) {
-            (bool) $protocolo->arquivado => 'Protocolo arquivado: os anexos estão disponíveis só para consulta.',
+            // Na versao anterior do processo os anexos sao o historico do ciclo; o envio novo vai para a vigente.
+            (bool) $protocolo->arquivado => ProcessoPae::avisoDeHistorico($protocolo)
+                ?? 'Protocolo arquivado: os anexos estão disponíveis só para consulta.',
             $protocolo->status->isTerminal() => 'Processo encerrado: os anexos estão disponíveis só para consulta.',
             default => null,
         };

@@ -15,6 +15,7 @@ use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\ProgressoChecklist;
 use App\Modules\Pae\Support\EdicaoInformacoes;
 use App\Modules\Pae\Support\PaeFundamentosSumarios;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
 use App\Modules\Pae\Support\TriagemPae;
@@ -297,9 +298,12 @@ final class PaeAdmissibilidadeService
 
     public function resumo(PaeProtocolo $protocolo): array
     {
-        $protocolo->load(['municipio:id,nome,uf', 'municipiosImpactados.municipio', 'decisoesAdmissibilidade.decisor']);
+        // A versao aberta pela devolutiva mostra a admissao do processo, que ela herdou.
+        $triagem = ProcessoPae::raiz($protocolo);
+        $protocolo->load(['municipio:id,nome,uf', 'municipiosImpactados.municipio']);
+        $triagem->load('decisoesAdmissibilidade.decisor');
 
-        $decisaoVigente = $protocolo->decisoesAdmissibilidade->first();
+        $decisaoVigente = $triagem->decisoesAdmissibilidade->first();
         $aguardaDecisao = $protocolo->aguardaAdmissao();
         $impedimentos = $aguardaDecisao ? TriagemPae::impedimentos($protocolo, TriagemPae::avaliacao($protocolo)) : [];
 
@@ -325,9 +329,10 @@ final class PaeAdmissibilidadeService
             'decisao_vigente' => $decisaoVigente,
             'correcao_vencida' => $decisaoVigente?->tipo === 'correcao_solicitada'
                 && $decisaoVigente->prazo_correcao_em?->isBefore(CarbonImmutable::today()),
-            'decisoes' => $protocolo->decisoesAdmissibilidade->values()->all(),
+            'decisoes' => $triagem->decisoesAdmissibilidade->values()->all(),
+            'admissao_herdada_de' => $triagem->is($protocolo) ? null : $triagem->num_protocolo,
             'fundamentos_disponiveis' => PaeFundamentosSumarios::ROTULOS,
-            'legado_sem_triagem' => ! $protocolo->exigeAdmissao(),
+            'legado_sem_triagem' => ! $triagem->exigeAdmissao(),
             'pode_decidir' => $aguardaDecisao
                 && $protocolo->status === PaeProtocoloStatus::ENTRADA_PROCESSO
                 && (bool) auth()->user()?->can('pae.protocolos.validar'),

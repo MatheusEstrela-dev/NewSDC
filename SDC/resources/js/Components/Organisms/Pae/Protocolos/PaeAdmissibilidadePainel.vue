@@ -3,6 +3,9 @@
     <PaeAviso v-if="dados.legado_sem_triagem && !dados.decisao_vigente" tom="info">
       Protocolo anterior à triagem: dispensa a admissão e pode receber analista direto.
     </PaeAviso>
+    <PaeAviso v-if="dados.admissao_herdada_de" tom="info">
+      Esta versão continua o processo aberto na versão {{ dados.admissao_herdada_de }}: não volta à triagem, e vale o que foi decidido lá sobre a admissão.
+    </PaeAviso>
     <PaeAviso v-if="dados.correcao_vencida" tom="erro">
       Prazo de correção transitória vencido. A CEDEC deve avaliar o caso; não há reprovação automática.
     </PaeAviso>

@@ -150,6 +150,15 @@ enum PaeProtocoloStatus: string
         return in_array($this, [self::NOVO, self::ENTRADA_PROCESSO, self::CRIACAO_SDC], true);
     }
 
+    /** @return list<string>  Os valores de ehEntrada(), para consulta no banco. */
+    public static function valoresDaEntrada(): array
+    {
+        return array_values(array_map(
+            static fn (self $status): string => $status->value,
+            array_filter(self::cases(), static fn (self $status): bool => $status->ehEntrada()),
+        ));
+    }
+
     /** O analista pode ser atribuido ou trocado enquanto a analise nao terminou. */
     public function isAssignableStatus(): bool
     {

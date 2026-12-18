@@ -9,6 +9,7 @@ use App\Modules\Pae\Domain\ContextoTransicao;
 use App\Modules\Pae\Domain\Exceptions\TransicaoProibidaException;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\ProcessoPae;
 
 final class ExigeAdmissibilidade implements GuardaTransicaoPae
 {
@@ -27,16 +28,18 @@ final class ExigeAdmissibilidade implements GuardaTransicaoPae
             return;
         }
 
-        if (! $protocolo->exigeAdmissao()) {
+        // A versao aberta pela devolutiva nao passa pela triagem: vale a admissao do processo.
+        $triagem = ProcessoPae::raiz($protocolo);
+        if (! $triagem->exigeAdmissao()) {
             return;
         }
 
-        $decisao = $protocolo->decisoesAdmissibilidade()->first();
+        $decisao = $triagem->decisoesAdmissibilidade()->first();
         if ($decisao?->tipo !== 'admitido') {
             throw new TransicaoProibidaException('Registre a admissão antes de avançar o PAE.');
         }
 
-        if ($protocolo->admissibilidade_triagem_versao !== $decisao->triagem_versao) {
+        if ($triagem->admissibilidade_triagem_versao !== $decisao->triagem_versao) {
             throw new TransicaoProibidaException('A triagem foi alterada após a admissão; registre nova decisão.');
         }
     }
