@@ -18,12 +18,26 @@
                         A análise do protocolo <strong>{{ $protocoloNumero }}</strong>@if ($barragemNome !== ''), da barragem <strong>{{ $barragemNome }}</strong>@endif, encontrou pontos a corrigir. A notificação foi emitida em {{ $dtNotificacao }}, no processo SEI {{ $numSei }}.
                     </p>
                     <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Prazo para resposta: <strong>{{ $prazoFinal }}</strong>.</p>
+                    {{-- Emissao basica do protocolo (EmissaoProtocolo::basica), ja sem os campos vazios. Espelha EmailCampos.vue. --}}
+                    @foreach (['Dados do protocolo' => $emissao['protocolo'] ?? [], 'Informações básicas' => $emissao['informacoes'] ?? []] as $titulo => $campos)
+                        @if ($campos !== [])
+                            <p style="margin:0 0 8px;font-size:16px;font-weight:bold;line-height:1.5;">{{ $titulo }}</p>
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;border-collapse:collapse;">
+                                @foreach ($campos as $campo)
+                                    <tr>
+                                        <td style="padding:6px 8px 6px 0;border-bottom:1px solid #E5E9F0;font-family:Arial,Helvetica,sans-serif;vertical-align:top;line-height:1.4;width:40%;font-size:13px;color:#64748B;">{{ $campo['rotulo'] }}</td>
+                                        <td style="padding:6px 8px 6px 0;border-bottom:1px solid #E5E9F0;font-family:Arial,Helvetica,sans-serif;vertical-align:top;line-height:1.4;font-size:14px;color:#0B1F3A;">{{ $campo['valor'] }}</td>
+                                    </tr>
+                                @endforeach
+                            </table>
+                        @endif
+                    @endforeach
                     @if ($pendencias !== [])
                         <p style="margin:0 0 8px;font-size:16px;font-weight:bold;line-height:1.5;">O que precisa ser corrigido</p>
                         @foreach ($pendencias as $item)
                             <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">
-                                <strong>{{ $item['pasta'] }}, item {{ $item['codigo'] }}:</strong> {{ $item['texto'] }}<br>
-                                {{ $item['observacao'] }}@if ($item['artigos']) ({{ $item['artigos'] }} da Resolução GMG nº 83/2024)@endif
+                                <strong>{{ $item['pasta'] ?? '' }}, item {{ $item['codigo'] ?? '' }}:</strong> {{ $item['texto'] ?? '' }}<br>
+                                {!! nl2br(e($item['observacao'] ?? '')) !!}@if ($item['artigos'] ?? null) ({{ $item['artigos'] }} da Resolução GMG nº 83/2024)@endif
                             </p>
                         @endforeach
                     @endif
