@@ -34,6 +34,11 @@ Route::prefix('pae')->name('pae.')->middleware(SoResponsavelAltera::class)->grou
         ->name('protocolos.historico')
         ->middleware('can:pae.protocolos.view');
 
+    // Emissao do protocolo para a impressao: tudo o que esta preenchido, ja com rotulo.
+    Route::get('/protocolo/{paeProtocolo}/emissao', [PaeProtocoloController::class, 'emissao'])
+        ->name('protocolos.emissao')
+        ->middleware('can:pae.protocolos.view');
+
     Route::scopeBindings()->prefix('/protocolo/{paeProtocolo}/anexos')->name('protocolo.anexos.')->group(function () {
         Route::get('/', [PaeAnexoController::class, 'index'])
             ->name('index')

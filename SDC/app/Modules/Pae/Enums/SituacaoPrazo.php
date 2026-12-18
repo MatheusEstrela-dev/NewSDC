@@ -14,4 +14,16 @@ enum SituacaoPrazo: string
     case VENCIDO = 'vencido';
     case PAUSADO = 'pausado';
     case SEM_DATA = 'sem_data';
+
+    /** Texto da situacao na emissao do protocolo (impressao e e-mail da notificacao). */
+    public function rotulo(): string
+    {
+        return match ($this) {
+            self::OK => 'Em dia',
+            self::PROXIMO => 'Próximo do vencimento',
+            self::VENCIDO => 'Vencido',
+            self::PAUSADO => 'Pausado por diligência',
+            self::SEM_DATA => 'Sem data da FEAM',
+        };
+    }
 }

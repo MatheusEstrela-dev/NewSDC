@@ -16,6 +16,14 @@ export class PaeProtocoloRepository {
   async getHistorico(_protocoloId) {
     throw new Error('Not implemented');
   }
+
+  /**
+   * Emissao do protocolo para impressao: so o que esta preenchido, ja com rotulo.
+   * @returns {Promise<object>}
+   */
+  async getEmissao(_protocoloId) {
+    throw new Error('Not implemented');
+  }
 }
 
 

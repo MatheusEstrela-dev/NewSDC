@@ -16,4 +16,16 @@ export class ApiPaeProtocoloRepository extends PaeProtocoloRepository {
 
     return response.json();
   }
+
+  async getEmissao(protocoloId) {
+    const response = await fetch(route('pae.protocolos.emissao', { paeProtocolo: protocoloId }), {
+      headers: { Accept: 'application/json' },
+    });
+
+    if (!response.ok) {
+      throw new Error('Erro ao buscar os dados do protocolo para impressão.');
+    }
+
+    return response.json();
+  }
 }
