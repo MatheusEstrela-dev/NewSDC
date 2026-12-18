@@ -181,17 +181,18 @@ return new class extends Migration
     }
 
     /**
-     * Nem sempre "Nao" e a resposta ruim: em R.3 a R.5 a pendencia esta no "Sim".
-     * R.1 e R.2 resumem o proprio checklist, entao nunca sao pendencia.
+     * Nem sempre "Nao" e a resposta ruim: em R.4 e R.5 a pendencia esta no "Sim".
+     * R.1 a R.3 resumem o proprio checklist, entao nunca sao pendencia (R.3 com Sim
+     * leva a notificacao: ver AvaliacaoChecklist).
      */
     private function ajustarChecklist(): void
     {
         Schema::table('pae_checklist_itens', function (Blueprint $table): void {
             $table->string('resposta_desfavoravel', 20)->nullable()->default('nao');
         });
-        DB::table('pae_checklist_itens')->whereIn('codigo', ['R.3', 'R.4', 'R.5'])->update(['resposta_desfavoravel' => 'sim']);
+        DB::table('pae_checklist_itens')->whereIn('codigo', ['R.4', 'R.5'])->update(['resposta_desfavoravel' => 'sim']);
         DB::table('pae_checklist_itens')
-            ->where(static fn ($q) => $q->whereIn('codigo', ['R.1', 'R.2'])->orWhere('tipo', '<>', 'resposta'))
+            ->where(static fn ($q) => $q->whereIn('codigo', ['R.1', 'R.2', 'R.3'])->orWhere('tipo', '<>', 'resposta'))
             ->update(['resposta_desfavoravel' => null]);
 
         DB::statement("ALTER TABLE pae_checklist_itens ADD CONSTRAINT pae_checklist_item_desfavoravel_check CHECK (resposta_desfavoravel IS NULL OR resposta_desfavoravel IN ('sim', 'nao'))");

@@ -35,6 +35,14 @@ final class AvaliacaoChecklist
     /** "Existem itens Nao que exigem notificacao do empreendedor?" */
     private const EXIGE_NOTIFICACAO = 'R.2';
 
+    /**
+     * "Ha inconsistencia capaz de comprometer imediatamente a aprovacao?" Conclusao do
+     * analista, como R.1 e R.2, e nao item a corrigir: com Sim, o empreendedor e
+     * notificado das pendencias apontadas nos itens, e o protocolo nao segue para a
+     * analise final nem e aprovado enquanto ela continuar Sim.
+     */
+    private const INCONSISTENCIA = 'R.3';
+
     private const IMPEDEM_APROVACAO = ['sumaria', 'reprovacao'];
 
     private const IMPEDEM_CCPAE = ['sumaria', 'reprovacao', 'ccpae'];
@@ -110,7 +118,9 @@ final class AvaliacaoChecklist
     {
         $pendencias = $this->cobraveis();
         if ($pendencias === []) {
-            return [self::impedimento('Nenhuma pendência no checklist: não há o que notificar ao empreendedor.')];
+            return [$this->marcado(self::INCONSISTENCIA)
+                ? $this->impedimentoDoCodigo('R.3 aponta inconsistência: marque como pendência o item que o empreendedor precisa corrigir e descreva o que corrigir.', self::INCONSISTENCIA)
+                : self::impedimento('Nenhuma pendência no checklist: não há o que notificar ao empreendedor.')];
         }
 
         $semTexto = array_values(array_filter($pendencias, static fn (array $i): bool => trim((string) $i['observacao']) === ''));
@@ -126,6 +136,7 @@ final class AvaliacaoChecklist
                 ...$this->completude(),
                 ...$this->descricoes(),
                 ...$this->pendenciasAbertas('Há pendências no checklist: notifique o empreendedor antes da análise final.'),
+                ...$this->inconsistencia('R.3 aponta inconsistência que compromete a aprovação: notifique o empreendedor antes da análise final.'),
                 ...$this->contradicoes(),
             ],
             PaeProtocoloStatus::APROVADO => $this->impedimentosDoParecerFavoravel(self::IMPEDEM_APROVACAO, 'Há pendências que impedem a aprovação.'),
@@ -169,6 +180,7 @@ final class AvaliacaoChecklist
         if ($impeditivas !== []) {
             $impedimentos[] = self::impedimento($mensagem, $impeditivas);
         }
+        array_push($impedimentos, ...$this->inconsistencia('R.3 aponta inconsistência que compromete a aprovação.'));
         if (! $apta && ! $this->marcado(self::APTA_COM_RESSALVAS)) {
             $impedimentos[] = $this->impedimentoDoCodigo('Marque a conclusão: documentação apta (CP.1) ou apta com ressalvas (CP.2).', self::APTA);
         }
@@ -180,7 +192,7 @@ final class AvaliacaoChecklist
     private function impedimentosDaReprovacao(): array
     {
         $impedimentos = [];
-        if ($this->pendencias() === []) {
+        if ($this->pendencias() === [] && ! $this->marcado(self::INCONSISTENCIA)) {
             $impedimentos[] = self::impedimento('A reprovação exige ao menos uma pendência registrada no checklist.');
         }
         if (! $this->marcado(self::PASSIVEL_DE_REPROVACAO)) {
@@ -207,6 +219,12 @@ final class AvaliacaoChecklist
     }
 
     /** @return list<Impedimento> */
+    private function inconsistencia(string $mensagem): array
+    {
+        return $this->marcado(self::INCONSISTENCIA) ? [$this->impedimentoDoCodigo($mensagem, self::INCONSISTENCIA)] : [];
+    }
+
+    /** @return list<Impedimento> */
     private function pendenciasAbertas(string $mensagem): array
     {
         $pendencias = $this->cobraveis();
@@ -221,7 +239,8 @@ final class AvaliacaoChecklist
      */
     private function contradicoes(): array
     {
-        $haPendencia = $this->pendencias() !== [];
+        // R.3 com Sim desmente "apta", R.1 Sim e R.2 Nao do mesmo jeito que uma pendencia.
+        $haPendencia = $this->pendencias() !== [] || $this->marcado(self::INCONSISTENCIA);
         $apta = $this->marcado(self::APTA);
         $comRessalvas = $this->marcado(self::APTA_COM_RESSALVAS);
         $conflitantes = array_values(array_filter(self::CONCLUSOES_DE_PENDENCIA, $this->marcado(...)));
