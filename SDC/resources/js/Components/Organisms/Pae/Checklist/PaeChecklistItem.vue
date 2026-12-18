@@ -45,6 +45,12 @@
       @update:model-value="emitir({ observacao: $event })"
     />
 
+    <!-- O checklist recomeca a cada ciclo: a resposta da versao anterior fica ao lado, so para consulta. -->
+    <p v-if="anterior" class="break-words rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+      <span class="font-medium">Ciclo anterior ({{ item.anterior.versao }}):</span>
+      {{ anterior }}
+    </p>
+
     <p v-if="erro" class="text-xs text-red-600 dark:text-red-300">{{ erro }}</p>
     <p v-if="item.atualizado_por && !alterado" class="text-xs text-slate-400 dark:text-slate-500">{{ item.atualizado_por }} · {{ formatarDataHora(item.atualizado_em) }}</p>
   </div>
@@ -92,6 +98,14 @@ const rotuloObservacao = computed(() => {
   return props.modelValue.resposta === 'nao_aplicavel' ? 'Justificativa' : 'Observação';
 });
 const destaque = computed(() => (pendente.value ? 'bg-red-50/60 -mx-4 px-4 dark:bg-red-500/5' : ''));
+
+// Resposta e observacao que o item teve na versao anterior do processo.
+const anterior = computed(() => {
+  const { resposta, observacao } = props.item.anterior ?? {};
+  const marcada = props.item.tipo === 'marcacao' ? 'Marcada' : OPCOES.find((opcao) => opcao.valor === resposta)?.rotulo;
+  const partes = [resposta ? marcada : null, observacao].filter(Boolean);
+  return partes.length ? partes.join(' · ') : '';
+});
 
 function emitir(parcial) {
   emit('update:modelValue', { ...props.modelValue, ...parcial });

@@ -35,6 +35,10 @@
           <p class="mt-1 text-sm modal-serie-valor">
             {{ situacao(n).detalhe }}
           </p>
+          <!-- O ciclo e do processo: os de outra versao ficam la, com o checklist daquele ciclo. -->
+          <p v-if="n.num_protocolo && !n.desta_versao" class="mt-1 text-xs modal-serie-apoio">
+            Emitida na versão <span class="font-semibold tabular-nums">{{ n.num_protocolo }}</span>
+          </p>
         </div>
         <Badge :variant="situacao(n).variante" size="sm">{{ situacao(n).rotulo }}</Badge>
       </div>

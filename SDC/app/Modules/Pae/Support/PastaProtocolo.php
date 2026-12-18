@@ -58,7 +58,9 @@ final class PastaProtocolo
     }
 
     /**
-     * @return list<array{id: int, num_protocolo: string, status_label: ?string, arquivado: bool, atual: bool}>
+     * `historico`: versao que a devolutiva encerrou e que continua na seguinte (ProcessoPae).
+     *
+     * @return list<array{id: int, num_protocolo: string, status_label: ?string, arquivado: bool, historico: bool, atual: bool}>
      */
     private static function versoes(PaeProtocolo $protocolo): array
     {
@@ -66,15 +68,22 @@ final class PastaProtocolo
             return [];
         }
 
-        return PaeProtocolo::query()
+        $versoes = PaeProtocolo::query()
             ->where('num_protocolo', 'like', $m[1] . '-%')
             ->orderBy('num_protocolo')
-            ->get(['id', 'num_protocolo', 'status', 'arquivado'])
+            ->get(['id', 'num_protocolo', 'status', 'arquivado']);
+        $continuadas = PaeProtocolo::query()->continuacoes()
+            ->whereIn('protocolo_origem_id', $versoes->modelKeys())
+            ->pluck('protocolo_origem_id')
+            ->flip();
+
+        return $versoes
             ->map(fn (PaeProtocolo $versao): array => [
                 'id' => $versao->id,
                 'num_protocolo' => $versao->num_protocolo,
                 'status_label' => $versao->status?->getLabel(),
                 'arquivado' => (bool) $versao->arquivado,
+                'historico' => (bool) $versao->arquivado && $continuadas->has($versao->id),
                 'atual' => $versao->id === $protocolo->id,
             ])
             ->values()
