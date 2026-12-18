@@ -4,7 +4,8 @@
 #
 # Uso (da pasta SDC/):
 #   just test-just            # rapido: nao sobe nada
-#   just test-just completo   # rapido + stack dev isolada, criada do zero
+#   just test-just completo   # rapido + dev e homolog isolados, criados do zero
+#   just test-just homolog    # rapido + so o homolog isolado (parte 4)
 #
 # TRES PARTES
 #   1. Estatica   le o Justfile, os .yml e a documentacao e cruza um com o outro:
@@ -13,6 +14,8 @@
 #                 pedido. E o que permite testar producao sem a VM.
 #   3. Ao vivo    (so no completo) copia o repositorio para uma pasta temporaria
 #                 sem docker/.env, roda `just setup` e depois as receitas.
+#   4. Homolog    (no completo e no homolog) builda e sobe o homolog com os containers
+#                 essenciais, entra pelo Caddy e roda as receitas homolog-*.
 #
 # O QUE ELA NAO TOCA: a stack dev, o homolog, os volumes e o docker/.env de quem
 # roda. A parte ao vivo usa projeto, imagem, portas e volumes proprios e apaga
@@ -26,7 +29,7 @@ set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ" || exit 1
 NIVEL="${1:-rapido}"
-case "$NIVEL" in rapido|completo) ;; *) echo "uso: $0 [rapido|completo]" >&2; exit 2 ;; esac
+case "$NIVEL" in rapido|completo|homolog) ;; *) echo "uso: $0 [rapido|completo|homolog]" >&2; exit 2 ;; esac
 command -v just >/dev/null || { echo "ERRO: instale o just (https://just.systems)" >&2; exit 2; }
 docker compose version >/dev/null 2>&1 || { echo "ERRO: docker compose nao encontrado" >&2; exit 2; }
 
@@ -101,6 +104,8 @@ estatica() {
     vazio "just homolog-urls so cita porta publicada no compose.homolog.yml" "$(faltam "$ditas" "$(publicadas "${HOM[@]}")")"
     ditas="$(grep -hE '^ *#' docker/compose.dev.yml docker/.env.example | grep -oE 'http://localhost:[0-9]+|host:[0-9]+' | grep -oE '[0-9]+$')"
     vazio "comentarios do dev citam as portas certas" "$(faltam "$ditas" "$portas")"
+    s="$(just --evaluate homolog_essenciais | tr ' ' '\n')"
+    vazio "os essenciais do homolog existem no compose.homolog.yml" "$(faltam "$s" "$("${HOM[@]}" config --services)")"
     vazio "dev e homolog sobem juntos, sem porta em comum" "$(comm -12 <(publicadas "${DEV[@]}") <(publicadas "${HOM[@]}"))"
 
     ruins=""
@@ -109,9 +114,27 @@ estatica() {
     done
     vazio "todo arquivo citado nas receitas existe" "$ruins"
 
-    s="$(just --dry-run help 2>&1 | grep -oE '%s\\n" "[a-z][a-z0-9-]*' | grep -oE '[a-z0-9-]+$')"
-    vazio "a ajuda so lista receita que existe" "$(faltam "$s" "$RECEITAS")"
-    vazio "a ajuda lista todas as receitas" "$(faltam "$(grep -vxE 'default|help|ps' <<<"$RECEITAS")" "$s")"
+    # Descricao de cada receita: e o que aparece em `just` e `just help`.
+    local docs
+    docs="$(just --dump --dump-format json | python3 -c 'import json,sys
+for n,r in json.load(sys.stdin)["recipes"].items():
+    if not r["private"]: print(n + "\t" + (r.get("doc") or ""))' 2>/dev/null)"
+    if [ -z "$docs" ]; then docs="$(just --list --unsorted | sed -nE 's/^    ([a-z][a-z0-9-]*)[^#]*(# (.*))?$/\1\t\3/p')"; fi
+    vazio "toda receita tem descricao de pelo menos 25 letras" "$(awk -F'\t' 'length($2) < 25 {print $1}' <<<"$docs")"
+    vazio "descricoes sem emoji" "$(grep -P '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]' <<<"$docs" | cut -f1)"
+    ruins=""
+    for r in $RECEITAS; do
+        s="$(just --show "$r" 2>/dev/null)"
+        if grep -qE 'down -v|migrate:fresh|system prune|just clean-volumes' <<<"$s"; then
+            grep -qP "^$r\t.*APAGA" <<<"$docs" || ruins+="$r nao avisa APAGA"$'\n'
+        fi
+        if grep -qE '_guard-prod|compose_jenkins' <<<"$s"; then
+            grep -qP "^$r\t\[VM\]" <<<"$docs" || ruins+="$r nao avisa [VM]"$'\n'
+        fi
+    done
+    vazio "quem apaga dados avisa APAGA, e quem so roda na VM avisa [VM]" "$ruins"
+    s="$(just help 2>&1)"
+    vazio "just help lista todas as receitas com a descricao" "$(for r in $RECEITAS; do grep -qE "^    $r( [^#]*)? +# .{25}" <<<"$s" || echo "$r"; done)"
 
     ruins=""
     for arq in Justfile README.md ../README.md docs/comandos-justfile.md docs/HIERARQUIA_PERMISSIONAMENTO.md ../Doc/GUIA_RAPIDO_JUSTFILE_PERMISSIONS.md \
@@ -252,7 +275,9 @@ FALSO
 
     # Homolog
     falso just homolog 3 >/dev/null 2>&1
-    contem "homolog 3 passa a escala nos dois lugares" '^APP_INSTANCES=3 compose -f docker/compose.homolog.yml up -d --scale app=3$' "$(pedidos)"
+    contem "homolog 3 passa a escala nos dois lugares e sobe so os essenciais" '^APP_INSTANCES=3 compose -f docker/compose.homolog.yml up -d --scale app=3 caddy app db redis queue queue_medalhao queue_ranking queue_videos scheduler reverb$' "$(pedidos)"
+    falso just homolog-tudo >/dev/null 2>&1
+    contem "homolog-tudo sobe todos os servicos" '^APP_INSTANCES=2 compose -f docker/compose.homolog.yml up -d --scale app=2$' "$(pedidos)"
 
     # Banco
     falso just db-backup >/dev/null 2>&1
@@ -311,25 +336,40 @@ FALSO
 # 3. AO VIVO
 # ============================================================================
 PROJETO=sdc-teste-just
+HOMOLOG=sdc-teste-homolog
 # Remove o que uma rodada interrompida ou com SDC_TESTE_MANTER deixou. Filtra
-# pela etiqueta do projeto de teste: nao alcanca nada de outra stack.
+# pela etiqueta dos projetos de teste: nao alcanca nada de outra stack.
 sobras() {
-    local e="label=com.docker.compose.project=$PROJETO"
-    docker ps -aq --filter "$e" | xargs -r docker rm -f >/dev/null 2>&1
-    docker volume ls -q --filter "$e" | xargs -r docker volume rm >/dev/null 2>&1
-    docker network ls -q --filter "$e" | xargs -r docker network rm >/dev/null 2>&1
+    local p e
+    for p in "$PROJETO" "$HOMOLOG"; do
+        e="label=com.docker.compose.project=$p"
+        docker ps -aq --filter "$e" | xargs -r docker rm -f -v >/dev/null 2>&1
+        docker volume ls -q --filter "$e" | xargs -r docker volume rm >/dev/null 2>&1
+        docker network ls -q --filter "$e" | xargs -r docker network rm >/dev/null 2>&1
+    done
     docker volume rm "${PROJETO}_vendor" >/dev/null 2>&1
-    docker image rm "$PROJETO-swoole:latest" >/dev/null 2>&1
+    docker image rm "$PROJETO-swoole:latest" "$PROJETO-queue:latest" >/dev/null 2>&1
     true
 }
-ao_vivo() {
-    secao "3. Ao vivo: stack isolada, do zero (projeto $PROJETO)"
+# Copia o repositorio, sem docker/.env, para a pasta onde as partes ao vivo rodam.
+prepara_vivo() {
     # Em $HOME porque o Docker Desktop do Linux nao enxerga /tmp.
     VIVO="$HOME/.cache/$PROJETO"; sobras; rm -rf "$VIVO"; mkdir -p "$VIVO"
     git ls-files -z --cached --others --exclude-standard | grep -zvE '^(compose\.[^/]*|docker-compose[^/]*|Dockerfile[^/]*)$' \
         | while IFS= read -r -d '' a; do [ -e "$a" ] && printf '%s\0' "$a"; done | tar --null -T - -cf - | tar -xf - -C "$VIVO"
     cd "$VIVO" || exit 1
     unset APP_KEY DIRETORIO_CHAVE_ENTREGA DB_PASSWORD REDIS_PASSWORD
+    limpa_vivo() {
+        cd "$VIVO" 2>/dev/null || return 0
+        sobras
+        cd "$HOME" && rm -rf "$VIVO"
+    }
+    [ -n "${SDC_TESTE_MANTER:-}" ] || trap 'limpa_vivo; rm -rf "$TMP"' EXIT
+}
+
+ao_vivo() {
+    secao "3. Ao vivo: stack isolada, do zero (projeto $PROJETO)"
+    prepara_vivo
 
     # Mesmo compose do dev; muda so o que colidiria com a stack de quem roda.
     { echo 'services:'
@@ -344,12 +384,6 @@ ao_vivo() {
       done; } > docker/compose.teste.yml
     export SDC_COMPOSE_DEV="docker compose -p $PROJETO -f docker/compose.dev.yml -f docker/compose.teste.yml"
     export SDC_VOLUME_TESTES="${PROJETO}_vendor"
-    limpa_vivo() {
-        cd "$VIVO" 2>/dev/null || return 0
-        sobras
-        cd "$HOME" && rm -rf "$VIVO"
-    }
-    [ -n "${SDC_TESTE_MANTER:-}" ] || trap 'limpa_vivo; rm -rf "$TMP"' EXIT
 
     sql()     { $SDC_COMPOSE_DEV exec -T db psql -U sdc -d "${2:-sdc}" -tAc "$1" </dev/null | tr -d '\r'; }
     segue()   { timeout 8 "$@" </dev/null 2>&1 || true; }
@@ -426,13 +460,83 @@ ao_vivo() {
     contem "clean preserva os volumes" 'pgdata' "$(docker volume ls -q | grep "^${PROJETO}_")"
     roda "just clean-volumes" just clean-volumes
     vazio "clean-volumes apaga os volumes" "$(docker volume ls -q | grep "^${PROJETO}_" | grep -v '_vendor$')"
+}
+
+# ============================================================================
+# 4. HOMOLOG
+# ============================================================================
+homolog_ao_vivo() {
+    secao "4. Ao vivo: homolog com os containers essenciais (projeto $HOMOLOG)"
+    if [ -n "${VIVO:-}" ]; then cd "$VIVO" || return; else prepara_vivo; just _env-dev </dev/null >/dev/null; fi
+    # O DNS dos containers do Docker Desktop pode nao achar o pecl.php.net (o
+    # host acha) e o pecl install redis da fila falha. Sem proxy de quem roda,
+    # o build recebe o endereco que o host resolveu.
+    local pecl=''
+    [ -n "${http_proxy:-}${HTTP_PROXY:-}" ] || pecl="$(getent ahostsv4 pecl.php.net 2>/dev/null | awk 'NR == 1 {print $1}')"
+    # Mesmo compose do homolog; muda so o que colidiria com o homolog de quem roda.
+    { echo 'services:'
+      grep -E '^  [a-z][a-z0-9_]*:' docker/compose.homolog.yml | sed 's/:.*//; s/ //g' | grep -vE '^homolog' | sort -u | while read -r s; do
+          printf '  %s:\n    container_name: !reset null\n    restart: "no"\n' "$s"
+          case "$s" in
+              caddy)        printf '    ports: !override ["127.0.0.1::80"]\n' ;;
+              queue_videos) printf '    image: %s-queue:latest\n    ports: !reset []\n' "$PROJETO"
+                            [ -z "$pecl" ] || printf '    build:\n      extra_hosts: ["pecl.php.net:%s"]\n' "$pecl" ;;
+              app|api_integracao|queue*|scheduler|reverb) printf '    image: %s-swoole:latest\n    ports: !reset []\n' "$PROJETO" ;;
+              *)            printf '    ports: !reset []\n' ;;
+          esac
+      done; } > docker/compose.teste-homolog.yml
+    export SDC_COMPOSE_HOMOLOG="docker compose -p $HOMOLOG -f docker/compose.homolog.yml -f docker/compose.teste-homolog.yml"
+    local H="$SDC_COMPOSE_HOMOLOG" s n essenciais inicio=$SECONDS anonimos
+    anonimos="$(docker volume ls -q --filter label=com.docker.volume.anonymous)"
+    essenciais="$(just --evaluate homolog_essenciais | tr ' ' '\n' | sort)"
+    pronto() { # pronto N: espera N replicas do app e todo container com healthcheck saudavel
+        local i e
+        for i in $(seq 1 90); do
+            e="$($H ps --format '{{.Service}} {{.State}} {{.Health}}')"
+            [ "$(grep -c '^app running healthy' <<<"$e")" = "$1" ] && ! grep -qE ' (starting|unhealthy)$|exited|restarting' <<<"$e" && return 0
+            grep -qE 'exited|restarting' <<<"$e" && [ "$i" -gt 30 ] && break
+            sleep 10
+        done
+        printf '%s\n' "$e"; return 1
+    }
+
+    roda "just homolog-build ($(date +%H:%M))" just homolog-build
+    roda "just homolog" just homolog
+    if pronto 2; then passou "essenciais no ar e saudaveis em $(((SECONDS - inicio) / 60)) min"; else falhou "essenciais no ar e saudaveis" "$($H ps -a --format '{{.Service}} {{.State}} {{.Health}}')"; $H logs --tail 20 queue_videos app 2>&1 | tail -n 30; return; fi
+    vazio "sobem exatamente os essenciais" "$(faltam "$essenciais" "$($H ps --format '{{.Service}}')")$(faltam "$($H ps --format '{{.Service}}')" "$essenciais")"
+    s="$($H port caddy 80 | tail -n 1)"
+    contem "o Caddy responde" 'caddy ok' "$(curl -s "http://$s/lb-health")"
+    contem "a tela de login abre pelo Caddy" '^200$' "$(curl -s -o "$TMP/hlogin.html" -w '%{http_code}' "http://$s/login")"
+    n="$(grep -oE '/build/js/app-[^"]+\.js' "$TMP/hlogin.html" | head -n 1)"
+    contem "o JavaScript do login vem da imagem ($n)" '^200$' "$(curl -s -o /dev/null -w '%{http_code}' "http://$s${n:-/sem-asset}")"
+    $H exec -T app php artisan db:seed --force </dev/null >/dev/null 2>&1
+    s="$($H exec -T app sh -c '
+        curl -s -c /tmp/j -o /dev/null http://caddy/login
+        t=$(php -r "echo urldecode(\$argv[1]);" "$(awk "\$6==\"XSRF-TOKEN\"{print \$7}" /tmp/j)")
+        curl -s -m 60 -b /tmp/j -o /dev/null -w "%{http_code} %{redirect_url} %{time_total}" -H "X-XSRF-TOKEN: $t" \
+            --data-urlencode cpf=12345678900 --data-urlencode password=password http://caddy/login' </dev/null 2>&1)"
+    contem "login pelo Caddy entra no sistema em menos de 5 s ($s)" '^302 http://caddy/dashboard [0-4]\.' "$s"
+    roda "just homolog-ps" just homolog-ps
+    roda "just homolog-urls" just homolog-urls
+    contem "just homolog-logs mostra log do Caddy" '.' "$(timeout 8 just homolog-logs caddy </dev/null 2>&1 || true)"
+    roda "just homolog 3" just homolog 3
+    if pronto 3; then passou "homolog 3 deixa 3 replicas saudaveis"; else falhou "homolog 3 deixa 3 replicas saudaveis"; fi
+    roda "just homolog-down" just homolog-down
+    vazio "homolog-down nao deixa container" "$($H ps -aq)"
+    contem "homolog-down preserva o banco" 'homolog_pgdata' "$(docker volume ls -q | grep "^${HOMOLOG}_")"
+    # A imagem do Redis declara VOLUME /data e o down sem -v (que guarda o banco)
+    # deixa esse volume anonimo; sai so o que esta rodada criou.
+    faltam "$(docker volume ls -q --filter dangling=true --filter label=com.docker.volume.anonymous)" "$anonimos" | xargs -r docker volume rm >/dev/null 2>&1
     cd "$RAIZ" || true
 }
 
 trap 'rm -rf "$TMP"' EXIT
 estatica
 simulada
-[ "$NIVEL" = completo ] && ao_vivo
+case "$NIVEL" in
+    completo) ao_vivo; homolog_ao_vivo ;;
+    homolog)  homolog_ao_vivo ;;
+esac
 
 printf '\n\033[1m%s passaram, %s falharam\033[0m\n' "$OKS" "${#FALHAS[@]}"
 for f in "${FALHAS[@]+"${FALHAS[@]}"}"; do printf '  \033[31m-\033[0m %s\n' "$f"; done

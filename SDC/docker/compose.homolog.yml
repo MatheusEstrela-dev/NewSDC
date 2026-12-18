@@ -3,7 +3,8 @@
 #
 # Uso (da pasta SDC/):
 #   just homolog-build    # antes da primeira subida e a cada mudanca de codigo
-#   just homolog          # 2 replicas
+#   just homolog          # containers essenciais, 2 replicas
+#   just homolog-tudo     # todos os servicos deste arquivo
 #   just homolog 3        # 3 replicas (ate 8, uma porta por replica)
 #
 # Sem o just, as duas escalas vao no mesmo comando:
