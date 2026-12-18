@@ -52,6 +52,10 @@ compose := env('SDC_COMPOSE_DEV', segredos + "docker compose -f docker/compose.d
 # HOMOLOGACAO local: forma da producao, codigo vindo da imagem
 compose_homolog := env('SDC_COMPOSE_HOMOLOG', segredos + "docker compose -f docker/compose.homolog.yml")
 compose_homolog_ha := compose_homolog + " -f docker/compose.homolog-ha.yml"
+# O que a producao roda (stack.app.onpremise.yml): app, filas, scheduler,
+# Reverb, Caddy, banco e Redis. Ficam de fora as replicas do banco, o PgBouncer,
+# o Power BI e o api_integracao (rotas /api/v1/integracao, /bi...): homolog-tudo.
+homolog_essenciais := "caddy app db redis queue queue_medalhao queue_ranking queue_videos scheduler reverb"
 # Pasta de configuracao da VM de producao. Os stacks montam /opt/sdc fixo.
 onprem := env('SDC_ONPREM_DIR', '/opt/sdc')
 # .env.prod na raiz do SDC e o env GLOBAL (app + CI); nunca commitado
@@ -69,121 +73,21 @@ vendor_testes := env('SDC_VOLUME_TESTES', 'newsdc-dev_vendor_testes')
 phpunit := compose + " run --rm -v " + vendor_testes + ":/var/www/vendor -e APP_ENV=testing -e CACHE_DRIVER=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync -e BROADCAST_CONNECTION=null -e MAIL_MAILER=array -e TELESCOPE_ENABLED=false -e PULSE_ENABLED=false -e APP_CONFIG_CACHE=/tmp/config.php -e APP_ROUTES_CACHE=/tmp/routes.php -e APP_EVENTS_CACHE=/tmp/events.php -e APP_PACKAGES_CACHE=/tmp/packages.php -e APP_SERVICES_CACHE=/tmp/services.php app"
 composer_testes := "composer install --quiet --no-interaction --no-scripts --ignore-platform-reqs"
 
-# Receita padrão
-[group('00 📚 AJUDA')]
+# Mostra a lista de comandos (o mesmo que just help)
+[group('00 AJUDA')]
 @default: help
 
 # ============================================================================
 # 📚 HELP
 # ============================================================================
 
-# 📚 Mostra ajuda categorizada
-[group('00 📚 AJUDA')]
+# Mostra a lista de comandos, com o que cada um faz
+[group('00 AJUDA')]
 @help:
+    {{just_executable()}} --justfile {{justfile()}} --list --unsorted
     echo ""
-    printf "{{BOLD}}{{CYAN}}╔════════════════════════════════════════════════════════════════════╗{{RESET}}\n"
-    printf "{{BOLD}}{{CYAN}}║     SDC - Sistema de Defesa Civil - Justfile Orquestrador          ║{{RESET}}\n"
-    printf "{{BOLD}}{{CYAN}}╚════════════════════════════════════════════════════════════════════╝{{RESET}}\n"
-    echo ""
-    printf "{{BOLD}}🔧 DESENVOLVIMENTO (docker/compose.dev.yml - newsdc_dev_*):{{RESET}}\n"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev" "Sobe a stack dev completa (app, banco, filas, scheduler, reverb, mailhog)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-minimal" "Apenas app + db + redis"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-build" "Rebuild imagens + recria stack dev"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-logs" "Logs da stack dev (follow)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-ps" "Status dos containers dev"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "dev-down" "Para a stack dev (volumes preservados)"
-    echo ""
-    printf "{{BOLD}}HOMOLOGACAO LOCAL (docker/compose.homolog.yml - http://localhost:8090):{{RESET}}\n"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-build" "Builda as imagens (antes da primeira subida)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog N" "Sobe com N replicas do app (padrao 2)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-ha-build" "Builda as imagens do homolog com Patroni"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-ha" "Sobe com Postgres em Patroni (3 nos + BI)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-ps" "Status dos containers"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-logs SVC" "Logs de um servico (padrao app)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-urls" "URLs e portas do homolog"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "homolog-down" "Para o homolog (volumes preservados)"
-    echo ""
-    printf "{{BOLD}}🐳 PRODUCAO ON-PREMISE (VM 10.160.131.50 - Docker Swarm):{{RESET}}\n"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-setup" "Infra de CI: Jenkins + registry (le .env.prod)"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-stack-data" "Stack sdc-data: Postgres + Redis (isolada)"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-stack-app T" "Stack sdc: app/queue/reverb/caddy (tag T)"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-status" "Status das stacks sdc e sdc-data no Swarm"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-logs SVC" "Logs de um service (app|queue|queue-videos|reverb|caddy)"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-update T" "Rolling update app+reverb+queue+queue-videos para tag T"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "prod-rollback SVC" "Rollback de um service para a versao anterior"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-build" "Build + sobe infra de CI"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-up" "Sobe infra de CI sem rebuild"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-logs" "Logs do Jenkins master"
-    printf "  {{BLUE}}%-18s{{RESET}} %s\n" "jenkins-down" "Para infra de CI (volumes preservados)"
-    echo ""
-    printf "{{BOLD}}💾 BANCO DE DADOS (Postgres dev - localhost:5434):{{RESET}}\n"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-migrate" "Migrations do sdc e dos bancos dedicados"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-rollback" "Rollback migrations"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-fresh" "Fresh + seed so do banco sdc (APAGA DADOS!)"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-seed" "Executar seeds"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-backup" "pg_dump de todos os bancos sdc* em storage/backups/"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "db-restore FILE" "Restore de um dump .sql (o nome do arquivo diz o banco)"
-    printf "  {{YELLOW}}%-18s{{RESET}} %s\n" "tables PADRAO" "Tabelas por modulo (ex: just tables tdap)"
-    echo ""
-    printf "{{BOLD}}⚙️ ARTISAN & TESTES (dentro do container app):{{RESET}}\n"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "artisan CMD" "Executar artisan (ex: just artisan route:list)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "cache-clear" "Limpa caches Laravel"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "cache-optimize" "Reconstroi caches (config/route/view/event)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "routes" "Lista rotas registradas"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "tinker" "REPL interativo do Laravel"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test" "PHPUnit em container descartavel (ex: just test tests/Unit)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-coverage" "PHPUnit com coverage"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-filter F" "PHPUnit filtrado"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-e2e" "Playwright E2E (dotenvx vault)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-e2e-ui" "E2E modo UI interativo"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "test-just" "Confere este Justfile contra os .yml (completo = sobe stack isolada)"
-    echo ""
-    printf "{{BOLD}}🎨 FRONTEND (no HOST - bun/npm + Vite):{{RESET}}\n"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-install" "Dependencias do frontend no host"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-dev" "Vite dev server (libera porta antes)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-build" "Build de producao dos assets"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "npm-clean" "Limpa cache do Vite"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "dev-rebuild-assets" "Build dos assets em container (host sem Node/Bun)"
-    echo ""
-    printf "{{BOLD}}🐚 ACESSO & DEBUG:{{RESET}}\n"
-    printf "  {{WHITE}}%-18s{{RESET}} %s\n" "shell" "Shell no container app"
-    printf "  {{WHITE}}%-18s{{RESET}} %s\n" "shell-root" "Shell no app como root"
-    printf "  {{WHITE}}%-18s{{RESET}} %s\n" "shell-db" "psql no Postgres dev"
-    printf "  {{WHITE}}%-18s{{RESET}} %s\n" "shell-redis" "redis-cli no Redis dev"
-    printf "  {{WHITE}}%-18s{{RESET}} %s\n" "shell-queue" "Shell no container queue"
-    echo ""
-    printf "{{BOLD}}📋 STATUS & INFO:{{RESET}}\n"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "status" "Status dos containers (ps + docker ps)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "urls" "URLs e portas do ambiente dev"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs" "Logs de todos (follow)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-app" "Logs apenas app"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-db" "Logs apenas database"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "logs-queue" "Logs de todas as filas e do scheduler"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "health" "Healthcheck dos servicos dev"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "info" "Informacoes do ambiente"
-    echo ""
-    printf "{{BOLD}}📊 MONITORAMENTO (stack LEGADA - nao enxerga o dev atual):{{RESET}}\n"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "monitor" "Sobe Prometheus/Grafana locais"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "monitor-down" "Para monitoramento"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "monitor-logs" "Logs do monitoramento"
-    echo ""
-    printf "{{BOLD}}🗑️ LIMPEZA:{{RESET}}\n"
-    printf "  {{RED}}%-18s{{RESET}} %s\n" "clean" "Remove containers dev (preserva volumes)"
-    printf "  {{RED}}%-18s{{RESET}} %s\n" "clean-volumes" "Remove containers E volumes dev (APAGA DADOS!)"
-    printf "  {{RED}}%-18s{{RESET}} %s\n" "clean-system" "docker system prune GLOBAL (PERIGO: host inteiro)"
-    echo ""
-    printf "{{BOLD}}🔄 WORKFLOWS:{{RESET}}\n"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "setup" "Primeira vez: .env, build, assets, stack, seed"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "reset" "Zera a stack dev e recria com seed (APAGA DADOS!)"
-    printf "  {{GREEN}}%-18s{{RESET}} %s\n" "mobile-dev" "NativePHP Jump Server (QR Code)"
-    printf "  {{CYAN}}%-18s{{RESET}} %s\n" "menu" "Menu interativo"
-    echo ""
-    printf "{{BOLD}}Exemplos:{{RESET}}\n"
-    printf "  {{GREEN}}just dev{{RESET}}                   # sobe o ambiente de trabalho\n"
-    printf "  {{GREEN}}just artisan route:list{{RESET}}    # artisan dentro do container\n"
-    printf "  {{GREEN}}just prod-stack-app ab12cd3-b42{{RESET}}  # deploy inicial na VM\n"
-    printf "  {{GREEN}}just prod-update ab12cd3-b43{{RESET}}     # rolling update na VM\n"
-    echo ""
+    printf "{{BOLD}}Primeira vez:{{RESET}} just setup     {{BOLD}}Guia:{{RESET}} docs/comandos-justfile.md     {{BOLD}}Conferir este arquivo:{{RESET}} just test-just\n"
+    printf "[VM] = so roda na VM de producao. APAGA = perde dados.\n"
 
 # ============================================================================
 # 🔧 DESENVOLVIMENTO (docker/compose.dev.yml - newsdc_dev_*)
@@ -214,8 +118,8 @@ composer_testes := "composer install --quiet --no-interaction --no-scripts --ign
         printf "."; sleep 5; \
     done; printf " {{GREEN}}OK{{RESET}}\n"
 
-# 🔧 Sobe a stack dev completa (app, banco, filas, scheduler, reverb, mailhog)
-[group('01 🔧 DESENVOLVIMENTO')]
+# Sobe o ambiente de desenvolvimento inteiro em http://localhost:8000 (não apaga dados)
+[group('01 DESENVOLVIMENTO (DEV)')]
 @dev: _env-dev _guard-imagem
     printf "{{YELLOW}}→ Iniciando ambiente de desenvolvimento...{{RESET}}\n"
     {{compose}} up -d
@@ -223,15 +127,15 @@ composer_testes := "composer install --quiet --no-interaction --no-scripts --ign
     echo ""
     just urls
 
-# 🔧 Desenvolvimento mínimo (apenas app + db + redis)
-[group('01 🔧 DESENVOLVIMENTO')]
+# Sobe só app, banco e Redis, para gastar menos memória (sem filas nem Mailhog)
+[group('01 DESENVOLVIMENTO (DEV)')]
 @dev-minimal: _env-dev
     printf "{{YELLOW}}→ Iniciando ambiente mínimo...{{RESET}}\n"
     {{compose}} up -d app db redis
     printf "{{GREEN}}✓ Ambiente mínimo iniciado!{{RESET}}\n"
 
-# 🔧 Rebuild das imagens + recria a stack dev
-[group('01 🔧 DESENVOLVIMENTO')]
+# Refaz a imagem do app e recria os containers; use após mudar Dockerfile ou composer.lock
+[group('01 DESENVOLVIMENTO (DEV)')]
 @dev-build: _env-dev
     printf "{{YELLOW}}→ Rebuild e reinício do ambiente...{{RESET}}\n"
     {{compose}} build
@@ -239,18 +143,18 @@ composer_testes := "composer install --quiet --no-interaction --no-scripts --ign
     {{compose}} up -d
     printf "{{GREEN}}✓ Rebuild concluído{{RESET}}\n"
 
-# 🔧 Logs da stack dev (follow)
-[group('01 🔧 DESENVOLVIMENTO')]
+# Acompanha os logs de todos os containers do dev (Ctrl+C para sair)
+[group('01 DESENVOLVIMENTO (DEV)')]
 dev-logs:
     {{compose}} logs -f
 
-# 🔧 Status dos containers dev
-[group('01 🔧 DESENVOLVIMENTO')]
+# Mostra quais containers do dev estão no ar e se estão saudáveis
+[group('01 DESENVOLVIMENTO (DEV)')]
 @dev-ps:
     {{compose}} ps
 
-# 🔧 Para a stack dev (volumes preservados)
-[group('01 🔧 DESENVOLVIMENTO')]
+# Para e remove os containers do dev; os dados do banco ficam guardados
+[group('01 DESENVOLVIMENTO (DEV)')]
 @dev-down:
     {{compose}} down
     printf "{{GREEN}}✓ Stack dev parada{{RESET}}\n"
@@ -260,47 +164,54 @@ dev-logs:
 # ----------------------------------------------------------------------------
 # Forma da producao numa maquina so: Caddy na frente, N replicas do app, codigo
 # vindo da IMAGEM (editar arquivo no host nao muda nada: rode homolog-build).
-# Pede uns 10 GB livres para o Docker. Banco proprio, separado do dev.
+# Banco proprio, separado do dev. O essencial pede uns 6 GB livres para o Docker.
 # ============================================================================
 
-# Builda as imagens do homolog
-[group('01B HOMOLOG (LOCAL)')]
+# Builda as imagens do homolog com o código atual; rode antes de subir e após mudar código
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog-build: _env-dev
     {{compose_homolog}} build
 
 # APP_INSTANCES e --scale andam juntos: o primeiro alimenta a trava de conexoes
 # do boot. Ate 8: o compose reserva as portas 8091 a 8098, uma por replica.
-# Sobe o homolog (uso: just homolog 3)
-[group('01B HOMOLOG (LOCAL)')]
+# Sobe o homolog com os containers essenciais e N réplicas do app em http://localhost:8090
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog replicas="2": _env-dev
+    APP_INSTANCES={{replicas}} {{compose_homolog}} up -d --scale app={{replicas}} {{homolog_essenciais}}
+    just homolog-urls
+
+# Precisa de uns 12 GB livres para o Docker.
+# Sobe o homolog inteiro: essenciais, réplicas do banco, PgBouncer, Power BI e integração
+[group('02 HOMOLOGACAO LOCAL')]
+@homolog-tudo replicas="2": _env-dev
     APP_INSTANCES={{replicas}} {{compose_homolog}} up -d --scale app={{replicas}}
     just homolog-urls
 
-# Builda as imagens do homolog com Patroni
-[group('01B HOMOLOG (LOCAL)')]
+# Builda as imagens do homolog com Patroni (app e os nós do Postgres)
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog-ha-build: _env-dev
     {{compose_homolog_ha}} build
 
 # Uma replica: com duas, as conexoes projetadas (447) passam do max_connections
 # 400 do Patroni e o app aborta no boot.
-# Sobe o homolog com Postgres em Patroni (3 nos + membro de BI)
-[group('01B HOMOLOG (LOCAL)')]
+# Sobe o homolog essencial com o Postgres em 3 nós Patroni e 1 réplica do app
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog-ha replicas="1": _env-dev
-    APP_INSTANCES={{replicas}} {{compose_homolog_ha}} up -d --scale app={{replicas}}
+    APP_INSTANCES={{replicas}} {{compose_homolog_ha}} up -d --scale app={{replicas}} {{homolog_essenciais}}
     just homolog-urls
 
-# Status dos containers do homolog
-[group('01B HOMOLOG (LOCAL)')]
+# Mostra os containers do homolog e se estão saudáveis
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog-ps:
     {{compose_homolog}} ps
 
-# Logs de um servico do homolog (uso: just homolog-logs caddy)
-[group('01B HOMOLOG (LOCAL)')]
+# Acompanha os logs de um serviço do homolog (padrão app; ex.: just homolog-logs caddy)
+[group('02 HOMOLOGACAO LOCAL')]
 homolog-logs svc="app":
     {{compose_homolog}} logs -f --tail 100 {{svc}}
 
-# URLs e portas do homolog
-[group('01B HOMOLOG (LOCAL)')]
+# Mostra os endereços e portas do homolog
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog-urls:
     printf "{{BOLD}}{{CYAN}}  URLS E PORTAS (homolog){{RESET}}\n"
     printf "  Entrada (Caddy):   {{GREEN}}http://localhost:8090{{RESET}}\n"
@@ -310,8 +221,8 @@ homolog-logs svc="app":
     printf "  Redis:             {{GREEN}}localhost:6381{{RESET}}\n"
 
 # O arquivo HA entra para alcancar tambem o db_bi quando ele existir.
-# Para o homolog, com ou sem Patroni (volumes preservados)
-[group('01B HOMOLOG (LOCAL)')]
+# Para e remove os containers do homolog; os dados do banco ficam guardados
+[group('02 HOMOLOGACAO LOCAL')]
 @homolog-down:
     {{compose_homolog_ha}} down
 
@@ -333,24 +244,24 @@ homolog-logs svc="app":
 @_guard-arquivo arquivo origem:
     test -f {{onprem}}/{{arquivo}} || { printf "{{RED}}Falta {{onprem}}/{{arquivo}}. Copie de {{origem}} e ajuste{{RESET}}\n"; exit 1; }
 
-# Build + sobe a infra de CI (Jenkins + socket-proxy + registry + backups)
-[group('03 🏗️ CI JENKINS')]
+# [VM] Builda e sobe o Jenkins, o registry e os backups do CI
+[group('03 CI JENKINS (SO NA VM)')]
 @jenkins-build:
     {{compose_jenkins}} build
     {{compose_jenkins}} up -d
 
-# Sobe a infra de CI sem rebuild
-[group('03 🏗️ CI JENKINS')]
+# [VM] Sobe o Jenkins e o registry sem rebuild
+[group('03 CI JENKINS (SO NA VM)')]
 @jenkins-up:
     {{compose_jenkins}} up -d
 
-# Logs do Jenkins master
-[group('03 🏗️ CI JENKINS')]
+# [VM] Acompanha os logs do Jenkins
+[group('03 CI JENKINS (SO NA VM)')]
 jenkins-logs:
     {{compose_jenkins}} logs -f jenkins
 
-# Para a infra de CI (volumes jenkins_home/registry preservados)
-[group('03 🏗️ CI JENKINS')]
+# [VM] Para o Jenkins e o registry; jobs e imagens ficam guardados
+[group('03 CI JENKINS (SO NA VM)')]
 @jenkins-down:
     {{compose_jenkins}} down
 
@@ -363,8 +274,8 @@ jenkins-logs:
 #   4. job SDC/deploy-onprem: publica a 1a imagem e migra. Na primeira vez ele
 #      termina em falha no Deploy, porque os services ainda nao existem
 #   5. just prod-stack-app TAG  (a tag que o job publicou)
-# Setup completo de producao on-premise (uma vez por VM)
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Instala o Jenkins e o registry a partir do .env.prod (uma vez por VM)
+[group('04 PRODUCAO (SO NA VM)')]
 @prod-setup:
     printf "{{BOLD}}{{CYAN}}-> PROD SETUP on-premise{{RESET}}\n"
     docker info | grep -qi "swarm: active" || { printf "{{RED}}Swarm inativo. Rode: docker swarm init --advertise-addr 10.160.131.50{{RESET}}\n"; exit 1; }
@@ -377,8 +288,8 @@ jenkins-logs:
 
 # Aplicar apenas em setup inicial ou mudanca deliberada (com backup Barman).
 # O pipeline NUNCA toca esta stack.
-# Stack de DADOS sdc-data: PostgreSQL + Redis (isolada)
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Sobe ou atualiza o Postgres e o Redis de produção (stack sdc-data)
+[group('04 PRODUCAO (SO NA VM)')]
 @prod-stack-data: _guard-prod (_guard-arquivo "postgres/onprem.conf" "docker/postgres/onprem.conf")
     docker network inspect sdc_internal >/dev/null 2>&1 || docker network create --driver overlay --attachable sdc_internal
     sh -c 'set -a; . {{onprem}}/.env.onprem; set +a; docker stack deploy -c docker/jenkins/stack.data.onpremise.yml sdc-data'
@@ -386,15 +297,15 @@ jenkins-logs:
 
 # Deploy inicial ou mudanca de topologia; rolling update do dia a dia
 # e via just prod-update (ou o Jenkins). Ex: just prod-stack-app ab12cd3-b42
-# Stack de APLICACAO sdc: app/queue/reverb/caddy (uso: just prod-stack-app TAG)
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Sobe o app de produção na versão TAG; use na 1a vez ou ao mudar o stack
+[group('04 PRODUCAO (SO NA VM)')]
 @prod-stack-app version: _guard-prod (_guard-arquivo "caddy/Caddyfile" "docker/caddy/Caddyfile")
     docker network inspect sdc_internal >/dev/null 2>&1 || { printf "{{RED}}Rede sdc_internal ausente. Rode just prod-stack-data primeiro{{RESET}}\n"; exit 1; }
     sh -c 'set -a; . {{onprem}}/.env.onprem; set +a; export VERSION={{version}}; docker stack deploy -c docker/jenkins/stack.app.onpremise.yml --with-registry-auth sdc'
     docker stack services sdc
 
-# Status das stacks de producao (services + tasks recentes com erro)
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Mostra os services de produção e as tasks em execução
+[group('04 PRODUCAO (SO NA VM)')]
 @prod-status: _guard-prod
     printf "{{BOLD}}{{CYAN}}-> Stack sdc-data{{RESET}}\n"
     docker stack services sdc-data
@@ -405,14 +316,14 @@ jenkins-logs:
     printf "{{BOLD}}{{CYAN}}-> Tasks da stack sdc (estado atual){{RESET}}\n"
     docker stack ps sdc --no-trunc --filter "desired-state=running"
 
-# Logs de um service da stack sdc (uso: just prod-logs app|queue|queue-videos|reverb|caddy)
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Acompanha os logs de um service de produção (padrão app; ex.: just prod-logs queue)
+[group('04 PRODUCAO (SO NA VM)')]
 prod-logs svc="app": _guard-prod
     docker service logs -f --tail 100 sdc_{{svc}}
 
 # Espelha o que o Jenkins faz. Ex: just prod-update ab12cd3-b42
-# Rolling update de app+reverb+queue+queue-videos para uma tag do pipeline
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Troca app, Reverb e filas para a versão TAG sem derrubar, na ordem do Jenkins
+[group('04 PRODUCAO (SO NA VM)')]
 @prod-update version: _guard-prod
     printf "{{BOLD}}{{CYAN}}-> Rolling update para a tag {{version}}{{RESET}}\n"
     sh -c 'set -a; . {{onprem}}/.env.onprem; set +a; REG=${REGISTRY:-127.0.0.1:5000}; \
@@ -425,8 +336,8 @@ prod-logs svc="app": _guard-prod
     printf "{{GREEN}}Rolling update concluido para {{version}}{{RESET}}\n"
     docker stack services sdc
 
-# Rollback de um service para a versao anterior (uso: just prod-rollback app)
-[group('02 🐳 PRODUCAO SWARM (VM)')]
+# [VM] Volta um service para a versão anterior (ex.: just prod-rollback app)
+[group('04 PRODUCAO (SO NA VM)')]
 @prod-rollback svc: _guard-prod
     printf "{{YELLOW}}-> Rollback do service sdc_{{svc}}...{{RESET}}\n"
     docker service rollback sdc_{{svc}}
@@ -438,8 +349,8 @@ prod-logs svc="app": _guard-prod
 
 # Igual ao boot do app (docker/swoole/scripts/entrypoint.sh): o `migrate` puro
 # nao alcanca ranking, treinamento e geoespacial, que tem banco proprio.
-# 💾 Executar migrations (sdc e bancos dedicados)
-[group('04 💾 BANCO DE DADOS')]
+# Aplica as migrations pendentes do sdc e dos bancos de ranking, treinamento e geo
+[group('05 BANCO DE DADOS (DEV)')]
 @db-migrate:
     {{compose}} exec -T app sh -c 'php artisan migrate --force || exit 1; \
         php artisan db:bancos-dedicados --ativos --formato=linhas | while IFS="|" read -r conexao pasta; do \
@@ -448,16 +359,16 @@ prod-logs svc="app": _guard-prod
             php artisan migrate --database="$conexao" --path="$pasta" --force </dev/null || exit 1; \
         done'
 
-# 💾 Rollback do ultimo lote de migrations do banco sdc
-[group('04 💾 BANCO DE DADOS')]
+# Desfaz o último lote de migrations do banco sdc
+[group('05 BANCO DE DADOS (DEV)')]
 @db-rollback:
     {{app}} php artisan migrate:rollback --force
 
 # O migrate:fresh so limpa o schema public, e as migrations criam outros (log,
 # sismo_*...): sem apaga-los antes, recriar falha com "already exists".
 # Ranking, treinamento e geoespacial ficam como estao; para zerar tudo: just reset
-# 💾 Fresh migrations + seed do banco sdc (APAGA DADOS!)
-[group('04 💾 BANCO DE DADOS')]
+# APAGA o banco sdc e o recria do zero, com seed (ranking, treinamento e geo ficam)
+[group('05 BANCO DE DADOS (DEV)')]
 @db-fresh:
     printf "{{RED}}⚠️  Isso vai APAGAR todos os dados do banco sdc do dev!{{RESET}}\n"
     printf "{{YELLOW}}Pressione Ctrl+C para cancelar...{{RESET}}\n"
@@ -466,14 +377,14 @@ prod-logs svc="app": _guard-prod
         | {{compose}} exec -T db psql -q -U sdc -d sdc -v ON_ERROR_STOP=1
     {{app}} php artisan migrate:fresh --seed --force
 
-# 💾 Executar seeds
-[group('04 💾 BANCO DE DADOS')]
+# Cria cargos, permissões e usuários de teste; redefine a senha dos usuários de teste
+[group('05 BANCO DE DADOS (DEV)')]
 @db-seed:
     {{app}} php artisan db:seed --force
 
 # Um arquivo por banco: sdc, sdc_ranking, sdc_treinamento, sdc_geoespacial...
-# 💾 Backup de todos os bancos sdc* (pg_dump -> storage/backups/DATA/)
-[group('04 💾 BANCO DE DADOS')]
+# Salva um .sql de cada banco do dev em storage/backups/DATA-HORA/
+[group('05 BANCO DE DADOS (DEV)')]
 @db-backup:
     printf "{{YELLOW}}→ Criando backup...{{RESET}}\n"
     pasta=storage/backups/$(date +%Y%m%d-%H%M%S); mkdir -p "$pasta"; \
@@ -487,8 +398,8 @@ prod-logs svc="app": _guard-prod
 
 # Transacao unica: se algo falhar, o banco fica como estava. O destino sai do
 # nome do arquivo (sdc_ranking.sql -> sdc_ranking); outro nome vai para o sdc.
-# 💾 Restore de um backup (uso: just db-restore storage/backups/DATA/sdc.sql)
-[group('04 💾 BANCO DE DADOS')]
+# Restaura um .sql do db-backup; o banco sai do nome do arquivo; se falhar, nada muda
+[group('05 BANCO DE DADOS (DEV)')]
 @db-restore file banco="":
     test -f "{{file}}" || { printf "{{RED}}Arquivo nao encontrado: {{file}}{{RESET}}\n"; exit 1; }
     banco="{{banco}}"; nome=$(basename "{{file}}" .sql); \
@@ -497,8 +408,8 @@ prod-logs svc="app": _guard-prod
     {{compose}} exec -T db psql -q -U sdc -d "$banco" -v ON_ERROR_STOP=1 --single-transaction < "{{file}}" > /dev/null || { printf "{{RED}}Restore desfeito: o banco $banco ficou como estava. Dump sem --clean so entra em banco vazio.{{RESET}}\n"; exit 1; }
     printf "{{GREEN}}✓ Backup restaurado{{RESET}}\n"
 
-# 💾 Lista tabelas por prefixo de modulo (uso: just tables tdap | rat | ajuda)
-[group('04 💾 BANCO DE DADOS')]
+# Lista as tabelas do banco sdc que começam com o prefixo (ex.: just tables rat)
+[group('05 BANCO DE DADOS (DEV)')]
 @tables pattern:
     {{compose}} exec db psql -U sdc -d sdc -c "\dt {{pattern}}*"
 
@@ -506,8 +417,8 @@ prod-logs svc="app": _guard-prod
 # ⚙️ LARAVEL ARTISAN (dentro do container app)
 # ============================================================================
 
-# ⚙️ Limpa todos os caches
-[group('05 ⚙️ ARTISAN')]
+# Apaga os caches do Laravel: aplicação, config, rotas e views
+[group('06 LARAVEL ARTISAN (DEV)')]
 @cache-clear:
     printf "{{YELLOW}}→ Limpando caches...{{RESET}}\n"
     {{app}} php artisan cache:clear
@@ -516,8 +427,8 @@ prod-logs svc="app": _guard-prod
     {{app}} php artisan view:clear
     printf "{{GREEN}}✓ Caches limpos{{RESET}}\n"
 
-# ⚙️ Reconstroi caches (config/route/view/event)
-[group('05 ⚙️ ARTISAN')]
+# Gera de novo os caches de config, rotas, views e eventos
+[group('06 LARAVEL ARTISAN (DEV)')]
 @cache-optimize:
     printf "{{YELLOW}}→ Otimizando caches...{{RESET}}\n"
     {{app}} php artisan config:cache
@@ -526,18 +437,18 @@ prod-logs svc="app": _guard-prod
     {{app}} php artisan event:cache
     printf "{{GREEN}}✓ Caches otimizados{{RESET}}\n"
 
-# ⚙️ Executar artisan (uso: just artisan migrate)
-[group('05 ⚙️ ARTISAN')]
+# Roda um comando do artisan no container do app (ex.: just artisan about)
+[group('06 LARAVEL ARTISAN (DEV)')]
 @artisan +cmd:
     {{app}} php artisan {{cmd}}
 
-# ⚙️ Lista as rotas registradas
-[group('05 ⚙️ ARTISAN')]
+# Lista as rotas registradas: método, URL, nome e controller
+[group('06 LARAVEL ARTISAN (DEV)')]
 routes:
     {{app}} php artisan route:list
 
-# ⚙️ Abre o tinker (REPL interativo do Laravel)
-[group('05 ⚙️ ARTISAN')]
+# Abre o console interativo do Laravel no container do app
+[group('06 LARAVEL ARTISAN (DEV)')]
 tinker:
     {{compose}} exec app php artisan tinker
 
@@ -545,41 +456,42 @@ tinker:
 # 🧪 TESTES
 # ============================================================================
 
-# 🧪 PHPUnit (uso: just test | just test tests/Unit | just test --testdox)
-[group('06 🧪 TESTES')]
+# Roda o PHPUnit num container descartável; aceita caminho e opções (ex.: just test tests/Unit)
+[group('07 TESTES')]
 @test *args:
     {{phpunit}} sh -c '{{composer_testes}} && exec php -d memory_limit=2G vendor/bin/phpunit "$@"' phpunit {{args}}
 
 # O pcov nao faz parte da imagem: vem pronto do Alpine para o container descartavel.
-# 🧪 Testes com coverage (uso: just test-coverage tests/Unit)
-[group('06 🧪 TESTES')]
+# Roda o PHPUnit e mostra a cobertura de código por arquivo
+[group('07 TESTES')]
 @test-coverage *args:
     {{phpunit}} sh -c '{{composer_testes}} && v=$(php -r "echo PHP_MAJOR_VERSION.PHP_MINOR_VERSION;") && apk add --quiet --no-cache php$v-pecl-pcov && exec php -d memory_limit=2G -d extension=/usr/lib/php$v/modules/pcov.so vendor/bin/phpunit --coverage-text "$@"' phpunit {{args}}
 
-# 🧪 Testes filtrados (uso: just test-filter NomeDoTeste)
-[group('06 🧪 TESTES')]
+# Roda só os testes cujo nome contém o texto (ex.: just test-filter Rat)
+[group('07 TESTES')]
 @test-filter filter:
     just test --filter={{filter}}
 
 @_guard-e2e:
     test -f tests/e2e/.env.test || { printf "{{RED}}Falta tests/e2e/.env.test com E2E_GESTOR_CPF, E2E_GESTOR_SENHA e E2E_TREINAMENTO_ID{{RESET}}\n"; exit 1; }
 
-# 🧪 E2E - Testes Playwright (dotenvx injeta vault em runtime)
-[group('06 🧪 TESTES')]
+# Roda os testes de navegador (Playwright) contra http://localhost:8000
+[group('07 TESTES')]
 @test-e2e: _guard-e2e
     printf "{{YELLOW}}-> Executando testes E2E (Playwright + dotenvx vault)...{{RESET}}\n"
     {{npx}} dotenvx run -f tests/e2e/.env.test -- {{npx}} playwright test
     printf "{{GREEN}}✓ Testes E2E concluidos{{RESET}}\n"
 
-# 🧪 E2E - Modo UI interativo do Playwright
-[group('06 🧪 TESTES')]
+# Abre o Playwright em modo visual, para acompanhar ou depurar os testes
+[group('07 TESTES')]
 @test-e2e-ui: _guard-e2e
     {{npx}} dotenvx run -f tests/e2e/.env.test -- {{npx}} playwright test --ui
 
-# rapido: sem subir nada, menos de 1 min. completo: sobe uma stack isolada do
-# zero e roda as receitas de verdade (uns 15 min e 4 GB livres no Docker).
-# 🧪 Confere o Justfile contra os .yml e a documentacao (uso: just test-just completo)
-[group('06 🧪 TESTES')]
+# rapido: sem subir nada, menos de 1 min. completo: sobe do zero um dev e um
+# homolog isolados e roda as receitas de verdade (de 30 min a 1 h, conforme o
+# cache do Docker). homolog: so o homolog isolado, com os essenciais (10 a 25 min).
+# Confere o Justfile contra os .yml e a documentação; "completo" e "homolog" também sobem stacks de teste
+[group('07 TESTES')]
 @test-just nivel="rapido":
     bash scripts/testar-justfile.sh {{nivel}}
 
@@ -590,23 +502,23 @@ tinker:
 @_guard-npm:
     [ "{{npm}}" != nenhum ] || { printf "{{RED}}Nem npm nem bun neste host. Use: just dev-rebuild-assets{{RESET}}\n"; exit 1; }
 
-# 🎨 Instala as dependências do frontend (host)
-[group('07 🎨 FRONTEND')]
+# Instala as dependências do frontend no host (npm, ou bun se não houver Node)
+[group('08 FRONTEND (NO HOST)')]
 @npm-install: _guard-npm
     {{ if npm == "bun" { "bun install --frozen-lockfile" } else { "npm install --legacy-peer-deps" } }}
 
-# 🎨 Vite dev server (host; libera a porta antes via scripts/ensure-vite-port-free)
-[group('07 🎨 FRONTEND')]
+# Inicia o Vite com recarga automática; continue abrindo http://localhost:8000
+[group('08 FRONTEND (NO HOST)')]
 npm-dev: _guard-npm
     {{npm}} run dev
 
-# 🎨 Build de produção dos assets (host)
-[group('07 🎨 FRONTEND')]
+# Gera os arquivos de produção do frontend em public/build
+[group('08 FRONTEND (NO HOST)')]
 @npm-build: _guard-npm
     {{npm}} run build
 
-# 🎨 Limpar cache do Vite e do gerenciador de pacotes
-[group('07 🎨 FRONTEND')]
+# Apaga o cache do Vite e do gerenciador de pacotes
+[group('08 FRONTEND (NO HOST)')]
 @npm-clean: _guard-npm
     rm -rf node_modules/.vite
     {{ if npm == "bun" { "bun pm cache rm" } else { "npm cache clean --force" } }}
@@ -623,8 +535,8 @@ npm-dev: _guard-npm
 # de root em node_modules e public/build.
 # IMPORTANTE: so atualiza o dev, que monta public/ do host; producao e homolog
 # usam o que foi buildado dentro da imagem.
-# 🎨 Rebuild de assets via container bun (sem node/npm no host)
-[group('07 🎨 FRONTEND')]
+# Gera public/build num container, para máquina sem Node nem Bun
+[group('08 FRONTEND (NO HOST)')]
 @dev-rebuild-assets:
     printf "{{BLUE}}-> Rebuild de assets Vite via container bun{{RESET}}\n"
     docker run --rm \
@@ -642,28 +554,28 @@ npm-dev: _guard-npm
 # 🐚 ACESSO & DEBUG (stack dev)
 # ============================================================================
 
-# 🐚 Shell no container app
-[group('08 🐚 SHELL & DEBUG')]
+# Abre um terminal dentro do container do app
+[group('09 TERMINAL NOS CONTAINERS (DEV)')]
 shell:
     {{compose}} exec app sh
 
-# 🐚 Shell no app como root
-[group('08 🐚 SHELL & DEBUG')]
+# Abre um terminal como root dentro do container do app
+[group('09 TERMINAL NOS CONTAINERS (DEV)')]
 shell-root:
     {{compose}} exec -u root app sh
 
-# 🐚 psql no Postgres dev
-[group('08 🐚 SHELL & DEBUG')]
+# Abre o psql no banco sdc do dev
+[group('09 TERMINAL NOS CONTAINERS (DEV)')]
 shell-db:
     {{compose}} exec db psql -U sdc -d sdc
 
-# 🐚 redis-cli no Redis dev
-[group('08 🐚 SHELL & DEBUG')]
+# Abre o redis-cli no Redis do dev
+[group('09 TERMINAL NOS CONTAINERS (DEV)')]
 shell-redis:
     {{compose}} exec redis redis-cli
 
-# 🐚 Shell no container queue
-[group('08 🐚 SHELL & DEBUG')]
+# Abre um terminal dentro do container da fila principal
+[group('09 TERMINAL NOS CONTAINERS (DEV)')]
 shell-queue:
     {{compose}} exec queue sh
 
@@ -673,8 +585,8 @@ shell-queue:
 # newsdc_app antigo: os graficos da aplicacao ficam vazios com a stack dev.
 # ============================================================================
 
-# 📊 Sobe Prometheus/Grafana locais (rede sdc_network legada)
-[group('09 📊 MONITORAMENTO')]
+# Sobe Prometheus e Grafana da stack antiga, em http://localhost:13000 (não veem o dev)
+[group('10 MONITORAMENTO (LEGADO)')]
 @monitor:
     docker network inspect sdc_network > /dev/null 2>&1 || docker network create --driver bridge --subnet 172.26.0.0/16 sdc_network
     {{compose_legacy}} up -d prometheus grafana alertmanager node-exporter cadvisor pg-exporter redis-exporter blackbox-exporter
@@ -684,14 +596,14 @@ shell-queue:
     printf "  Alertmanager: {{GREEN}}http://localhost:19093{{RESET}}\n"
 
 # O db legado entra porque o pg-exporter o sobe junto (depends_on).
-# 📊 Para monitoramento
-[group('09 📊 MONITORAMENTO')]
+# Para o Prometheus, o Grafana e o banco antigo que eles sobem junto
+[group('10 MONITORAMENTO (LEGADO)')]
 @monitor-down:
     {{compose_legacy}} stop prometheus grafana alertmanager node-exporter cadvisor pg-exporter redis-exporter blackbox-exporter db
     printf "{{GREEN}}✓ Monitoramento parado{{RESET}}\n"
 
-# 📊 Logs do monitoramento
-[group('09 📊 MONITORAMENTO')]
+# Acompanha os logs do Prometheus, do Grafana e do Alertmanager
+[group('10 MONITORAMENTO (LEGADO)')]
 monitor-logs:
     {{compose_legacy}} logs -f prometheus grafana alertmanager
 
@@ -699,15 +611,15 @@ monitor-logs:
 # 🗑️ LIMPEZA & MANUTENÇÃO
 # ============================================================================
 
-# 🗑️ Para e remove containers dev (preserva volumes)
-[group('10 🗑️ LIMPEZA')]
+# Para e remove os containers do dev; os dados ficam (o mesmo que dev-down)
+[group('11 LIMPEZA')]
 @clean:
     printf "{{YELLOW}}→ Limpando containers dev...{{RESET}}\n"
     {{compose}} down
     printf "{{GREEN}}✓ Containers removidos{{RESET}}\n"
 
-# 🗑️ Remove containers E volumes dev (⚠️ APAGA DADOS!)
-[group('10 🗑️ LIMPEZA')]
+# APAGA os containers e os dados do dev (banco e Redis); dá 3 s para cancelar
+[group('11 LIMPEZA')]
 @clean-volumes:
     printf "{{RED}}{{BOLD}}⚠️  ATENÇÃO: Isso vai APAGAR os dados do banco dev!{{RESET}}\n"
     printf "{{YELLOW}}Pressione Ctrl+C para cancelar...{{RESET}}\n"
@@ -718,8 +630,8 @@ monitor-logs:
 # PERIGO: atinge TODO o Docker da maquina - na VM isso inclui Jenkins,
 # registry e stacks de PRODUCAO. Aborta se o Swarm estiver ativo
 # (indicio de que se esta na VM 10.160.131.50).
-# 🗑️ docker system prune GLOBAL do host (aborta na VM de producao)
-[group('10 🗑️ LIMPEZA')]
+# APAGA imagens, caches e volumes sem uso de TODO o Docker da máquina
+[group('11 LIMPEZA')]
 @clean-system:
     if docker info 2>/dev/null | grep -qi "swarm: active"; then printf "{{RED}}{{BOLD}}ABORTADO: Swarm ativo - isso parece ser a VM de PRODUCAO. Nao rode clean-system aqui.{{RESET}}\n"; exit 1; fi
     printf "{{RED}}{{BOLD}}⚠️  PERIGO: prune GLOBAL do Docker (host inteiro, nao so o SDC)!{{RESET}}\n"
@@ -732,8 +644,8 @@ monitor-logs:
 # 📋 STATUS & INFO
 # ============================================================================
 
-# 📋 Status completo dos containers
-[group('11 📋 STATUS & INFO')]
+# Mostra os containers do dev e os do SDC no ar, com as portas
+[group('12 STATUS E LOGS (DEV)')]
 @status:
     printf "{{BOLD}}{{CYAN}}  STATUS DA STACK DEV{{RESET}}\n"
     {{compose}} ps
@@ -741,12 +653,12 @@ monitor-logs:
     printf "{{BOLD}}{{CYAN}}Containers ativos (newsdc*/sdc_*):{{RESET}}\n"
     docker ps --filter "name=newsdc" --filter "name=sdc_" --format "table {{{{.Names}}\t{{{{.Status}}\t{{{{.Ports}}"
 
-# 📋 Alias para status
-[group('11 📋 STATUS & INFO')]
+# O mesmo que just status: containers do dev e do SDC no ar, com as portas
+[group('12 STATUS E LOGS (DEV)')]
 ps: status
 
-# 📋 URLs e portas do ambiente dev
-[group('11 📋 STATUS & INFO')]
+# Mostra os endereços e portas do dev
+[group('12 STATUS E LOGS (DEV)')]
 @urls:
     printf "{{BOLD}}{{CYAN}}  URLS E PORTAS (stack dev){{RESET}}\n"
     echo ""
@@ -763,30 +675,30 @@ ps: status
     printf "  Mailhog UI:        {{GREEN}}http://localhost:8027{{RESET}} (SMTP: 1027)\n"
     printf "  Reverb (WebSocket):{{GREEN}} localhost:8080{{RESET}}\n"
 
-# 📋 Logs de todos containers (follow)
-[group('11 📋 STATUS & INFO')]
+# Acompanha os logs de todos os containers do dev (o mesmo que dev-logs)
+[group('12 STATUS E LOGS (DEV)')]
 logs:
     {{compose}} logs -f
 
-# 📋 Logs apenas app
-[group('11 📋 STATUS & INFO')]
+# Acompanha os logs do app (Octane)
+[group('12 STATUS E LOGS (DEV)')]
 logs-app:
     {{compose}} logs -f app
 
-# 📋 Logs apenas database
-[group('11 📋 STATUS & INFO')]
+# Acompanha os logs do Postgres do dev
+[group('12 STATUS E LOGS (DEV)')]
 logs-db:
     {{compose}} logs -f db
 
-# 📋 Logs de todas as filas e do scheduler
-[group('11 📋 STATUS & INFO')]
+# Acompanha os logs das 7 filas e do scheduler
+[group('12 STATUS E LOGS (DEV)')]
 logs-queue:
     {{compose}} logs -f queue queue_critical queue_webhooks queue_low queue_auditoria queue_medalhao queue_notificacoes scheduler
 
 # Pergunta a porta ao compose em vez de repetir o numero aqui. Sai com erro se
 # algum servico falhar.
-# 🏥 Healthcheck dos serviços dev
-[group('11 📋 STATUS & INFO')]
+# Testa app, Mailhog, Postgres e Redis do dev; sai com erro se algum falhar
+[group('12 STATUS E LOGS (DEV)')]
 @health:
     printf "{{BOLD}}{{CYAN}}Verificando saúde dos serviços...{{RESET}}\n"
     falhou=0; \
@@ -798,8 +710,8 @@ logs-queue:
     ver "Redis:" {{compose}} exec -T redis redis-cli ping; \
     exit $falhou
 
-# 📝 Informações do ambiente
-[group('11 📋 STATUS & INFO')]
+# Mostra as versões do Docker, do Compose e do just, e o espaço usado pelo Docker
+[group('12 STATUS E LOGS (DEV)')]
 @info:
     printf "{{BOLD}}Docker:{{RESET}}\n"
     docker version -f "  Versão:            {{{{.Server.Version}}"
@@ -817,8 +729,8 @@ logs-queue:
 
 # Sem db-migrate: o proprio boot do app migra o sdc e os bancos dedicados, e
 # rodar os dois ao mesmo tempo disputa as mesmas tabelas.
-# 🔄 Primeira vez: docker/.env, imagem, assets, stack e dados iniciais
-[group('12 🔄 WORKFLOWS')]
+# Primeira vez: cria o docker/.env, builda, gera os assets, sobe e cria os dados iniciais
+[group('13 PRIMEIRA VEZ E RECOMECO')]
 @setup: _env-dev
     {{compose}} build
     just _assets
@@ -828,15 +740,15 @@ logs-queue:
     just urls
     printf "{{BOLD}}{{GREEN}}  ✓ SETUP COMPLETO FINALIZADO!{{RESET}}\n"
 
-# 🔄 Reset completo da stack dev (⚠️ APAGA DADOS!)
-[group('12 🔄 WORKFLOWS')]
+# APAGA os dados do dev e roda o setup de novo
+[group('13 PRIMEIRA VEZ E RECOMECO')]
 @reset:
     just clean-volumes
     just setup
     printf "{{BOLD}}{{GREEN}}✓ RESET COMPLETO FINALIZADO!{{RESET}}\n"
 
-# 📱 Inicia NativePHP Jump Server (QR Code para conectar celular)
-[group('12 🔄 WORKFLOWS')]
+# Liga o app mobile (NativePHP) a um Android por cabo; precisa de PHP e adb no host
+[group('13 PRIMEIRA VEZ E RECOMECO')]
 @mobile-dev:
     ./scripts/start-mobile.sh
 
@@ -844,7 +756,8 @@ logs-queue:
 # 🔧 MENU INTERATIVO
 # ============================================================================
 
-[group('00 📚 AJUDA')]
+# Menu numerado com os comandos mais usados do dev
+[group('00 AJUDA')]
 @menu:
     #!/usr/bin/env bash
     printf "{{BOLD}}{{CYAN}}  SDC - MENU INTERATIVO{{RESET}}\n"
