@@ -11,6 +11,7 @@ use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Datas;
 use App\Modules\Pae\Support\PrazoAnalise;
 use App\Modules\Pae\Support\PrazoProtocolo;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
 use App\Support\Calendario\CalendarioDiasUteis;
@@ -111,7 +112,7 @@ final class PaePrazoService
     public function resumo(PaeProtocolo $protocolo): array
     {
         $protocolo->loadMissing(['analise.notificacoes', 'ccpaeVigente']);
-        $intervalos = $this->intervalos($protocolo, true);
+        $intervalos = $this->intervalos($protocolo, false);
         $ccpae = $protocolo->ccpaeVigente;
 
         return [
@@ -144,6 +145,10 @@ final class PaePrazoService
     }
 
     /**
+     * As pausas sao do processo inteiro (ProcessoPae): as notificacoes das versoes
+     * anteriores continuam fora dos 300 dias. A relacao ja carregada (listagem) so
+     * diz se ha diligencia aberta, e ela so existe na versao em que o processo segue.
+     *
      * @return list<array{inicio: \Carbon\CarbonImmutable, fim: ?\Carbon\CarbonImmutable}>
      */
     private function intervalos(PaeProtocolo $protocolo, bool $usarCarregados): array
@@ -151,9 +156,7 @@ final class PaePrazoService
         /** @var Collection<int, PaeNotificacao> $notificacoes */
         $notificacoes = $usarCarregados && $protocolo->relationLoaded('analise')
             ? ($protocolo->analise?->notificacoes ?? collect())
-            : (PaeNotificacao::query()
-                ->whereHas('analise', fn ($q) => $q->where('pae_protocolo_id', $protocolo->getKey()))
-                ->get(['dt_notificacao', 'dt_devolutiva', 'dt_encerramento']));
+            : ProcessoPae::notificacoes($protocolo)->get(['dt_notificacao', 'dt_devolutiva', 'dt_encerramento']);
 
         return PrazoAnalise::intervalosDeNotificacoes($notificacoes->map(fn (PaeNotificacao $n): array => [
             'dt_notificacao' => $n->dt_notificacao,

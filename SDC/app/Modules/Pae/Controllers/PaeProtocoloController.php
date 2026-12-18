@@ -156,6 +156,7 @@ class PaeProtocoloController extends Controller
             'municipios_zas_zss'      => ['tipo' => 'edicao',  'titulo' => 'Municípios ZAS/ZSS confirmados'],
             'comunicacao_registrada'  => ['tipo' => 'notificacao', 'titulo' => 'Comunicação oficial registrada'],
             'relacionamento'          => ['tipo' => 'criacao', 'titulo' => 'Versão relacionada'],
+            'ciclo_analise'           => ['tipo' => 'analise', 'titulo' => 'Ciclo de análise'],
         ];
 
         $timeline = $protocolo->timeline->map(function ($item) use ($eventoMap) {

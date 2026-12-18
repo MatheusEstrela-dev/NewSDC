@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Pae\Models\PaeComunicacao;
 use App\Modules\Pae\Models\PaeNotificacao;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -153,7 +154,9 @@ final class PaeComunicacaoService
             ])->all(),
             'pendentes' => $comunicacoes->where('status', 'pendente')->count(),
             'registradas' => $comunicacoes->where('status', 'registrada')->count(),
-            'enderecamento_pendente' => $this->enderecamentoPendente($protocolo, $comunicacoes),
+            // Na versao anterior do processo os envios pendentes passaram para a seguinte (abrirNovoCiclo).
+            'enderecamento_pendente' => ProcessoPae::avisoDeHistorico($protocolo) === null
+                && $this->enderecamentoPendente($protocolo, $comunicacoes),
         ];
     }
 

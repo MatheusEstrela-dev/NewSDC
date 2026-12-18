@@ -7,6 +7,7 @@ namespace App\Modules\Pae\Support\Checklist;
 use App\Modules\Pae\Enums\PaeProtocoloStatus;
 use App\Modules\Pae\Models\PaeChecklistPasta;
 use App\Modules\Pae\Models\PaeProtocolo;
+use App\Modules\Pae\Support\ProcessoPae;
 
 /**
  * Quando cada pasta do checklist pode ser preenchida. Na entrada so a triagem
@@ -18,7 +19,7 @@ final class EdicaoChecklist
     public static function bloqueio(PaeProtocolo $protocolo, PaeChecklistPasta $pasta): ?string
     {
         if ($protocolo->arquivado) {
-            return 'Protocolo arquivado: o checklist está disponível só para consulta.';
+            return ProcessoPae::avisoDeHistorico($protocolo) ?? 'Protocolo arquivado: o checklist está disponível só para consulta.';
         }
 
         return match ($protocolo->status) {

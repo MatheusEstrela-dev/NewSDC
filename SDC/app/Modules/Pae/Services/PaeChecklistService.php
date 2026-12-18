@@ -13,6 +13,7 @@ use App\Modules\Pae\Models\PaeChecklistResposta;
 use App\Modules\Pae\Models\PaeProtocolo;
 use App\Modules\Pae\Support\Checklist\EdicaoChecklist;
 use App\Modules\Pae\Support\Checklist\LeitorChecklist;
+use App\Modules\Pae\Support\ProcessoPae;
 use App\Modules\Pae\Support\TimelinePae;
 use App\Modules\Pae\Support\TravaProtocolo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -33,6 +34,7 @@ final class PaeChecklistService
     /** @return array<string, mixed> */
     public function pasta(PaeProtocolo $protocolo, PaeChecklistPasta $pasta): array
     {
+        $anterior = $this->respostasDoCicloAnterior($protocolo, $pasta);
         $grupos = $pasta->itens()
             ->visiveisNo($protocolo)
             ->with(['respostas' => static fn (HasMany $q) => $q->where('protocolo_id', $protocolo->id)->with('atualizador:id,name')])
@@ -41,7 +43,7 @@ final class PaeChecklistService
             ->groupBy('grupo')
             ->map(fn (Collection $itens, string $titulo): array => [
                 'titulo' => $titulo,
-                'itens' => $itens->map($this->paraTela(...))->values()->all(),
+                'itens' => $itens->map(fn (PaeChecklistItem $item): array => $this->paraTela($item, $anterior))->values()->all(),
             ])
             ->values()
             ->all();
@@ -139,10 +141,37 @@ final class PaeChecklistService
         }
     }
 
-    /** @return array<string, mixed> */
-    private function paraTela(PaeChecklistItem $item): array
+    /**
+     * O checklist recomeca vazio a cada ciclo (ProcessoPae); o que a versao anterior
+     * respondeu aparece ao lado, so para consulta. O Anexo J vem copiado da triagem.
+     *
+     * @return array{versao: string, respostas: Collection<int, PaeChecklistResposta>}|null
+     */
+    private function respostasDoCicloAnterior(PaeProtocolo $protocolo, PaeChecklistPasta $pasta): ?array
+    {
+        $versao = $pasta->ehTriagem() ? null : ProcessoPae::anterior($protocolo);
+        if ($versao === null) {
+            return null;
+        }
+
+        return [
+            'versao' => $versao->num_protocolo,
+            'respostas' => PaeChecklistResposta::query()
+                ->where('protocolo_id', $versao->id)
+                ->whereIn('item_id', $pasta->itens()->select('id'))
+                ->get(['item_id', 'resposta', 'observacao'])
+                ->keyBy('item_id'),
+        ];
+    }
+
+    /**
+     * @param  array{versao: string, respostas: Collection<int, PaeChecklistResposta>}|null  $anterior
+     * @return array<string, mixed>
+     */
+    private function paraTela(PaeChecklistItem $item, ?array $anterior): array
     {
         $resposta = $item->respostas->first();
+        $doCicloAnterior = $anterior['respostas'][$item->id] ?? null;
 
         return [
             'codigo' => $item->codigo,
@@ -157,6 +186,11 @@ final class PaeChecklistService
             'observacao' => $resposta?->observacao,
             'atualizado_em' => $resposta?->updated_at?->toIso8601String(),
             'atualizado_por' => $resposta?->atualizador?->name,
+            'anterior' => $doCicloAnterior === null ? null : [
+                'versao' => $anterior['versao'],
+                'resposta' => $doCicloAnterior->resposta?->value,
+                'observacao' => $doCicloAnterior->observacao,
+            ],
         ];
     }
 }

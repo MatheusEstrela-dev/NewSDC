@@ -116,7 +116,7 @@ final class ProximasEtapas
     /** @return list<array<string, mixed>> */
     private static function atalhoLegado(PaeProtocolo $protocolo, AvaliacaoChecklist $checklist): array
     {
-        return $protocolo->admissibilidade_legada_sem_triagem ? [self::ccpae($checklist)] : [];
+        return ProcessoPae::legado($protocolo) ? [self::ccpae($checklist)] : [];
     }
 
     /** @return array<string, mixed> */

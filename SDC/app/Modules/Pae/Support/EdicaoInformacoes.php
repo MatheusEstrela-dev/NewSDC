@@ -12,20 +12,22 @@ final class EdicaoInformacoes
     public static function bloqueio(PaeProtocolo $protocolo): ?string
     {
         return match (true) {
-            (bool) $protocolo->arquivado => 'Protocolo arquivado: as informações básicas estão disponíveis só para consulta.',
+            (bool) $protocolo->arquivado => ProcessoPae::avisoDeHistorico($protocolo)
+                ?? 'Protocolo arquivado: as informações básicas estão disponíveis só para consulta.',
             $protocolo->status->isTerminal() => 'Processo encerrado: as informações básicas estão disponíveis só para consulta.',
             default => null,
         };
     }
 
     /**
-     * Os municipios da ZAS e da ZSS fecham na admissao, que se apoia neles. O protocolo
+     * Os municipios da ZAS e da ZSS fecham na admissao, que se apoia neles. O processo
      * anterior a triagem nao passou por ela e regulariza a lista a qualquer tempo, mesmo
-     * encerrado: sem ela as COMPDECs nao sao comunicadas.
+     * encerrado e nas versoes abertas depois (ProcessoPae): sem ela as COMPDECs nao sao
+     * comunicadas.
      */
     public static function aceitaMunicipios(PaeProtocolo $protocolo): bool
     {
         return ! $protocolo->arquivado
-            && ($protocolo->status->emTriagem() || $protocolo->admissibilidade_legada_sem_triagem);
+            && ($protocolo->status->emTriagem() || ProcessoPae::legado($protocolo));
     }
 }
