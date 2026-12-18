@@ -54,7 +54,8 @@ class PaeProtocoloFactory extends Factory
     {
         $favoravel = PaeChecklistItem::query()->avaliaveis()->get(['codigo', 'resposta_desfavoravel'])
             ->mapWithKeys(fn (PaeChecklistItem $item): array => [
-                $item->codigo => $item->resposta_desfavoravel === 'sim' || $item->codigo === 'R.2' ? 'nao' : 'sim',
+                // R.2 e R.3 sao conclusoes: no checklist em ordem, nada a notificar e nenhuma inconsistencia.
+                $item->codigo => $item->resposta_desfavoravel === 'sim' || in_array($item->codigo, ['R.2', 'R.3'], true) ? 'nao' : 'sim',
             ])->all();
 
         return $this->comChecklist([...$favoravel, 'CP.1' => 'sim', ...$ajustes]);
