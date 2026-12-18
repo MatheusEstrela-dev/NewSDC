@@ -23,10 +23,6 @@
           @click="alternarResposta(opcao.valor)"
         >{{ opcao.rotulo }}</button>
       </div>
-      <label v-else class="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-        <input type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-900" :checked="modelValue.resposta === 'sim'" :disabled="somenteLeitura" @change="emitir({ resposta: $event.target.checked ? 'sim' : null })">
-        Marcar esta conclusão
-      </label>
 
       <button v-if="!observacaoAberta && !somenteLeitura" type="button" class="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300" @click="abrirObservacao = true">
         Adicionar observação
@@ -102,7 +98,7 @@ const destaque = computed(() => (pendente.value ? 'bg-red-50/60 -mx-4 px-4 dark:
 // Resposta e observacao que o item teve na versao anterior do processo.
 const anterior = computed(() => {
   const { resposta, observacao } = props.item.anterior ?? {};
-  const marcada = props.item.tipo === 'marcacao' ? 'Marcada' : OPCOES.find((opcao) => opcao.valor === resposta)?.rotulo;
+  const marcada = OPCOES.find((opcao) => opcao.valor === resposta)?.rotulo;
   const partes = [resposta ? marcada : null, observacao].filter(Boolean);
   return partes.length ? partes.join(' · ') : '';
 });

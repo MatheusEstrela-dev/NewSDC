@@ -201,17 +201,6 @@ function emPares(campos) {
               </table>
             </PrintSection>
 
-            <PrintSection v-if="checklist.conclusoes.length" titulo="CONCLUSÃO PRELIMINAR" is-subsection>
-              <table class="bos-table">
-                <tbody>
-                  <tr v-for="item in checklist.conclusoes" :key="item.codigo" :style="SEM_QUEBRA">
-                    <td class="field-label" width="8%">{{ item.codigo }}</td>
-                    <td class="field-value">{{ item.texto }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </PrintSection>
-
             <PrintSection v-if="checklist.observacoes_gerais" titulo="OBSERVAÇÕES GERAIS" is-subsection>
               <table class="bos-table">
                 <tbody>

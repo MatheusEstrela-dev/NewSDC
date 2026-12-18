@@ -55,7 +55,7 @@ return new class extends Migration
             $table->index('item_id', 'pae_checklist_resposta_item_idx');
         });
 
-        DB::statement("ALTER TABLE pae_checklist_itens ADD CONSTRAINT pae_checklist_item_tipo_check CHECK (tipo IN ('resposta', 'marcacao', 'texto'))");
+        DB::statement("ALTER TABLE pae_checklist_itens ADD CONSTRAINT pae_checklist_item_tipo_check CHECK (tipo IN ('resposta', 'texto'))");
         DB::statement("ALTER TABLE pae_checklist_itens ADD CONSTRAINT pae_checklist_item_gravidade_check CHECK (gravidade IS NULL OR gravidade IN ('sumaria', 'reprovacao', 'ccpae'))");
         DB::statement("ALTER TABLE pae_checklist_respostas ADD CONSTRAINT pae_checklist_resposta_check CHECK (resposta IS NULL OR resposta IN ('sim', 'nao', 'nao_aplicavel'))");
         DB::statement('ALTER TABLE pae_checklist_respostas ADD CONSTRAINT pae_checklist_preenchida_check CHECK (resposta IS NOT NULL OR observacao IS NOT NULL)');
