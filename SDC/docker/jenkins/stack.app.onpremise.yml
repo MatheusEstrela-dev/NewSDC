@@ -441,6 +441,9 @@ services:
       - app_storage:/srv/storage:ro
       - caddy_data:/data
       - caddy_config:/config
+      # Log de acesso (access.log, girado pelo proprio Caddy). Sem este volume o
+      # log ficava dentro do container e sumia a cada recriacao do servico.
+      - caddy_logs:/var/log/caddy
 
     environment:
       VIDEOS_HLS_ROOT: /srv/storage/treinamentos/hls
@@ -475,4 +478,6 @@ volumes:
   caddy_data:
     driver: local
   caddy_config:
+    driver: local
+  caddy_logs:
     driver: local

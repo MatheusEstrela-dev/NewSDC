@@ -2,7 +2,31 @@
 # Caddy - edge do SDC (R760). TLS automatico (Let's Encrypt) + proxy reverso.
 # Troque {$APP_DOMAIN} pelo dominio real via .env.prod (ex.: sdc.defesacivil.mg.gov.br).
 # Para certificado interno/corporativo, substitua o bloco por `tls /caminho/cert /caminho/key`.
+#
+# O Jenkins NAO copia este arquivo: a VM usa /opt/sdc/caddy/Caddyfile (montado
+# pela stack). Depois de mudar aqui, copie para a VM, valide e recarregue:
+#   docker exec $(docker ps -q -f name=sdc_caddy) caddy validate --config /etc/caddy/Caddyfile
+#   docker exec $(docker ps -q -f name=sdc_caddy) caddy reload --config /etc/caddy/Caddyfile
 # ============================================================================
+
+# Repasse para o Octane, compartilhado por todas as rotas que vao ao app.
+# Uso: import app_upstream  (dentro de reverse_proxy app:8000 { ... }).
+(app_upstream) {
+	# Em vez de devolver 502 na hora, tenta de novo por ate 5s quando a
+	# conexao com o app falha (task sendo trocada no rolling update, task
+	# que caiu antes da proxima checagem). Cada tentativa abre conexao nova
+	# no VIP do Swarm, que entrega a uma task viva.
+	lb_try_duration 5s
+	lb_try_interval 250ms
+
+	# Sem checagem PASSIVA (max_fails / unhealthy_status) de proposito: aqui o
+	# upstream e um endereco so (o VIP do Swarm), entao marcar ele como ruim
+	# tiraria o site INTEIRO do ar por erros 500 de uma tela qualquer. No
+	# homolog cada replica e um upstream separado e la a checagem passiva serve.
+
+	# Octane monta URLs a partir disto; sem ele os links saem com http.
+	header_up X-Forwarded-Proto https
+}
 
 {$APP_DOMAIN} {
 	# Segmento .ts ja e video comprimido: gzip/zstd gasta CPU sem ganho. O
@@ -25,7 +49,9 @@
 	@build path /build/*
 	handle @build {
 		header >Cache-Control "public, max-age=31536000, immutable"
-		reverse_proxy app:8000
+		reverse_proxy app:8000 {
+			import app_upstream
+		}
 	}
 
 	# GeoJSON dos municipios (500 KB): o Octane o serve como octet-stream, sem
@@ -40,7 +66,9 @@
 		}
 		header >Content-Type "application/geo+json"
 		header >Cache-Control "public, max-age=86400"
-		reverse_proxy app:8000
+		reverse_proxy app:8000 {
+			import app_upstream
+		}
 	}
 
 	# Videos do EAD: o Caddy entrega do volume, o Octane so autoriza (204/403).
@@ -51,6 +79,9 @@
 			forward_auth app:8000 {
 				uri /videos/auth
 				header_up X-Forwarded-Uri {http.request.orig_uri}
+				# mesma retentativa do app: uma task trocando nao vira 502 no video
+				lb_try_duration 5s
+				lb_try_interval 250ms
 			}
 			root * {$VIDEOS_HLS_ROOT:/srv/storage/treinamentos/hls}
 			# Segmento nunca muda dentro de uma versao: cache longo no navegador.
@@ -78,13 +109,25 @@
 
 	# Octane escuta na 8000 dentro da rede sdc_edge.
 	reverse_proxy app:8000 {
+		import app_upstream
+
+		# Checagem ATIVA. timeout curto: um /health que demora mais que 3s ja e
+		# sinal de problema e nao deve prender a checagem.
 		health_uri /health
 		health_interval 15s
-		header_up X-Forwarded-Proto https
+		health_timeout 3s
+		health_status 2xx
 	}
 
+	# Log de acesso em volume proprio (caddy_logs na stack), para nao sumir quando
+	# o container e recriado. O Caddy gira o arquivo sozinho: 50 MiB por arquivo,
+	# no maximo 10 arquivos e nada com mais de 30 dias.
 	log {
-		output file /var/log/caddy/access.log
+		output file /var/log/caddy/access.log {
+			roll_size 50MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
 		format json
 	}
 }
