@@ -49,7 +49,6 @@ class PaeProtocolo extends Model implements Rastreavel
         'coord_pae_nome',
         'coord_pae_email',
         'coord_mun_def_civ',
-        'coord_mun_compdec',
         'metodo_construtivo',
         'num_zas',
         'nivel_emergencia',
